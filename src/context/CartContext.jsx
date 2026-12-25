@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { getPrice } from '../lib/pricing';
+import { variantStock } from '../lib/stock';
 import { DISCOUNT_CODES } from '../lib/checkoutPricing';
 
 const CartContext = createContext(null);
@@ -36,11 +37,14 @@ export function CartProvider({ children }) {
     else localStorage.removeItem(DISCOUNT_KEY);
   }, [discountCode]);
 
-  function addToCart(product, variant = null, quantity = 1, priceOverride = null) {
+  function addToCart(product, variant = null, quantity = 1, priceOverride = null, components = null) {
+    // The contents of a pack: kept so the order takes the right items out of stock.
+    const contents = components ? JSON.stringify(components) : '';
     const { price: basePrice, oldPrice } = getPrice(product, variant);
     const price = priceOverride ?? basePrice;
     setCartItems(prev => {
-      const idx = prev.findIndex(i => i.productId === product.id && i.variantId === (variant?.id || null));
+      const idx = prev.findIndex(i => i.productId === product.id && i.variantId === (variant?.id || null)
+        && (i.components ? JSON.stringify(i.components) : '') === contents);
       if (idx >= 0) {
         const next = [...prev];
         next[idx] = { ...next[idx], qty: next[idx].qty + quantity };
@@ -55,8 +59,9 @@ export function CartProvider({ children }) {
         image: variant?.image || product.mainImage || '',
         price,
         oldPrice,
-        stock: variant?.stock ?? product.totalStock ?? 0,
+        stock: variant ? variantStock(product, variant) : (product.totalStock ?? 0),
         qty: quantity,
+        ...(components && { components }),
       }];
     });
   }

@@ -125,7 +125,7 @@ export default function Profil() {
     let skipped = 0;
     for (const item of (order.items || [])) {
       const product = products.find(p => p.id === item.productId);
-      if (!product || product.isOutOfStock || (product.totalStock ?? 0) === 0) {
+      if (!product || (product.totalStock ?? 0) <= 0) {
         skipped++;
         continue;
       }

@@ -99,6 +99,13 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // History of every quantity change. Written once, never edited.
+    match /stockMovements/{docId} {
+      allow create: if isStaff();
+      allow read: if isManager();
+      allow update, delete: if false;
+    }
+
     // Ticket numbers: one counter per day.
     match /counters/{docId} {
       allow read, create, update: if isStaff();

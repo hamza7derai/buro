@@ -9,7 +9,7 @@ import { useToast } from '../../components/Toast';
 import { useRecentlyViewed } from '../../hooks/useRecentlyViewed';
 import { useMinLoadingTime } from '../../hooks/useMinLoadingTime';
 import { getPrice, formatPrice } from '../../lib/pricing';
-import { getStockState, STOCK_LABELS, STOCK_DOT_CLASS, STOCK_TEXT_CLASS } from '../../lib/stock';
+import { getStockState, STOCK_LABELS, STOCK_DOT_CLASS, STOCK_TEXT_CLASS, variantStock } from '../../lib/stock';
 import { getDeliveryDetailMessage } from '../../lib/delivery';
 import { resolveCategoryLabel } from '../../lib/categoryIcons';
 import { genreLabel } from '../../lib/bookMeta';
@@ -87,12 +87,12 @@ export default function ProductDetail() {
   const { price, oldPrice } = getPrice(product, selectedVariant);
   const discountPct = oldPrice ? Math.round((1 - price / oldPrice) * 100) : null;
 
-  const anyVariantInStock = variants.some(v => (v.stock ?? 0) > 0);
+  const anyVariantInStock = variants.some(v => variantStock(product, v) > 0);
   const inStock = product.hasVariants
-    ? (selectedVariant ? selectedVariant.stock > 0 : anyVariantInStock)
-    : (!product.isOutOfStock && (product.totalStock ?? 0) > 0);
-  const stockValue = product.hasVariants ? (selectedVariant?.stock ?? null) : (product.totalStock ?? 0);
-  const stockState = product.isOutOfStock ? 'out' : (stockValue != null ? getStockState(stockValue, product.lowStockThreshold ?? 3) : (inStock ? 'ok' : 'out'));
+    ? (selectedVariant ? variantStock(product, selectedVariant) > 0 : anyVariantInStock)
+    : (product.totalStock ?? 0) > 0;
+  const stockValue = product.hasVariants ? (selectedVariant ? variantStock(product, selectedVariant) : null) : (product.totalStock ?? 0);
+  const stockState = stockValue != null ? getStockState(stockValue, product.lowStockThreshold ?? 3) : (inStock ? 'ok' : 'out');
 
   const baseImages = [product.mainImage, ...(product.gallery || [])].filter(Boolean);
   const displayImages = selectedVariant?.image

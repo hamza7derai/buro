@@ -28,7 +28,7 @@ export default function ProductCard({ product, className = '', style }) {
   const { price, oldPrice } = getPrice(product);
   const stock = product.totalStock ?? 0;
   const lowStockThreshold = product.lowStockThreshold ?? 3;
-  const stockState = product.isOutOfStock ? 'out' : getStockState(stock, lowStockThreshold);
+  const stockState = getStockState(stock, lowStockThreshold);
   const inStock = stockState !== 'out';
   const subcategoryRaw = product.categoryPath?.[1] || product.subcategory || '';
   const categoryLabel = getCategoryName(subcategoryRaw) || getCategoryName(product.categoryPath?.[0]) || '';

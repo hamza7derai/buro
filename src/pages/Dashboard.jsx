@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { db } from '../firebase';
 import { collection, query, orderBy, limit, where, onSnapshot, getDocs, Timestamp } from 'firebase/firestore';
+import { isCounted } from '../lib/stock';
 import { useProducts } from '../hooks/useProducts';
 import { useAuth } from '../context/AuthContext';
 import { useOrderNotifications } from '../context/OrderNotificationsContext';
@@ -19,7 +20,7 @@ function fmtDate(ts) {
 
 function StatCard({ icon: Icon, label, value, iconWrapCls, iconCls, pulse }) {
   return (
-    <div className={`bg-white rounded-2xl border border-gray-200 p-5 flex items-center gap-4 ${pulse ? 'stat-card-pulse' : ''}`}>
+    <div className={`bg-white rounded-2xl border border-gray-200 p-4 lg:p-5 flex items-center gap-3 lg:gap-4 ${pulse ? 'stat-card-pulse' : ''}`}>
       <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${iconWrapCls}`}>
         <Icon size={22} strokeWidth={1.75} className={iconCls} />
       </div>
@@ -134,7 +135,7 @@ export default function Dashboard() {
   const caAujourdHui = todaySales.reduce((s, sale) => s + (sale.total || 0), 0);
   const productImageById = new Map(products.map(p => [p.id, p.mainImage]));
 
-  const stockEpuise = products.filter(p => (p.totalStock ?? 0) <= 0);
+  const stockEpuise = products.filter(p => isCounted(p) && (p.totalStock ?? 0) <= 0);
   const stockFaible = products.filter(p => {
     const s = p.totalStock ?? 0;
     const min = p.lowStockThreshold ?? 3;
@@ -146,14 +147,14 @@ export default function Dashboard() {
       <div className="flex flex-col gap-4 min-h-full">
 
         {/* ═══ Top bar ═══ */}
-        <div className="flex items-center justify-between gap-4 shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-4 shrink-0">
           <div>
             <h1 className="text-xl font-bold text-[#1a1a2e]">
               Bonjour, {userData?.displayName || 'Staff'} 👋
             </h1>
             <p className="text-[13px] text-gray-400">Voici ce qui se passe dans votre boutique aujourd'hui.</p>
           </div>
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="hidden lg:flex items-center gap-3 shrink-0">
             <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2">
               <Search size={15} className="text-gray-400" />
               <input
@@ -173,7 +174,7 @@ export default function Dashboard() {
         </div>
 
         {/* ═══ Stat cards ═══ */}
-        <div className="grid grid-cols-4 gap-4 shrink-0">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 shrink-0">
           <StatCard icon={Receipt} label="Ventes aujourd'hui" value={todaySales.length} iconWrapCls="bg-[#2563eb]/10" iconCls="text-[#2563eb]" />
           <StatCard icon={Wallet} label="CA aujourd'hui" value={formatPrice(caAujourdHui)} iconWrapCls="bg-[#F5A623]/15" iconCls="text-[#F5A623]" />
           <StatCard icon={Package} label="Articles vendus" value={loadingItems ? '…' : articlesVendus} iconWrapCls="bg-[#22c55e]/10" iconCls="text-[#22c55e]" />
@@ -181,7 +182,7 @@ export default function Dashboard() {
         </div>
 
         {/* ═══ Row 2: Dernières ventes / Commandes site web ═══ */}
-        <div className="flex gap-4 min-h-[260px]">
+        <div className="flex flex-col lg:flex-row gap-4 min-h-[260px]">
           <Panel
             title="Dernières ventes"
             action={<Link to="/admin/commandes?tab=ventes" className="text-[11px] font-semibold text-[#2563eb] hover:underline">Voir toutes les ventes →</Link>}
@@ -234,7 +235,7 @@ export default function Dashboard() {
         </div>
 
         {/* ═══ Row 3: Top produits / Alertes stock ═══ */}
-        <div className="flex gap-4 min-h-[240px]">
+        <div className="flex flex-col lg:flex-row gap-4 min-h-[240px]">
           <Panel title="Top produits">
             {loadingItems ? (
               <EmptyState text="Chargement..." />

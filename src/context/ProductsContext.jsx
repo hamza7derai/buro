@@ -2,10 +2,13 @@ import { createContext, useContext, useState, useEffect, useMemo, useRef, useCal
 import { db } from '../firebase';
 import { useAuth } from './AuthContext';
 import { resolveCost } from '../lib/productCosts';
+import { applyStock, setCounted } from '../lib/stockMoves';
+import { findByCode, productCodes } from '../lib/codes';
+import { isCounted } from '../lib/stock';
 import {
   collection, collectionGroup, query, orderBy, onSnapshot,
   doc, updateDoc, serverTimestamp,
-  getDocs, writeBatch, increment, deleteField
+  getDocs, writeBatch, increment, deleteField, arrayUnion
 } from 'firebase/firestore';
 
 const ProductsContext = createContext(null);
@@ -87,7 +90,6 @@ export function ProductsProvider({ children }) {
   const searchableItems = useMemo(() => {
     const items = [];
     products.forEach(p => {
-      if (p.isVisible === false) return;
       items.push({
         productId: p.id,
         variantId: null,
@@ -97,6 +99,8 @@ export function ProductsProvider({ children }) {
         sku: p.sku || '',
         priceSell: p.basePriceSell || 0,
         stock: p.totalStock ?? 0,
+        counted: isCounted(p),
+        codes: productCodes(p),
         minStock: p.lowStockThreshold ?? 3,
         image: p.mainImage || '',
         famille: p.categoryPath?.[0] || p.famille || '',
@@ -169,20 +173,27 @@ export function ProductsProvider({ children }) {
       const priceSell = Number(v.priceSell) || 0;
       activePrices.push(priceSell);
       if (withCosts) variantCosts[ref.id] = v.priceCost || 0;
-      batch.set(ref, {
+      const fields = {
         options: v.options,
         label: v.label,
         image: v.image || '',
         priceSell,
-        // Not moved to productCosts yet and not ours to move: keep it as it is.
-        ...(!withCosts && v.legacyCost !== undefined && { priceCost: v.legacyCost }),
-        stock: v.stock || 0,
         minStock: v.minStock ?? 3,
         barcode: v.barcode || '',
         sku: v.sku || '',
         isActive: true,
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (v.id) {
+        // `stockDelta` is only there when the quantity was edited in the form.
+        batch.update(ref, {
+          ...fields,
+          ...(withCosts && { priceCost: deleteField() }),
+          ...(v.stockDelta && { stock: increment(v.stockDelta) }),
+        });
+      } else {
+        batch.set(ref, { ...fields, stock: v.stock || 0 });
+      }
     }
     if (activePrices.length > 0) {
       const minPrice = Math.min(...activePrices);
@@ -207,59 +218,28 @@ export function ProductsProvider({ children }) {
     });
   };
 
-  // Deduct stock after sale (uses batch for atomicity)
-  const deductStock = async (cartItems) => {
-    const batch = writeBatch(db);
+  const { user, userData } = useAuth();
+  const by = userData?.displayName || user?.email || '';
 
-    // Aggregate quantity sold per product/variant — a cart can hold multiple
-    // lines for the same product (e.g. two variants), so each ref must only
-    // be batch.update()'d once with the combined deduction.
-    const productDeductions = new Map();
-    const variantDeductions = new Map();
+  // Adds the stock changes of a sale, return, order... to a batch or transaction.
+  const moveStock = (writer, lines, meta) =>
+    applyStock(writer, { products, variants: variantBarcodeIndex }, lines, { by, ...meta });
 
-    for (const item of cartItems) {
-      const pEntry = productDeductions.get(item.productId) || {
-        totalStock: item.product?.totalStock ?? item.stock ?? 0,
-        qty: 0,
-      };
-      pEntry.qty += item.qty;
-      productDeductions.set(item.productId, pEntry);
-
-      if (item.variantId) {
-        const vKey = `${item.productId}/${item.variantId}`;
-        const vEntry = variantDeductions.get(vKey) || {
-          productId: item.productId,
-          variantId: item.variantId,
-          stock: item.stock ?? 0,
-          qty: 0,
-        };
-        vEntry.qty += item.qty;
-        variantDeductions.set(vKey, vEntry);
-      }
-    }
-
-    for (const [productId, { totalStock, qty }] of productDeductions) {
-      const newTotal = Math.max(0, totalStock - qty);
-      batch.update(doc(db, 'products', productId), {
-        totalStock: newTotal,
-        isOutOfStock: newTotal <= 0,
-        totalSold: increment(qty),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    for (const { productId, variantId, stock, qty } of variantDeductions.values()) {
-      batch.update(doc(db, 'products', productId, 'variants', variantId), {
-        stock: Math.max(0, stock - qty),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    await batch.commit();
+  const countProduct = async (product, count, meta = {}) => {
+    const result = await setCounted(product, count, { type: 'count', by, ...meta });
+    // The cached colors now hold old quantities: fetch them again next time.
+    setVariantsByProduct(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== product.id)));
+    return result;
   };
 
+  const findCode = (code) => findByCode(code, products, variantBarcodeIndex);
+
+  const addCode = (productId, code) =>
+    updateDoc(doc(db, 'products', productId), { codes: arrayUnion(code.trim()), updatedAt: serverTimestamp() });
+
   const value = {
-    products, searchableItems, loading, updateProduct, deductStock,
+    products, searchableItems, loading, updateProduct,
+    moveStock, countProduct, findCode, addCode,
     getCost, costsLoaded, deleteProduct,
     createProductFull, updateProductFull, saveVariants,
     fetchVariants, variantBarcodeIndex, variantsByProduct,

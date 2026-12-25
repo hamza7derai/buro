@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { printPurchaseOrder } from '../lib/purchaseOrderPdf';
 import { poStatusMeta } from '../lib/purchaseOrderStatus';
+import ReceiveOrder from '../components/ReceiveOrder';
 import { Section, Field, inputCls } from '../components/FormUI';
 import Thumb from '../components/Thumb';
 import BarcodeIcon from '../components/BarcodeIcon';
@@ -26,7 +27,7 @@ export default function PurchaseOrderForm() {
   const { userData } = useAuth();
   const { products } = useProducts();
   const { suppliers, addSupplier } = useSuppliers();
-  const { orders, loading: ordersLoading, generateOrderNumber, createPurchaseOrder, updatePurchaseOrder, receivePurchaseOrder } = usePurchaseOrders();
+  const { orders, loading: ordersLoading, generateOrderNumber, createPurchaseOrder, updatePurchaseOrder, receivePurchaseOrder, closePurchaseOrder } = usePurchaseOrders();
 
   const orderIdRef = useRef(id || doc(collection(db, 'purchaseOrders')).id);
   const orderId = orderIdRef.current;
@@ -45,7 +46,6 @@ export default function PurchaseOrderForm() {
   const [saving, setSaving] = useState(false);
 
   const [showReceive, setShowReceive] = useState(false);
-  const [receivedQty, setReceivedQty] = useState({});
 
   // Generate the order number once for a brand-new order
   useEffect(() => {
@@ -142,6 +142,7 @@ export default function PurchaseOrderForm() {
       currentStock: it.productId ? (it.currentStock ?? 0) : null,
       quantityOrdered: Number(it.quantityOrdered) || 0,
       isNewProduct: !it.productId,
+      ...(it.quantityReceived && { quantityReceived: it.quantityReceived }),
     }));
   }
 
@@ -180,6 +181,7 @@ export default function PurchaseOrderForm() {
 
   async function handleGeneratePdf() {
     if (!validate()) return;
+    if (!supplierId) { toast('Choisissez le fournisseur avant d\'envoyer', 'error'); return; }
     setSaving(true);
     try {
       const isFirstSend = !isEditing || order?.status === 'brouillon';
@@ -203,41 +205,36 @@ export default function PurchaseOrderForm() {
     }
   }
 
-  function openReceiveModal() {
-    const initial = {};
-    items.forEach((it, i) => { initial[i] = it.quantityOrdered; });
-    setReceivedQty(initial);
-    setShowReceive(true);
-  }
-
-  async function confirmReceive() {
-    setSaving(true);
+  async function handleClose() {
+    if (!window.confirm('Clôturer ce bon ? Le stock ne changera pas.')) return;
     try {
-      const qtyArray = items.map((it, i) => Number(receivedQty[i]) || 0);
-      const updatedCount = await receivePurchaseOrder({ id: orderId, items }, qtyArray);
-      setShowReceive(false);
-      toast(`Stock mis à jour pour ${updatedCount} article${updatedCount !== 1 ? 's' : ''}`);
+      await closePurchaseOrder(orderId);
+      toast('Bon clôturé, stock inchangé');
     } catch (err) {
       console.error(err);
-      toast('Erreur lors de la réception', 'error');
-    } finally {
-      setSaving(false);
+      toast('Erreur lors de la clôture', 'error');
     }
   }
 
+  const canReceive = order?.status === 'envoyée' || order?.status === 'partielle';
   const meta = order ? poStatusMeta(order.status) : null;
 
   return (
     <div className="h-full w-full flex flex-col bg-[#f5f6fa]">
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-3xl mx-auto p-5 flex flex-col gap-4">
-          <div className="shrink-0 flex items-center gap-3">
+          <div className="shrink-0 flex flex-wrap items-center gap-3">
             <h1 className="text-xl font-bold text-[#1a1a2e]">{isEditing ? 'Bon de commande' : 'Nouveau bon de commande'}</h1>
             {meta && <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${meta.cls}`}>{meta.label}</span>}
-            {order?.status === 'envoyée' && (
+            {canReceive && (
+              <button onClick={handleClose} className="ml-auto px-3 py-2 rounded-lg text-[13px] font-semibold text-gray-600 hover:bg-gray-200">
+                Clôturer sans stock
+              </button>
+            )}
+            {canReceive && (
               <button
-                onClick={openReceiveModal}
-                className="ml-auto px-4 py-2 rounded-lg bg-[#22c55e] hover:brightness-110 text-white font-semibold text-[13px] transition-all flex items-center gap-2 shrink-0"
+                onClick={() => setShowReceive(true)}
+                className="px-4 py-2 rounded-lg bg-[#22c55e] hover:brightness-110 text-white font-semibold text-[13px] transition-all flex items-center gap-2 shrink-0"
               >
                 <PackageCheck size={15} /> Réceptionner la commande
               </button>
@@ -406,35 +403,13 @@ export default function PurchaseOrderForm() {
         </div>
       </div>
 
-      {/* ═══ Receive modal ═══ */}
       {showReceive && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50" onClick={() => setShowReceive(false)}>
-          <div className="bg-white rounded-2xl p-6 w-[480px] max-w-[95vw] max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-bold text-[#1a1a2e] mb-1">Réceptionner la commande</h3>
-            <p className="text-[13px] text-gray-400 mb-5">Indiquez la quantité réellement reçue pour chaque article.</p>
-            <div className="flex flex-col gap-3 mb-6">
-              {items.map((it, i) => (
-                <div key={i} className="flex items-center gap-3">
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[13px] font-medium text-[#1a1a2e] truncate">{it.name}</div>
-                    <div className="text-[11px] text-gray-400">Commandé : {it.quantityOrdered}</div>
-                  </div>
-                  <input
-                    type="number"
-                    min={0}
-                    value={receivedQty[i] ?? 0}
-                    onChange={e => setReceivedQty(q => ({ ...q, [i]: e.target.value }))}
-                    className="w-20 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1.5 font-mono text-[12px] text-center text-[#1a1a2e] outline-none focus:border-[#F5A623]"
-                  />
-                </div>
-              ))}
-            </div>
-            <div className="flex gap-3">
-              <button onClick={() => setShowReceive(false)} className="flex-1 py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[13px] hover:bg-gray-50 transition-colors">Annuler</button>
-              <button onClick={confirmReceive} disabled={saving} className="flex-1 py-2.5 rounded-lg bg-[#22c55e] hover:brightness-110 text-white font-medium text-[13px] transition-all disabled:opacity-40 disabled:cursor-not-allowed">Confirmer la réception</button>
-            </div>
-          </div>
-        </div>
+        <ReceiveOrder
+          order={{ id: orderId, orderNumber, supplierName: order?.supplierName || '', items: order.items }}
+          onReceive={receivePurchaseOrder}
+          onDone={savedItems => { setItems(savedItems); setShowReceive(false); }}
+          onClose={() => setShowReceive(false)}
+        />
       )}
     </div>
   );

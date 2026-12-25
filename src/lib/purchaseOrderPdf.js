@@ -14,7 +14,7 @@ export function printPurchaseOrder(order, supplier) {
   const rows = items.map((it, i) => `
     <tr>
       <td>${i + 1}</td>
-      <td>${escapeHtml(it.name)}</td>
+      <td dir="auto">${escapeHtml(it.name)}</td>
       <td>${escapeHtml(it.barcode) || '—'}</td>
       <td class="num">${it.quantityOrdered || 0}</td>
     </tr>`).join('');
@@ -26,10 +26,11 @@ export function printPurchaseOrder(order, supplier) {
 <title>${escapeHtml(order.orderNumber) || 'Bon de commande'}</title>
 <style>
   * { box-sizing: border-box; }
-  body { font-family: 'Nunito', Arial, sans-serif; color: #000; background: #fff; margin: 0; padding: 24px; }
+  body { font-family: 'Nunito', 'Noto Sans Arabic', Tahoma, Arial, sans-serif; color: #000; background: #fff; margin: 0; padding: 24px; }
   .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 28px; }
   .logo { font-size: 26px; font-weight: 700; }
   .logo .dot { color: #F5A623; }
+  .arabic { font-size: 19px; font-weight: 700; margin-top: 2px; text-align: left; }
   .company { font-size: 12px; line-height: 1.5; margin-top: 6px; color: #222; }
   .doc-title { text-align: right; }
   .doc-title h1 { font-size: 20px; margin: 0 0 6px; letter-spacing: 0.5px; }
@@ -51,11 +52,13 @@ export function printPurchaseOrder(order, supplier) {
 <body>
   <div class="header">
     <div>
-      <div class="logo">younasser</div>
+      <div class="logo">younasser<span class="dot">.</span></div>
+      <div class="arabic" lang="ar" dir="rtl">مكتبة النصر مراكش</div>
       <div class="company">
         Librairie Younasser SARL<br/>
         Magaz N°1, N°40, Quartier Industriel Syba, Marrakech<br/>
-        Tél: 06 66 86 90 23 / 06 35 79 16 74
+        Tél: 06 66 86 90 23 / 06 35 79 16 74<br/>
+        younasser.ma
       </div>
     </div>
     <div class="doc-title">

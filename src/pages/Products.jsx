@@ -5,6 +5,7 @@ import { useProducts } from '../hooks/useProducts';
 import { useCategories } from '../hooks/useCategories';
 import { useToast } from '../components/Toast';
 import { db } from '../firebase';
+import { isCounted } from '../lib/stock';
 import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { Package, PackageCheck, AlertTriangle, PackageX, Eye, EyeOff } from 'lucide-react';
 import BarcodeIcon from '../components/BarcodeIcon';
@@ -52,6 +53,7 @@ function familleLabel(p, categories) {
 }
 
 function StockBadge({ p }) {
+  if (!isCounted(p)) return <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600">À compter</span>;
   const status = stockStatus(p);
   const s = p.totalStock ?? 0;
   if (status === 'out') return <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#ef4444]/15 text-[#ef4444]">Épuisé</span>;
@@ -61,7 +63,7 @@ function StockBadge({ p }) {
 
 function StatCard({ icon: Icon, label, value, iconWrapCls, iconCls }) {
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-5 flex items-center gap-4">
+    <div className="bg-white rounded-2xl border border-gray-200 p-4 lg:p-5 flex items-center gap-3 lg:gap-4">
       <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${iconWrapCls}`}>
         <Icon size={22} strokeWidth={1.75} className={iconCls} />
       </div>
@@ -190,7 +192,7 @@ export default function Products() {
         </div>
 
         {/* Stat cards */}
-        <div className="grid grid-cols-4 gap-4 shrink-0">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 shrink-0">
           <StatCard icon={Package} label="Total produits" value={products.length} iconWrapCls="bg-[#2563eb]/10" iconCls="text-[#2563eb]" />
           <StatCard icon={PackageCheck} label="En stock" value={enStock} iconWrapCls="bg-[#22c55e]/10" iconCls="text-[#22c55e]" />
           <StatCard icon={AlertTriangle} label="Stock faible" value={stockFaible} iconWrapCls="bg-[#F5A623]/15" iconCls="text-[#F5A623]" />
@@ -223,7 +225,7 @@ export default function Products() {
             onChange={v => { setBrandFilter(v); setPage(1); }}
             emptyOptionLabel="Toutes les marques"
           />
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {STOCK_FILTERS.map(f => (
               <Pill key={f.v} active={stockFilter === f.v} onClick={() => { setStockFilter(f.v); setPage(1); }}>{f.l}</Pill>
             ))}
@@ -231,9 +233,9 @@ export default function Products() {
         </div>
 
         {/* Products Table */}
-        <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
+        <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
           {loading ? (
-            <table className="w-full">
+            <table className="w-full min-w-[820px]">
               <thead>
                 <tr className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
                   <th className="text-left p-4 w-10">#</th>
@@ -260,7 +262,7 @@ export default function Products() {
               {products.length === 0 ? 'Aucun produit. Cliquez "Ajouter" pour commencer.' : 'Aucun résultat.'}
             </div>
           ) : (
-            <table className="w-full">
+            <table className="w-full min-w-[820px]">
               <thead>
                 <tr className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
                   <th className="text-left p-4 w-10">#</th>

@@ -182,6 +182,8 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/admin/login` | Login (public, redirects to `/admin` on success) |
 | `/admin` | Dashboard (private) |
 | `/admin/pos` | POS sale screen (private) |
+| `/admin/stock` | Stock search, history, losses (private) |
+| `/admin/comptage` | Counting (private) |
 | `/admin/produits` | Products list (private) |
 | `/admin/produits/nouveau` | Add product (private) |
 | `/admin/produits/:id` | Edit product (private) |
@@ -309,10 +311,21 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 ---
 
 ## Stock Management
-- Single stock pool: POS and online share the same stock
-- Stock deduction uses Firestore batch writes (atomic)
-- When variant.stock reaches 0 → product shows "Épuisé" everywhere
-- Low stock threshold configurable per product/variant
+- **One total quantity per product** (shop and depots together). No quantity per depot.
+- Every change goes through `src/lib/stockMoves.js` (`moveStock`, `countProduct` from `useProducts`). It adds or subtracts on the server with `increment()`. **Never write `totalStock` or a variant's `stock` from a value read earlier.**
+- Every change adds a line to `/stockMovements` (type: sale, return, order, order_cancel, receive, count, correction, loss). It is never edited or deleted.
+- `countedAt` missing = never counted: shown "?" / "à compter". Such products can still be sold. A negative total means the count was wrong: "à vérifier".
+- `stockByVariant: false` = colors sharing one code, counted as one total. Use `variantStock()` to know if a color is available.
+- A POS sale is one batch: sale, items, stock and client are saved together.
+- An online order takes stock when it is accepted (`stockTaken`), and gives it back when cancelled or deleted. Packs carry their `components`.
+- Codes: `barcode`, `codes[]` (short codes like `cca5`), `bulkOffers[].code` (boxes, `quantity` units each), variant barcodes. Look them up with `findCode()`.
+- Supplier orders: `quantityReceived` adds up over deliveries. Status goes envoyée → partielle → reçue, or clôturée (no stock change).
+- `isOutOfStock` is an old field: ignore it.
+
+## Back Office Design
+- Blue `#0D47A1`, yellow `#FFC107` (main action, dark text on it), ink `#14213D`, grey text `#52617A`, ground `#F3F6FB`. Font Nunito, heavy weights, large numbers.
+- Computer: blue side menu. Phone: bottom tabs. Touch targets at least 44px. Short animations only (`press`, `item-rise`, `sheet-up` in `src/index.css`).
+- Done so far: menu, `/admin/stock`, `/admin/comptage`, receiving an order. Other pages get it when they are rebuilt.
 
 ## Key Technical Notes
 - Tailwind v4: colors defined in `@theme` block in `src/index.css`

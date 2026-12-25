@@ -125,7 +125,9 @@ export default function PackDetail() {
     }
     addToCart(
       { id: pack.id, slug: pack.slug, name: pack.name, mainImage: pack.mainImage },
-      null, 1, selectedTotal
+      null, 1, selectedTotal,
+      items.filter(i => checked[i.id] !== false && i.productId)
+        .map(i => ({ productId: i.productId, variantId: i.variantId || null, quantity: i.quantity || 1 }))
     );
     toast('Pack ajouté au panier', 'success');
   }

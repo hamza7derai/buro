@@ -3,9 +3,11 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { db } from '../firebase';
 import {
   collection, query, orderBy, onSnapshot, doc, getDocs,
-  updateDoc, deleteDoc, writeBatch, serverTimestamp,
+  deleteDoc, writeBatch, serverTimestamp, runTransaction, increment,
 } from 'firebase/firestore';
 import { useProducts } from '../hooks/useProducts';
+import { useClients } from '../hooks/useClients';
+import { toStockLines } from '../lib/stockMoves';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import Thumb from '../components/Thumb';
@@ -30,7 +32,7 @@ function fmtDate(ts) {
 
 function StatCard({ icon: Icon, label, value, iconWrapCls, iconCls }) {
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-5 flex items-center gap-4">
+    <div className="bg-white rounded-2xl border border-gray-200 p-4 lg:p-5 flex items-center gap-3 lg:gap-4">
       <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${iconWrapCls}`}>
         <Icon size={22} strokeWidth={1.75} className={iconCls} />
       </div>
@@ -72,7 +74,8 @@ export default function Commandes() {
   const navigate = useNavigate();
   const toast = useToast();
   const { isAdmin, isManager } = useAuth();
-  const { products } = useProducts();
+  const { products, moveStock } = useProducts();
+  const { clients } = useClients();
   const productImageById = new Map(products.map(p => [p.id, p.mainImage]));
 
   const [tab, setTab] = useState(!isManager || searchParams.get('tab') === 'ventes' ? 'ventes' : 'commandes');
@@ -139,12 +142,35 @@ export default function Commandes() {
     cancelled: 'cancelledAt',
   };
 
+  // Accepting an online order takes its items out of stock, once. Cancelling it
+  // (or putting it back to pending) returns them.
   async function changeOrderStatus(order, status) {
-    const update = { status, updatedAt: serverTimestamp() };
-    if (STATUS_TS_FIELD[status]) update[STATUS_TS_FIELD[status]] = serverTimestamp();
-    await updateDoc(doc(db, 'orders', order.id), update);
-    setSelectedOrder(o => o ? { ...o, status } : o);
-    toast('Statut mis à jour');
+    try {
+      await runTransaction(db, async tx => {
+        const ref = doc(db, 'orders', order.id);
+        const snap = await tx.get(ref);
+        if (!snap.exists()) throw new Error('order-missing');
+        const current = snap.data();
+        const wasOpen = current.status === 'pending' || current.status === 'cancelled';
+        const isOpen = status === 'pending' || status === 'cancelled';
+        const update = { status, updatedAt: serverTimestamp() };
+        if (STATUS_TS_FIELD[status]) update[STATUS_TS_FIELD[status]] = serverTimestamp();
+        const meta = { refId: order.id, ref: current.orderNumber };
+        if (!current.stockTaken && wasOpen && !isOpen) {
+          update.stockTaken = true;
+          moveStock(tx, toStockLines(current.items || [], -1), { type: 'order', ...meta });
+        } else if (current.stockTaken && isOpen) {
+          update.stockTaken = false;
+          moveStock(tx, toStockLines(current.items || [], 1), { type: 'order_cancel', ...meta });
+        }
+        tx.update(ref, update);
+      });
+      setSelectedOrder(o => o ? { ...o, status } : o);
+      toast('Statut mis à jour');
+    } catch (err) {
+      console.error(err);
+      toast("Le statut n'a pas pu être changé", 'error');
+    }
   }
 
   async function handleDeleteOrder(order) {
@@ -154,6 +180,9 @@ export default function Commandes() {
         const sub = await getDocs(collection(db, 'orders', order.id, 'orderItems'));
         sub.forEach(d => batch.delete(d.ref));
       } catch (_) { /* no subcollection */ }
+      if (order.stockTaken && order.status !== 'delivered') {
+        moveStock(batch, toStockLines(order.items || [], 1), { type: 'order_cancel', refId: order.id, ref: order.orderNumber, note: 'Commande supprimée' });
+      }
       batch.delete(doc(db, 'orders', order.id));
       await batch.commit();
       toast('Commande supprimée');
@@ -277,10 +306,29 @@ Merci! 🙏`;
     toast('Fonctionnalité bientôt disponible — La facture nécessite les informations fiscales de l\'entreprise.', 'info');
   }
 
+  // Puts the items of a sale back in stock and takes it off the client's total.
+  function undoSale(batch, record, items, note) {
+    moveStock(batch, toStockLines(items, 1), { type: 'return', refId: record.id, ref: record.saleNumber, note });
+    if (record.clientId && clients.some(c => c.id === record.clientId)) {
+      batch.update(doc(db, 'clients', record.clientId), {
+        totalSpent: increment(-(record.total || 0)), totalOrders: increment(-1),
+      });
+    }
+  }
+
   async function handleRefund(record) {
-    await updateDoc(doc(db, 'sales', record.id), { status: 'refunded' });
-    setSelectedVente(v => v ? { ...v, status: 'refunded' } : v);
-    toast('Vente marquée comme remboursée');
+    try {
+      const itemsSnap = await getDocs(collection(db, 'sales', record.id, 'saleItems'));
+      const batch = writeBatch(db);
+      undoSale(batch, record, itemsSnap.docs.map(d => d.data()), '');
+      batch.update(doc(db, 'sales', record.id), { status: 'refunded', refundedAt: serverTimestamp() });
+      await batch.commit();
+      setSelectedVente(v => v ? { ...v, status: 'refunded' } : v);
+      toast('Vente remboursée, articles remis en stock');
+    } catch (err) {
+      console.error(err);
+      toast('Erreur lors du remboursement', 'error');
+    }
   }
 
   async function handleDeleteVente(record) {
@@ -288,6 +336,7 @@ Merci! 🙏`;
       if (record.kind === 'sale') {
         const batch = writeBatch(db);
         const itemsSnap = await getDocs(collection(db, 'sales', record.id, 'saleItems'));
+        if (record.status !== 'refunded') undoSale(batch, record, itemsSnap.docs.map(d => d.data()), 'Vente supprimée');
         itemsSnap.forEach(d => batch.delete(d.ref));
         batch.delete(doc(db, 'sales', record.id));
         await batch.commit();
@@ -317,7 +366,7 @@ Merci! 🙏`;
         </div>
 
         {/* Stat cards */}
-        {isManager && <div className="grid grid-cols-4 gap-4 shrink-0">
+        {isManager && <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 shrink-0">
           <StatCard icon={ClipboardList} label="Total commandes" value={totalCommandes} iconWrapCls="bg-[#2563eb]/10" iconCls="text-[#2563eb]" />
           <StatCard icon={Clock} label="En attente" value={enAttente} iconWrapCls="bg-amber-50" iconCls="text-amber-500" />
           <StatCard icon={Truck} label="En cours" value={enCours} iconWrapCls="bg-purple-50" iconCls="text-purple-500" />

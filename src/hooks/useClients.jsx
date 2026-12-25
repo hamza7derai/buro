@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { db } from '../firebase';
 import {
   collection, query, orderBy, onSnapshot,
-  doc, setDoc, updateDoc, serverTimestamp, increment
+  doc, setDoc, updateDoc, serverTimestamp
 } from 'firebase/firestore';
 
 export function useClients() {
@@ -48,16 +48,5 @@ export function useClients() {
     await updateDoc(doc(db, 'clients', id), { ...data });
   };
 
-  // Update client stats after a sale
-  const recordClientSale = async (clientId, total) => {
-    if (!clientId) return;
-    const ref = doc(db, 'clients', clientId);
-    await updateDoc(ref, {
-      totalSpent: increment(total),
-      totalOrders: increment(1),
-      lastPurchaseAt: serverTimestamp(),
-    });
-  };
-
-  return { clients, loading, addClient, updateClient, recordClientSale };
+  return { clients, loading, addClient, updateClient };
 }

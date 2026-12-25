@@ -3,6 +3,9 @@ import { createContext, useContext, useState, useEffect } from 'react';
 const STORAGE_KEY = 'younasser_pos_cart';
 const POSCartContext = createContext(null);
 
+// A box and a single unit of the same product are two separate lines.
+export const lineKey = i => `${i.productId}|${i.variantId || ''}|${i.units || 1}`;
+
 function loadSaved() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -29,11 +32,11 @@ export function POSCartProvider({ children }) {
 
   function addToCart(item) {
     setCart(prev => {
-      const key = item.productId + (item.variantId || '');
-      const existing = prev.find(c => (c.productId + (c.variantId || '')) === key);
+      const key = lineKey(item);
+      const existing = prev.find(c => lineKey(c) === key);
       if (existing) {
         return prev.map(c =>
-          (c.productId + (c.variantId || '')) === key
+          lineKey(c) === key
             ? { ...c, qty: c.qty + 1 }
             : c
         );
@@ -53,6 +56,10 @@ export function POSCartProvider({ children }) {
       if (updated[index].qty <= 0) updated.splice(index, 1);
       return updated;
     });
+  }
+
+  function setQty(key, qty) {
+    setCart(prev => prev.map(i => lineKey(i) === key ? { ...i, qty } : i));
   }
 
   function setItemRemise(index, remise) {
@@ -85,7 +92,7 @@ export function POSCartProvider({ children }) {
   const value = {
     cart, selectedClient, payType, remiseGlobalDH, montantRecu,
     setSelectedClient, setPayType, setRemiseGlobalDH, setMontantRecu,
-    addToCart, removeItem, changeQty, setItemRemise, clearCart, loadDraft,
+    addToCart, removeItem, changeQty, setQty, setItemRemise, clearCart, loadDraft,
   };
 
   return (

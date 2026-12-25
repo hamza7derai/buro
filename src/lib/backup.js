@@ -18,6 +18,7 @@ const COLLECTIONS = {
   users: [],
   suppliers: [],
   purchaseOrders: ['items'],
+  stockMovements: [],
   settings: [],
   counters: [],
 };

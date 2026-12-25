@@ -5,7 +5,6 @@ import {
   User, Phone, Info, MessageCircle, ShoppingBag, CheckCircle2, Package, ArrowRight,
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
-import { useProducts } from '../../hooks/useProducts';
 import { useToast } from '../../components/Toast';
 import { db } from '../../firebase';
 import { collection, doc, setDoc, serverTimestamp } from 'firebase/firestore';
@@ -55,7 +54,6 @@ function persistCheckoutInfo({ phone, name, addressNote, gpsCoords }) {
 
 export default function Checkout() {
   const { cartItems, cartTotal, cartCount, discountCode, discountAmount, clearCart } = useCart();
-  const { deductStock } = useProducts();
   const toast = useToast();
 
   const [step, setStep] = useState(1);
@@ -133,6 +131,7 @@ export default function Checkout() {
         quantity: i.qty,
         unitPrice: i.price,
         totalPrice: i.price * i.qty,
+        ...(i.components && { components: i.components }),
       }));
 
       const orderRef = doc(collection(db, 'orders'));
@@ -163,11 +162,6 @@ export default function Checkout() {
       setOrder(orderData);
       setStep('success');
       clearCart();
-
-      // Stock deduction is a best-effort fire-and-forget from the storefront.
-      // Unauthenticated users cannot write to products — admin handles stock
-      // when processing the order. Failure here is silent and expected.
-      deductStock(cartItems).catch(() => {});
 
     } catch (err) {
       console.error('Checkout error:', err);

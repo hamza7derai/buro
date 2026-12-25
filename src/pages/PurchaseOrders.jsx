@@ -16,7 +16,7 @@ function fmtDate(ts) {
 
 function StatCard({ icon: Icon, label, value, iconWrapCls, iconCls }) {
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-5 flex items-center gap-4">
+    <div className="bg-white rounded-2xl border border-gray-200 p-4 lg:p-5 flex items-center gap-3 lg:gap-4">
       <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${iconWrapCls}`}>
         <Icon size={22} strokeWidth={1.75} className={iconCls} />
       </div>
@@ -41,7 +41,7 @@ export default function PurchaseOrders() {
   const paged = orders.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const enAttente = orders.filter(o => o.status === 'brouillon').length;
-  const envoyees = orders.filter(o => o.status === 'envoyée').length;
+  const envoyees = orders.filter(o => o.status === 'envoyée' || o.status === 'partielle').length;
   const recues = orders.filter(o => o.status === 'reçue').length;
 
   function handlePdf(order) {
@@ -78,7 +78,7 @@ export default function PurchaseOrders() {
         </div>
 
         {/* Stat cards */}
-        <div className="grid grid-cols-4 gap-4 shrink-0">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 shrink-0">
           <StatCard icon={Truck} label="Total commandes" value={orders.length} iconWrapCls="bg-[#2563eb]/10" iconCls="text-[#2563eb]" />
           <StatCard icon={Clock} label="En attente d'envoi" value={enAttente} iconWrapCls="bg-gray-100" iconCls="text-gray-500" />
           <StatCard icon={Send} label="Envoyées" value={envoyees} iconWrapCls="bg-blue-50" iconCls="text-blue-600" />
@@ -86,7 +86,7 @@ export default function PurchaseOrders() {
         </div>
 
         {/* Table */}
-        <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
+        <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
           {loading ? (
             <div className="p-12 text-center text-gray-400">Chargement...</div>
           ) : orders.length === 0 ? (
@@ -95,7 +95,7 @@ export default function PurchaseOrders() {
               Aucun bon de commande. Cliquez "+ Nouveau bon de commande" pour commencer.
             </div>
           ) : (
-            <table className="w-full">
+            <table className="w-full min-w-[720px]">
               <thead>
                 <tr className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
                   <th className="text-left p-4 w-10">#</th>

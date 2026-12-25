@@ -11,7 +11,7 @@ const PAGE_SIZE = 10;
 
 function StatCard({ icon: Icon, label, value, iconWrapCls, iconCls }) {
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-5 flex items-center gap-4">
+    <div className="bg-white rounded-2xl border border-gray-200 p-4 lg:p-5 flex items-center gap-3 lg:gap-4">
       <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${iconWrapCls}`}>
         <Icon size={22} strokeWidth={1.75} className={iconCls} />
       </div>
@@ -76,7 +76,7 @@ export default function Packs() {
         </div>
 
         {/* Stat cards */}
-        <div className="grid grid-cols-4 gap-4 shrink-0">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 shrink-0">
           <StatCard icon={Gift} label="Total packs" value={packs.length} iconWrapCls="bg-[#2563eb]/10" iconCls="text-[#2563eb]" />
           <StatCard icon={PackageCheck} label="Packs actifs" value={packsActifs} iconWrapCls="bg-[#22c55e]/10" iconCls="text-[#22c55e]" />
           <StatCard icon={ShoppingBag} label="Packs vendus" value={packsVendus} iconWrapCls="bg-[#F5A623]/15" iconCls="text-[#F5A623]" />

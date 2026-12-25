@@ -8,7 +8,7 @@ import { uploadProductImage } from '../lib/uploadImage';
 import BarcodeIcon from '../components/BarcodeIcon';
 import BrandDropdown from '../components/BrandDropdown';
 import { db } from '../firebase';
-import { doc, getDoc, collection, getDocs } from 'firebase/firestore';
+import { doc, getDoc, collection, getDocs, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { Plus, X, Check } from 'lucide-react';
 import { MANUEL_NIVEAUX, MANUEL_CLASSES, MANUEL_MATIERES } from '../lib/manuelLevels';
 import { BOOK_LANGUAGES, isBookCategoryName, genreKey } from '../lib/bookMeta';
@@ -34,7 +34,7 @@ const VARIANT_TYPE_PRESETS = ['Couleur', 'Taille'];
 
 function emptyForm() {
   return {
-    name: '', shortDescription: '', barcode: '', sku: '',
+    name: '', shortDescription: '', barcode: '', codes: [], sku: '',
     type: 'standard',
     mainImage: '', gallery: [],
     categoryId: '', subcategoryId: '', tags: [], brand: '',
@@ -80,7 +80,7 @@ export default function ProductForm() {
   const location = useLocation();
   const toast = useToast();
   const { isAdmin } = useAuth();
-  const { products, createProductFull, updateProductFull, saveVariants, getCost, costsLoaded } = useProducts();
+  const { products, createProductFull, updateProductFull, saveVariants, getCost, costsLoaded, countProduct, findCode, moveStock } = useProducts();
   const { mainCategories, subCategoriesOf, addCategory } = useCategories();
 
   const productIdRef = useRef(id || doc(collection(db, 'products')).id);
@@ -90,7 +90,9 @@ export default function ProductForm() {
   const isDuplicating = !!duplicateFrom;
   const nameInputRef = useRef(null);
   const costsFilledRef = useRef(false);
+  const removedStockRef = useRef(new Map());
   const legacyCostRef = useRef(undefined);
+  const loadedRef = useRef(null); // the product as it was when the form opened
 
   const [form, setForm] = useState(() => {
     const f = emptyForm();
@@ -115,7 +117,7 @@ export default function ProductForm() {
       f.totalStock = 0;
       f.lowStockThreshold = d.lowStockThreshold ?? 3;
       f.bulkOffersEnabled = d.bulkOffersEnabled || false;
-      f.bulkOffers = (d.bulkOffers || []).map(l => ({ name: l.name || '', quantity: l.quantity ?? '', price: l.price ?? '', image: l.image || '' }));
+      f.bulkOffers = (d.bulkOffers || []).map(l => ({ name: l.name || '', quantity: l.quantity ?? '', price: l.price ?? '', image: l.image || '', code: '' }));
       f.hasVariants = d.hasVariants || false;
       f.variantTypes = d.variantTypes || [];
       f.variantOptions = d.variantOptions ? { ...d.variantOptions } : {};
@@ -237,10 +239,11 @@ export default function ProductForm() {
       if (!snap.exists()) { toast('Produit introuvable', 'error'); navigate('/admin/produits'); return; }
       const data = snap.data();
       legacyCostRef.current = data.basePriceCost;
+      loadedRef.current = data;
       setForm(f => ({
         ...f,
         name: data.name || '', shortDescription: data.shortDescription || '',
-        barcode: data.barcode || '', sku: data.sku || '',
+        barcode: data.barcode || '', codes: data.codes || [], sku: data.sku || '',
         type: data.type || 'standard',
         mainImage: data.mainImage || '', gallery: data.gallery || [],
         categoryId: data.categoryPath?.[0] || '', subcategoryId: data.categoryPath?.[1] || '',
@@ -250,7 +253,7 @@ export default function ProductForm() {
         totalStock: data.totalStock ?? '', lowStockThreshold: data.lowStockThreshold ?? 3,
         bulkOffersEnabled: data.bulkOffersEnabled || false,
         bulkOffers: (data.bulkOffers || []).map(l => ({
-          name: l.name || '', quantity: l.quantity ?? '', price: l.price ?? '', image: l.image || '',
+          name: l.name || '', quantity: l.quantity ?? '', price: l.price ?? '', image: l.image || '', code: l.code || '',
         })),
         hasVariants: data.hasVariants || false, variantTypes: data.variantTypes || [],
         variantOptions: data.variantOptions || {}, variantOptionColors: data.variantOptionColors || {},
@@ -276,12 +279,13 @@ export default function ProductForm() {
         rows[key] = {
           id: d.id, options: v.options || {}, label: v.label || key,
           image: v.image || '', priceSell: v.priceSell ?? '', priceCost: '', legacyCost: v.priceCost,
-          stock: v.stock ?? '', barcode: v.barcode || '',
+          stock: v.stock ?? '', loadedStock: v.stock ?? 0, barcode: v.barcode || '',
         };
         idsByKey[key] = d.id;
       });
       setVariantRows(rows);
       originalVariantIds.current = idsByKey;
+      removedStockRef.current = new Map(varSnap.docs.map(d => [d.id, d.data().stock || 0]));
       setLoading(false);
     })();
   }, [id]);
@@ -481,7 +485,7 @@ export default function ProductForm() {
 
   // ─── Vente en gros (lots) ───
   function addBulkOffer() {
-    setForm(f => ({ ...f, bulkOffers: [...f.bulkOffers, { name: '', quantity: '', price: '', image: '' }] }));
+    setForm(f => ({ ...f, bulkOffers: [...f.bulkOffers, { name: '', quantity: '', price: '', image: '', code: '' }] }));
   }
 
   function updateBulkOffer(idx, field, value) {
@@ -502,10 +506,49 @@ export default function ProductForm() {
     }
   }
 
+  // The quantity is only touched when it was edited here: sales made while the
+  // form was open must not be overwritten by the number it was opened with.
+  async function saveStockChange() {
+    const before = loadedRef.current || {};
+    const note = 'Fiche produit';
+    if (!form.hasVariants) {
+      const typed = String(form.totalStock).trim();
+      if (typed === '' || parseInt(typed) === (before.totalStock ?? NaN)) return;
+      await countProduct({ id: productId, name: form.name.trim() }, { total: parseInt(typed) || 0 }, { type: 'correction', note });
+      return;
+    }
+    if (before.stockByVariant === false) return;
+    const kept = new Set(combos.map(c => variantRows[c.key]?.id).filter(Boolean));
+    let delta = 0;
+    combos.forEach(c => {
+      const r = variantRows[c.key] || {};
+      delta += (parseInt(r.stock) || 0) - (r.id ? (r.loadedStock || 0) : 0);
+    });
+    removedStockRef.current.forEach((stock, id) => { if (!kept.has(id)) delta -= stock; });
+    if (!delta) return;
+    const batch = writeBatch(db);
+    moveStock(batch, [{ productId, delta }], { type: 'correction', note });
+    await batch.commit();
+  }
+
   // ─── Save ───
   async function handleSave() {
     if (!form.name.trim()) { toast('Nom du produit requis', 'error'); return; }
     if (!form.basePriceSell) { toast('Prix de vente requis', 'error'); return; }
+    // Two products answering to one code would make the caisse sell the wrong one.
+    const lotCodes = form.bulkOffersEnabled ? form.bulkOffers.map(l => (l.code || '').trim()).filter(Boolean) : [];
+    const newCodes = [...form.codes, ...lotCodes];
+    if (new Set(newCodes.map(c => c.toLowerCase())).size !== newCodes.length) {
+      toast('Un code est écrit deux fois', 'error');
+      return;
+    }
+    for (const code of newCodes) {
+      const used = findCode(code);
+      if (used && used.product.id !== productId) {
+        toast(`Le code ${code} est déjà utilisé par ${used.product.name}`, 'error');
+        return;
+      }
+    }
     // Saving without them would replace the real buy prices with empty ones.
     if (isAdmin && (!costsLoaded || (isEditing && !costsFilledRef.current))) {
       toast("Prix d'achat indisponibles. Vérifiez la connexion et réessayez.", 'error');
@@ -514,10 +557,6 @@ export default function ProductForm() {
     const basePriceCost = isAdmin ? (parseFloat(form.basePriceCost) || 0) : null;
     setSaving(true);
     try {
-      const variantStockTotal = form.hasVariants
-        ? Object.values(variantRows).reduce((s, v) => s + (parseInt(v.stock) || 0), 0)
-        : null;
-
       const isManuelType = form.type === 'manuel';
       const selectedCatName = mainCategories.find(c => c.id === form.categoryId)?.name || '';
       const isBookCat = isBookCategoryName(selectedCatName);
@@ -526,6 +565,7 @@ export default function ProductForm() {
         name: form.name.trim(),
         slug: form.name.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, ''),
         barcode: form.barcode.trim(),
+        codes: form.codes,
         sku: form.sku.trim(),
         description: form.shortDescription.trim(),
         shortDescription: form.shortDescription.trim(),
@@ -563,7 +603,6 @@ export default function ProductForm() {
         variantTypes: form.hasVariants ? form.variantTypes : [],
         variantOptions: form.hasVariants ? form.variantOptions : {},
         variantOptionColors: form.hasVariants ? form.variantOptionColors : {},
-        totalStock: variantStockTotal !== null ? variantStockTotal : (parseInt(form.totalStock) || 0),
         lowStockThreshold: parseInt(form.lowStockThreshold) || 3,
         bulkOffersEnabled: form.bulkOffersEnabled,
         bulkOffers: form.bulkOffersEnabled
@@ -575,12 +614,11 @@ export default function ProductForm() {
                 const unitPrice = quantity > 0 ? Math.round((price / quantity) * 100) / 100 : 0;
                 const baseSell = parseFloat(form.basePriceSell) || 0;
                 const savingsPercent = baseSell > 0 ? Math.max(0, Math.round((1 - unitPrice / baseSell) * 100)) : 0;
-                return { name: l.name.trim(), quantity, price, unitPrice, savingsPercent, image: l.image || '' };
+                return { name: l.name.trim(), quantity, price, unitPrice, savingsPercent, image: l.image || '', code: (l.code || '').trim() };
               })
           : [],
         status: 'active',
         isVisible: form.isVisible,
-        isOutOfStock: (variantStockTotal !== null ? variantStockTotal : (parseInt(form.totalStock) || 0)) <= 0,
         isFeatured: form.isFeatured,
         badge: form.badge,
         relatedProductIds: form.relatedProductIds,
@@ -590,7 +628,17 @@ export default function ProductForm() {
       if (isEditing) {
         await updateProductFull(productId, payload, basePriceCost);
       } else {
-        await createProductFull(productId, payload, basePriceCost);
+        const entered = form.hasVariants
+          ? combos.map(c => variantRows[c.key]?.stock)
+          : [form.totalStock];
+        const total = entered.reduce((s, n) => s + (parseInt(n) || 0), 0);
+        const counted = entered.some(n => n !== '' && n !== undefined && n !== null);
+        await createProductFull(productId, {
+          ...payload,
+          totalStock: total,
+          ...(form.hasVariants && { stockByVariant: true }),
+          ...(counted && { countedAt: serverTimestamp() }),
+        }, basePriceCost);
       }
 
       if (form.hasVariants) {
@@ -604,12 +652,15 @@ export default function ProductForm() {
           priceSell: parseFloat(r.priceSell) || 0,
           priceCost: parseFloat(r.priceCost) || 0,
           stock: parseInt(r.stock) || 0,
+          stockDelta: r.id ? (parseInt(r.stock) || 0) - (r.loadedStock || 0) : 0,
           minStock: parseInt(form.lowStockThreshold) || 3,
         })), idsToDelete, isAdmin);
       } else if (isEditing) {
         const idsToDelete = Object.values(originalVariantIds.current);
         if (idsToDelete.length) await saveVariants(productId, [], idsToDelete, isAdmin);
       }
+
+      if (isEditing) await saveStockChange();
 
       if (!isEditing) localStorage.removeItem(PRODUCT_DRAFT_KEY);
       toast(`${form.name} ${isEditing ? 'mis à jour' : 'ajouté'}`);
@@ -627,6 +678,7 @@ export default function ProductForm() {
   }
 
   const status = stockStatus(form.totalStock, form.lowStockThreshold);
+  const sharedStock = isEditing && loadedRef.current?.stockByVariant === false;
   const subCats = form.categoryId ? subCategoriesOf(form.categoryId) : [];
   const isBookCategory = isBookCategoryName(mainCategories.find(c => c.id === form.categoryId)?.name);
   const filteredBookGenres = bookGenres.filter(g =>
@@ -766,6 +818,17 @@ export default function ProductForm() {
         </Section>
         )}
 
+        <Section title="Codes courts">
+          <Field label="Codes à taper à la caisse, pour les articles sans code-barres">
+            <ChipInput
+              values={form.codes}
+              onAdd={v => set('codes', form.codes.some(c => c.toLowerCase() === v.toLowerCase()) ? form.codes : [...form.codes, v])}
+              onRemove={i => set('codes', form.codes.filter((_, j) => j !== i))}
+              placeholder="Ex : cca5, puis Entrée"
+            />
+          </Field>
+        </Section>
+
         {/* SECTION 4 — Tarification */}
         <Section title="Tarification">
           <div className="flex gap-4">
@@ -824,10 +887,13 @@ export default function ProductForm() {
                 const baseSell = parseFloat(form.basePriceSell) || 0;
                 const savingsPercent = baseSell > 0 && unitPrice > 0 ? Math.max(0, Math.round((1 - unitPrice / baseSell) * 100)) : 0;
                 return (
-                  <div key={idx} className="flex items-end gap-3 bg-gray-50 border border-gray-200 rounded-xl p-3">
+                  <div key={idx} className="flex flex-wrap items-end gap-3 bg-gray-50 border border-gray-200 rounded-xl p-3">
                     <Dropzone src={lot.image} onFile={f => handleBulkOfferImage(idx, f)} onRemove={() => updateBulkOffer(idx, 'image', '')} />
                     <Field label="Nom du lot">
                       <input value={lot.name} onChange={e => updateBulkOffer(idx, 'name', e.target.value)} className={inputCls} placeholder="Ex: Boîte de 50" />
+                    </Field>
+                    <Field label="Code (caisse)">
+                      <input value={lot.code || ''} onChange={e => updateBulkOffer(idx, 'code', e.target.value)} className={`${inputCls} font-mono w-28`} placeholder="bic50" />
                     </Field>
                     <Field label="Quantité">
                       <input type="number" value={lot.quantity} onChange={e => updateBulkOffer(idx, 'quantity', e.target.value)} className={`${inputCls} font-mono w-20`} placeholder="50" />
@@ -930,7 +996,7 @@ export default function ProductForm() {
                               </td>
                             )}
                             <td className="p-2">
-                              <input type="number" value={row.stock ?? ''} onChange={e => updateVariantRow(c.key, 'stock', e.target.value)} className="w-16 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1.5 font-mono text-[12px] text-right text-[#1a1a2e] outline-none focus:border-[#F5A623]" placeholder="0" />
+                              {sharedStock ? <span className="block text-right text-[12px] text-gray-500">au total</span> : <input type="number" value={row.stock ?? ''} onChange={e => updateVariantRow(c.key, 'stock', e.target.value)} className="w-16 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1.5 font-mono text-[12px] text-right text-[#1a1a2e] outline-none focus:border-[#F5A623]" placeholder="0" />}
                             </td>
                             <td className="p-2">
                               <input value={row.barcode ?? ''} onChange={e => updateVariantRow(c.key, 'barcode', e.target.value)} className="w-28 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1.5 font-mono text-[12px] text-[#1a1a2e] outline-none focus:border-[#F5A623]" placeholder="Code-barre" />

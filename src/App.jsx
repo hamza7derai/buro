@@ -18,6 +18,8 @@ const Commandes = lazy(() => import('./pages/Commandes'));
 const PurchaseOrders = lazy(() => import('./pages/PurchaseOrders'));
 const PurchaseOrderForm = lazy(() => import('./pages/PurchaseOrderForm'));
 const Analytics = lazy(() => import('./pages/Analytics'));
+const Stock = lazy(() => import('./pages/Stock'));
+const Count = lazy(() => import('./pages/Count'));
 const Backup = lazy(() => import('./pages/Backup'));
 
 // Storefront layout + pages
@@ -114,6 +116,8 @@ export default function App() {
           }>
             <Route index element={<Only admin><Dashboard /></Only>} />
             <Route path="pos" element={<POS />} />
+            <Route path="stock" element={<Stock />} />
+            <Route path="comptage" element={<Only><Count /></Only>} />
             <Route path="produits" element={<Only><Products /></Only>} />
             <Route path="produits/nouveau" element={<Only><ProductForm /></Only>} />
             <Route path="produits/:id" element={<Only><ProductForm /></Only>} />

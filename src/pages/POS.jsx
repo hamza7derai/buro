@@ -5,15 +5,17 @@ import { useProducts } from '../hooks/useProducts';
 import { useClients } from '../hooks/useClients';
 import { useCategories } from '../hooks/useCategories';
 import { useAuth } from '../context/AuthContext';
-import { usePOSCart } from '../context/POSCartContext';
+import { usePOSCart, lineKey } from '../context/POSCartContext';
 import { useToast } from '../components/Toast';
 import BarcodeIcon from '../components/BarcodeIcon';
 import Thumb from '../components/Thumb';
 import TicketReceipt from '../components/TicketReceipt';
 import { getNextTicketNumber } from '../lib/ticketNumber';
 import { formatPrice } from '../lib/pricing';
+import { toStockLines } from '../lib/stockMoves';
+import { isCounted, variantStock } from '../lib/stock';
 import { db } from '../firebase';
-import { collection, doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, setDoc, deleteDoc, serverTimestamp, writeBatch, increment } from 'firebase/firestore';
 
 function TrashIcon({ className }) {
   return (
@@ -27,11 +29,12 @@ function TrashIcon({ className }) {
   );
 }
 
-function StockBadge({ stock, minStock = 3 }) {
+function StockBadge({ stock, minStock = 3, counted = true }) {
+  if (!counted) return <span title="À compter" className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-gray-300 text-[#1a1a2e] text-[12px] font-bold">?</span>;
   const s = stock ?? 0;
   const cls = s <= 0 ? 'bg-[#ef4444]' : s <= (minStock ?? 3) ? 'bg-[#F5A623]' : 'bg-[#22c55e]';
   return (
-    <span className={`inline-flex items-center justify-center w-7 h-7 rounded-full ${cls} text-white text-[11px] font-bold`}>
+    <span className={`inline-flex items-center justify-center min-w-7 h-7 px-1 rounded-full ${cls} text-white text-[11px] font-bold`}>
       {s}
     </span>
   );
@@ -58,8 +61,8 @@ function playErrorBeep() {
 }
 
 export default function POS() {
-  const { searchableItems, deductStock, fetchVariants, variantBarcodeIndex, products } = useProducts();
-  const { clients, addClient, recordClientSale } = useClients();
+  const { searchableItems, moveStock, findCode, fetchVariants, variantBarcodeIndex, products } = useProducts();
+  const { clients, addClient } = useClients();
   const { getCategoryName } = useCategories();
   const { userData, isManager } = useAuth();
   const cashierName = userData?.displayName || userData?.email || 'Staff';
@@ -68,11 +71,12 @@ export default function POS() {
   const cartBodyRef = useRef(null);
   const enregistrerRef = useRef(() => {});
   const flashTimerRef = useRef(null);
+  const lastLineRef = useRef(null); // last line added: a typed number sets its quantity
 
   const {
     cart, selectedClient, payType, remiseGlobalDH, montantRecu,
     setSelectedClient, setPayType, setRemiseGlobalDH, setMontantRecu,
-    addToCart: ctxAddToCart, removeItem, changeQty, clearCart, loadDraft,
+    addToCart: ctxAddToCart, removeItem, changeQty, setQty, clearCart, loadDraft,
   } = usePOSCart();
 
   // UI-only state (not persisted)
@@ -138,7 +142,8 @@ export default function POS() {
     ctxAddToCart(item);
     const label = item.variantLabel ? `${item.name} — ${item.variantLabel}` : item.name;
     toast(label.substring(0, 35) + ' ajouté');
-    const key = item.productId + (item.variantId || '');
+    const key = lineKey(item);
+    lastLineRef.current = key;
     setFlashState({ key, id: Date.now() });
   }
 
@@ -166,7 +171,7 @@ export default function POS() {
       barcode: variant.barcode || product.barcode || '',
       sku: variant.sku || product.sku || '',
       priceSell: variant.priceSell ?? product.basePriceSell ?? 0,
-      stock: variant.stock ?? 0,
+      stock: variantStock(product, variant),
       minStock: variant.minStock ?? product.lowStockThreshold ?? 3,
       image: variant.image || product.mainImage || '',
       famille: product.categoryPath?.[0] || product.famille || '',
@@ -183,7 +188,6 @@ export default function POS() {
   }
 
   function pickVariant(variant) {
-    if ((variant.stock ?? 0) <= 0) return;
     addVariantToCart(variantPicker.item.product, variant);
     setVariantPicker(null);
   }
@@ -223,33 +227,41 @@ export default function POS() {
     const q = barcodeQuery.trim();
     if (!q) return;
 
-    const exact = searchableItems.find(i => i.barcode && i.barcode === q);
-    if (exact) {
-      handleExactProductBarcodeMatch(exact);
-      clearAndRefocusBarcode();
-      return;
-    }
-
-    const exactVariant = variantBarcodeIndex.find(v => v.barcode && v.barcode === q);
-    if (exactVariant) {
-      const product = products.find(p => p.id === exactVariant.productId);
-      if (product) {
-        addVariantToCart(product, exactVariant);
+    // Right after an item, a short number is its quantity: cca5 ⏎ 12 ⏎
+    const exact = findCode(q);
+    if (!exact && /^\d{1,3}$/.test(q)) {
+      const line = cart.find(i => lineKey(i) === lastLineRef.current);
+      if (line && Number(q) > 0) {
+        setQty(lastLineRef.current, Number(q));
+        toast(`Quantité : ${Number(q)}`);
+        setFlashState({ key: lastLineRef.current, id: Date.now() });
         clearAndRefocusBarcode();
         return;
       }
     }
 
+    if (exact) {
+      if (exact.variant) addVariantToCart(exact.product, exact.variant);
+      else {
+        const item = searchableItems.find(i => i.productId === exact.product.id);
+        if (exact.lot) {
+          addToCart({
+            ...item, units: exact.lot.quantity, unitLabel: exact.lot.name,
+            priceSell: exact.lot.price, barcode: exact.lot.code,
+          });
+        } else handleExactProductBarcodeMatch(item);
+      }
+      clearAndRefocusBarcode();
+      return;
+    }
+
+    // Damaged label: the last 4 digits or more are enough to find the item.
     let matches = [];
-    for (const len of [6, 3]) {
-      const suffix = q.slice(-len);
-      if (suffix.length !== len) continue;
-      const productMatches = searchableItems.filter(i => i.barcode && i.barcode.slice(-len) === suffix);
-      const variantMatches = variantBarcodeIndex
-        .filter(v => v.barcode && v.barcode.slice(-len) === suffix)
-        .map(v => ({ ...v, isVariantMatch: true }));
-      matches = [...productMatches, ...variantMatches];
-      if (matches.length > 0) break;
+    if (/^\d{4,}$/.test(q)) {
+      matches = [
+        ...searchableItems.filter(i => i.barcode?.endsWith(q)),
+        ...variantBarcodeIndex.filter(v => v.barcode?.endsWith(q)).map(v => ({ ...v, isVariantMatch: true })),
+      ];
     }
 
     if (matches.length === 1) {
@@ -360,7 +372,7 @@ export default function POS() {
     const nameQuery = pmNameDebounced.trim();
     if (nameQuery.length >= 2) {
       const words = nameQuery.toLowerCase().split(/\s+/).filter(Boolean);
-      const haystack = [i.name, i.barcode, i.brand, ...(i.tags || [])].filter(Boolean).join(' ').toLowerCase();
+      const haystack = [i.name, ...i.codes, i.brand, ...(i.tags || [])].filter(Boolean).join(' ').toLowerCase();
       if (!words.every(w => haystack.includes(w))) return false;
     }
     const min = parseFloat(pmPriceMin);
@@ -389,8 +401,11 @@ export default function POS() {
     if (!cart.length) { toast('Le panier est vide', 'error'); return false; }
     setSaleLoading(true);
     try {
+      // One batch: the sale, its items, the stock and the client are saved
+      // together or not at all.
+      const batch = writeBatch(db);
       const saleRef = doc(collection(db, 'sales'));
-      const saleData = {
+      batch.set(saleRef, {
         saleNumber: ticketNumber,
         cashierName,
         clientId: selectedClient?.id || null,
@@ -409,30 +424,32 @@ export default function POS() {
         status: 'completed',
         source: 'pos',
         createdAt: serverTimestamp(),
-      };
-      await setDoc(saleRef, saleData);
+      });
 
       for (const item of cart) {
-        const itemRef = doc(collection(db, 'sales', saleRef.id, 'saleItems'));
-        await setDoc(itemRef, {
+        batch.set(doc(collection(db, 'sales', saleRef.id, 'saleItems')), {
           saleId: saleRef.id,
           productId: item.productId,
           variantId: item.variantId || null,
-          name: item.name,
+          name: item.name + (item.unitLabel ? ` (${item.unitLabel})` : ''),
           variantLabel: item.variantLabel || '',
           barcode: item.barcode || '',
           quantity: item.qty,
+          units: item.units || 1,
           unitPrice: item.priceSell,
           discountPercent: item.remise,
           totalPrice: getItemTotal(item),
         });
       }
 
-      await deductStock(cart);
+      moveStock(batch, toStockLines(cart, -1), { type: 'sale', refId: saleRef.id, ref: ticketNumber });
 
       if (selectedClient?.id) {
-        await recordClientSale(selectedClient.id, grandTotal);
+        batch.update(doc(db, 'clients', selectedClient.id), {
+          totalSpent: increment(grandTotal), totalOrders: increment(1), lastPurchaseAt: serverTimestamp(),
+        });
       }
+      await batch.commit();
 
       toast(`Vente ${ticketNumber} enregistrée — ${formatPrice(grandTotal)}`);
       clearCart();
@@ -463,7 +480,7 @@ export default function POS() {
       ticketNumber,
       date: new Date(),
       clientName: selectedClient?.name || 'CLIENT COMPTOIR',
-      items: cart.map(i => ({ ...i })),
+      items: cart.map(i => ({ ...i, name: i.name + (i.unitLabel ? ` (${i.unitLabel})` : '') })),
       subtotal,
       discountAmount: totalDiscount,
       total: grandTotal,
@@ -517,6 +534,8 @@ export default function POS() {
         sku: item.sku || '',
         priceSell: item.priceSell,
         qty: item.qty,
+        units: item.units || 1,
+        unitLabel: item.unitLabel || '',
         remise: item.remise || 0,
         stock: item.stock ?? 0,
         minStock: item.minStock ?? 3,
@@ -628,7 +647,7 @@ export default function POS() {
                 value={barcodeQuery}
                 onChange={e => setBarcodeQuery(e.target.value)}
                 onKeyDown={handleBarcodeKeyDown}
-                placeholder="Scanner le code-barres complet ou 6 chiffres..."
+                placeholder="Scanner, ou taper un code (cca5) puis la quantité"
                 className="flex-1 bg-transparent text-[#1a1a2e] text-[14px] font-medium outline-none placeholder:text-gray-400"
                 autoComplete="off"
               />
@@ -675,7 +694,8 @@ export default function POS() {
                 </thead>
                 <tbody>
                   {cart.map((item, i) => {
-                    const rowKey = item.productId + (item.variantId || '');
+                    const rowKey = lineKey(item);
+                    const live = products.find(p => p.id === item.productId);
                     const isFlashing = flashState?.key === rowKey;
                     return (
                     <tr key={i} className={`border-t border-gray-100 hover:bg-gray-50 group ${isFlashing ? 'cart-row-flash' : ''}`}>
@@ -686,13 +706,13 @@ export default function POS() {
                           <Thumb src={item.image} />
                           <div className="min-w-0">
                             <div className="font-medium text-[13px] text-[#1a1a2e] truncate">
-                              {item.name}{item.variantLabel && <span className="text-gray-400 font-normal"> — {item.variantLabel}</span>}
+                              {item.name}{item.unitLabel && <span className="text-[#2563eb]"> · {item.unitLabel}</span>}{item.variantLabel && <span className="text-gray-400 font-normal"> — {item.variantLabel}</span>}
                             </div>
                           </div>
                         </div>
                       </td>
                       <td className="py-2.5 text-center">
-                        <StockBadge stock={item.stock} minStock={item.minStock} />
+                        <StockBadge stock={live?.totalStock} minStock={item.minStock} counted={isCounted(live)} />
                       </td>
                       <td className="py-2.5">
                         <div className="flex items-center justify-center gap-1.5">
@@ -700,7 +720,6 @@ export default function POS() {
                           <span className="font-mono text-[13px] w-6 text-center text-[#1a1a2e]">{item.qty}</span>
                           <button
                             onClick={() => changeQty(i, 1)}
-                            disabled={item.stock > 0 && item.qty >= item.stock}
                             className="w-6 h-6 rounded-md border border-gray-200 bg-gray-50 text-gray-700 flex items-center justify-center text-sm hover:bg-[#2563eb] hover:border-[#2563eb] hover:text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                           >+</button>
                         </div>
@@ -1030,7 +1049,7 @@ export default function POS() {
                             <Thumb src={item.image} className="w-9 h-9 shrink-0" />
                             <div className="min-w-0">
                               <div className="text-[13px] font-medium text-[#1a1a2e] leading-snug">
-                                {item.name}{item.variantLabel && <span className="text-gray-400 font-normal"> — {item.variantLabel}</span>}
+                                {item.name}{item.unitLabel && <span className="text-[#2563eb]"> · {item.unitLabel}</span>}{item.variantLabel && <span className="text-gray-400 font-normal"> — {item.variantLabel}</span>}
                               </div>
                               {item.brand && <div className="text-[11px] text-gray-400 mt-0.5">{item.brand}</div>}
                               {item.isManuel && <div className="mt-1"><span className="text-[10px] text-[#a855f7] bg-[#a855f7]/10 px-1.5 py-0.5 rounded">Manuel</span></div>}
@@ -1086,12 +1105,11 @@ export default function POS() {
                   key={v.id}
                   type="button"
                   onClick={() => pickVariant(v)}
-                  disabled={(v.stock ?? 0) <= 0}
                   className="flex items-center justify-between gap-3 border border-gray-200 rounded-lg px-3 py-2.5 text-left hover:border-[#2563eb] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium text-[#1a1a2e] truncate">{v.label || Object.values(v.options || {}).join(' / ')}</div>
-                    <div className="text-[11px] text-gray-400">Stock: {v.stock ?? 0}</div>
+                    <div className="text-[11px] text-gray-400">Stock: {variantStock(variantPicker.item.product, v)}</div>
                   </div>
                   <span className="font-mono text-[13px] font-semibold text-[#1a1a2e] shrink-0">{formatPrice(v.priceSell ?? variantPicker.item.priceSell)}</span>
                 </button>
