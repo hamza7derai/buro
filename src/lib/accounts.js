@@ -59,7 +59,7 @@ export function groupItems(items) {
   const groups = new Map();
   items.forEach(i => {
     const key = `${i.productId}|${i.name}|${i.variantLabel || ''}|${i.unitPrice}`;
-    const g = groups.get(key) || { name: i.name, variantLabel: i.variantLabel || '', unitPrice: i.unitPrice, qty: 0, totalPrice: 0 };
+    const g = groups.get(key) || { productId: i.productId || null, name: i.name, variantLabel: i.variantLabel || '', unitPrice: i.unitPrice, qty: 0, totalPrice: 0 };
     g.qty += i.quantity;
     g.totalPrice = cents(g.totalPrice + i.totalPrice);
     groups.set(key, g);

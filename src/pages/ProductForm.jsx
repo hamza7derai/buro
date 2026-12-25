@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useProducts } from '../hooks/useProducts';
 import { useCategories } from '../hooks/useCategories';
+import { TVA_RATES } from '../lib/invoices';
 import { useToast } from '../components/Toast';
 import { uploadProductImage } from '../lib/uploadImage';
 import BarcodeIcon from '../components/BarcodeIcon';
@@ -38,7 +39,7 @@ function emptyForm() {
     type: 'standard',
     mainImage: '', gallery: [],
     categoryId: '', subcategoryId: '', tags: [], brand: '',
-    basePriceSell: '', basePriceCost: '', basePriceWholesale: '',
+    basePriceSell: '', basePriceCost: '', basePriceWholesale: '', tvaRate: 0,
     promo: { enabled: false, promoPrice: '', startDate: '', endDate: '' },
     totalStock: '', lowStockThreshold: 3,
     bulkOffersEnabled: false, bulkOffers: [],
@@ -113,6 +114,7 @@ export default function ProductForm() {
       f.basePriceSell = d.basePriceSell ?? '';
       f.basePriceCost = isAdmin ? (getCost(d) || '') : '';
       f.basePriceWholesale = d.basePriceWholesale ?? '';
+      f.tvaRate = d.tvaRate || 0;
       f.promo = d.promo ? { ...d.promo } : { enabled: false, promoPrice: '', startDate: '', endDate: '' };
       f.totalStock = 0;
       f.lowStockThreshold = d.lowStockThreshold ?? 3;
@@ -248,7 +250,7 @@ export default function ProductForm() {
         mainImage: data.mainImage || '', gallery: data.gallery || [],
         categoryId: data.categoryPath?.[0] || '', subcategoryId: data.categoryPath?.[1] || '',
         tags: data.tags || [], brand: data.brand || '',
-        basePriceSell: data.basePriceSell ?? '', basePriceCost: '', basePriceWholesale: data.basePriceWholesale ?? '',
+        basePriceSell: data.basePriceSell ?? '', basePriceCost: '', basePriceWholesale: data.basePriceWholesale ?? '', tvaRate: data.tvaRate || 0,
         promo: data.promo || { enabled: false, promoPrice: '', startDate: '', endDate: '' },
         totalStock: data.totalStock ?? '', lowStockThreshold: data.lowStockThreshold ?? 3,
         bulkOffersEnabled: data.bulkOffersEnabled || false,
@@ -592,6 +594,7 @@ export default function ProductForm() {
         } : null,
         basePriceSell: parseFloat(form.basePriceSell) || 0,
         basePriceWholesale: parseFloat(form.basePriceWholesale) || 0,
+        tvaRate: Number(form.tvaRate) || 0,
         promo: {
           enabled: form.promo.enabled,
           promoPrice: parseFloat(form.promo.promoPrice) || 0,
@@ -842,6 +845,11 @@ export default function ProductForm() {
             )}
             <Field label="Prix de gros (DH)">
               <input type="number" value={form.basePriceWholesale} onChange={e => set('basePriceWholesale', e.target.value)} className={`${inputCls} font-mono`} placeholder="0.00" />
+            </Field>
+            <Field label="TVA (factures)">
+              <select value={form.tvaRate} onChange={e => set('tvaRate', Number(e.target.value))} className={inputCls}>
+                {TVA_RATES.map(r => <option key={r} value={r}>{r} %</option>)}
+              </select>
             </Field>
           </div>
           <Toggle checked={form.promo.enabled} onChange={v => setNested('promo', 'enabled', v)} label="Activer une promotion" />

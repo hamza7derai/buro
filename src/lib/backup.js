@@ -19,6 +19,7 @@ const COLLECTIONS = {
   suppliers: [],
   purchaseOrders: ['items'],
   payments: [],
+  invoices: [],
   stockMovements: [],
   settings: [],
   counters: [],

@@ -10,6 +10,7 @@ import { useClients } from '../hooks/useClients';
 import { toStockLines } from '../lib/stockMoves';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
+import InvoiceSheet from '../components/invoices/InvoiceSheet';
 import Thumb from '../components/Thumb';
 import TicketReceipt from '../components/TicketReceipt';
 import { printTickets, saleCopies } from '../lib/printTickets';
@@ -95,6 +96,7 @@ export default function Commandes() {
 
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [selectedVente, setSelectedVente] = useState(null);
+  const [invoicing, setInvoicing] = useState(null);
   const [viewItems, setViewItems] = useState([]);
   const [viewLoading, setViewLoading] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(null);
@@ -314,8 +316,11 @@ Merci! 🙏`;
     navigate('/admin/pos', { state: { resumeDraft: { id: record.id, ...record } } });
   }
 
-  function handleInvoice() {
-    toast('Fonctionnalité bientôt disponible — La facture nécessite les informations fiscales de l\'entreprise.', 'info');
+  // A facture must match its sale: cancel it before undoing the sale.
+  function hasInvoice(record) {
+    if (!record.invoiceNumber) return false;
+    toast(`Annulez d'abord la facture ${record.invoiceNumber}`, 'error');
+    return true;
   }
 
   // Puts the items of a sale back in stock and takes it off the client's total.
@@ -329,6 +334,7 @@ Merci! 🙏`;
   }
 
   async function handleRefund(record) {
+    if (hasInvoice(record)) return;
     try {
       const itemsSnap = await getDocs(collection(db, 'sales', record.id, 'saleItems'));
       const batch = writeBatch(db);
@@ -344,6 +350,7 @@ Merci! 🙏`;
   }
 
   async function handleDeleteVente(record) {
+    if (hasInvoice(record)) { setConfirmDelete(null); return; }
     try {
       if (record.kind === 'sale') {
         const batch = writeBatch(db);
@@ -739,9 +746,13 @@ Merci! 🙏`;
                 <button onClick={() => openSaleTicket(selectedVente, viewItems)} className="w-full py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[13px] hover:bg-gray-50 transition-colors flex items-center justify-center gap-2">
                   <Printer size={14} /> Réimprimer ticket
                 </button>
-                <button onClick={handleInvoice} className="w-full py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[13px] hover:bg-gray-50 transition-colors flex items-center justify-center gap-2">
-                  <FileText size={14} /> Créer facture
-                </button>
+                {selectedVente.invoiceNumber ? (
+                  <button onClick={() => navigate('/admin/factures')} className="w-full py-2.5 text-[#0D47A1] font-bold text-[14px] underline">Facture {selectedVente.invoiceNumber}</button>
+                ) : isManager && selectedVente.status !== 'refunded' && selectedVente.total > 0 && (
+                  <button onClick={() => setInvoicing(selectedVente)} className="w-full py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[13px] hover:bg-gray-50 transition-colors flex items-center justify-center gap-2">
+                    <FileText size={14} /> Créer facture
+                  </button>
+                )}
                 {isManager && !!selectedVente.dueAmount && selectedVente.clientId && selectedVente.status !== 'refunded' && (
                   <button onClick={() => navigate(`/admin/clients/${selectedVente.clientId}`)} className="w-full py-3 rounded-lg bg-[#FFC107] text-[#14213D] font-extrabold text-[14px]">
                     Encaisser sur sa fiche : {formatPrice(selectedVente.dueAmount)}
@@ -763,6 +774,14 @@ Merci! 🙏`;
             )}
           </div>
         </div>
+      )}
+
+      {invoicing && (
+        <InvoiceSheet
+          sales={[invoicing]}
+          onClose={() => setInvoicing(null)}
+          onDone={made => setSelectedVente(v => v && { ...v, invoiceId: made.id, invoiceNumber: made.number })}
+        />
       )}
 
       {/* ═══ Ticket preview / print modal ═══ */}

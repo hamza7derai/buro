@@ -55,6 +55,7 @@ export default function PaySheet({ client, bons, onClose, onDone }) {
       <div className="bg-[#F3F6FB] rounded-2xl px-5 py-4 flex justify-between items-baseline gap-3"><span className="text-[17px] font-extrabold">{target < 0 ? 'À donner au client' : 'À payer'}</span><span className="text-[32px] leading-none font-black tabular-nums whitespace-nowrap">{formatPrice(Math.abs(target))}</span></div>
       {target > 0 && <label className={labelCls}>Payé maintenant (DH)<input inputMode="decimal" value={cashText} onChange={e => setCashText(clean(e.target.value))} placeholder={shown(target)} className={fieldCls} /></label>}
       {problem && <p role="alert" className="text-[16px] font-extrabold text-[#B3261E]">{problem}</p>}
+      {discount > 0 && bons.some(b => b.invoiceNumber) && <p className="text-[15px] font-bold text-[#A33B00]">Un de ces bons a déjà une facture : la remise n'y sera pas.</p>}
       {!problem && left > 0 && <p className="bg-[#FFF6DA] rounded-xl px-4 py-3 flex justify-between text-[17px] font-extrabold"><span>Restera à payer</span><span className="tabular-nums">{formatPrice(left)}</span></p>}
       <button disabled={saving || !!problem} onClick={save} className="press h-16 rounded-2xl bg-[#FFC107] text-[20px] font-black disabled:opacity-50">{saving ? 'Un instant...' : target < 0 ? 'Confirmer' : 'Encaisser'}</button>
     </Sheet>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Search, User, Trash2, Printer, Pause } from 'lucide-react';
+import { Search, User, Trash2, Printer, Pause, FileText } from 'lucide-react';
 import { collection, deleteDoc, doc, increment, onSnapshot, query, serverTimestamp, setDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
@@ -11,6 +11,7 @@ import BarcodeIcon from '../components/BarcodeIcon';
 import { BooksDrawing } from '../components/Drawings';
 import ClientPicker from '../components/caisse/ClientPicker';
 import Sheet from '../components/caisse/Sheet';
+import InvoiceSheet from '../components/invoices/InvoiceSheet';
 import { fieldCls, labelCls } from '../components/caisse/styles';
 import { searchProducts } from '../lib/codes';
 import { DESKS, commitSale, getDesk, nextTicketNumber, saveDesk } from '../lib/desk';
@@ -350,7 +351,7 @@ export default function POS() {
         date: new Date(),
         items: items.map(i => ({ name: i.name, variantLabel: i.variantLabel, kindLabel: KIND_LABELS[i.kind] || '', qty: Math.abs(i.quantity), unitPrice: i.unitPrice, totalPrice: i.totalPrice })),
       };
-      setLastSale({ ticket, change: sale.change, total, due, queued: result === 'queued' });
+      setLastSale({ sale: { ...sale, id: saleRef.id }, ticket, change: sale.change, total, due, queued: result === 'queued' });
       setMessage(null);
       clearCart();
       lastLineRef.current = null;
@@ -477,7 +478,10 @@ export default function POS() {
               <div className="text-[18px] font-extrabold text-[#52617A]">{lastSale.due ? 'Sur le compte' : lastSale.total < 0 ? 'À donner au client' : 'À rendre'}</div>
               <div className="done-pop text-[64px] leading-none font-black tracking-tight tabular-nums">{plain(lastSale.due || (lastSale.total < 0 ? -lastSale.total : lastSale.change))}<span className="text-[24px] ml-2">DH</span></div>
               <div className="text-[16px] font-bold text-[#52617A]">Ticket {lastSale.ticket.ticketNumber}{lastSale.queued ? ', gardé ici jusqu\'au retour d\'internet' : ' enregistré'}</div>
-              <button onClick={() => { printTickets(saleCopies(lastSale.ticket)); focusCode(); }} className="press h-12 px-5 rounded-xl border border-[#C9D5E8] font-extrabold text-[16px] flex items-center gap-2 mt-2"><Printer size={19} /> Imprimer le ticket</button>
+              <div className="flex flex-wrap justify-center gap-2.5 mt-2">
+                <button onClick={() => { printTickets(saleCopies(lastSale.ticket)); focusCode(); }} className="press h-12 px-5 rounded-xl border border-[#C9D5E8] font-extrabold text-[16px] flex items-center gap-2"><Printer size={19} /> Imprimer le ticket</button>
+                {isManager && !lastSale.queued && lastSale.total > 0 && !lastSale.invoice && <button onClick={() => setSheet('invoice')} className="press h-12 px-5 rounded-xl border border-[#C9D5E8] font-extrabold text-[16px] flex items-center gap-2"><FileText size={19} /> Facture</button>}
+              </div>
             </div>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center gap-3.5 p-8 text-center">
@@ -554,6 +558,7 @@ export default function POS() {
           <button disabled={saving} onClick={() => saveSale({ print: false, onAccount: true })} className="press h-14 rounded-2xl border border-[#C9D5E8] text-[17px] font-extrabold disabled:opacity-50">Valider sans ticket</button>
         </Sheet>
       )}
+      {sheet === 'invoice' && lastSale && <InvoiceSheet sales={[lastSale.sale]} onClose={closeSheet} onDone={invoice => setLastSale(s => s && { ...s, invoice })} />}
       {sheet === 'holds' && (
         <Sheet title="Ventes en attente" onClose={closeSheet}>
           {!holds.length && <p className="text-[17px] font-bold text-[#52617A] py-4">Aucune vente en attente.</p>}

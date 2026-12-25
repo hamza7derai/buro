@@ -91,7 +91,9 @@ service cloud.firestore {
     match /sales/{docId} {
       allow create: if isStaff();
       allow read: if isManager();
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isManager() && changesOnly(['invoiceId', 'invoiceNumber']));
+      allow delete: if isAdmin();
     }
     match /sales/{docId}/saleItems/{itemId} {
       allow create: if isStaff();
@@ -103,6 +105,14 @@ service cloud.firestore {
     match /payments/{docId} {
       allow read: if isManager();
       allow create: if isAdmin();
+      allow update: if isAdmin()
+        && changesOnly(['status', 'cancelledBy', 'cancelledAt']);
+      allow delete: if false;
+    }
+
+    // Factures. A number is used once: never edited, never erased, only cancelled.
+    match /invoices/{docId} {
+      allow read, create: if isManager();
       allow update: if isAdmin()
         && changesOnly(['status', 'cancelledBy', 'cancelledAt']);
       allow delete: if false;

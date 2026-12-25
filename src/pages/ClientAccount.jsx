@@ -10,6 +10,7 @@ import { useToast } from '../components/Toast';
 import AccountTicket from '../components/clients/AccountTicket';
 import ClientForm from '../components/clients/ClientForm';
 import PaySheet from '../components/clients/PaySheet';
+import InvoiceSheet from '../components/invoices/InvoiceSheet';
 import Sheet from '../components/caisse/Sheet';
 import { DoneDrawing } from '../components/Drawings';
 import { groupItems, isOpen, sumDue } from '../lib/accounts';
@@ -65,6 +66,7 @@ function Bon({ sale, checked, onCheck }) {
           <span className="flex-1 min-w-0">
             <span className="block text-[17px] font-extrabold">{when(sale.createdAt)}</span>
             <span className="block text-[14px] font-bold text-[#52617A]"><span className="whitespace-nowrap">{sale.saleNumber}</span>{' '}<span className="whitespace-nowrap">· {sale.itemsCount} art.</span></span>
+            {sale.invoiceNumber && <span className="block text-[14px] font-bold text-[#0D47A1]">Facture {sale.invoiceNumber}</span>}
           </span>
           <span className="text-right shrink-0">
             <span className="block text-[19px] font-black tabular-nums leading-tight">{formatPrice(isOpen(sale) ? sale.dueAmount : sale.total)}</span>
@@ -93,15 +95,20 @@ export default function ClientAccount() {
   const toast = useToast();
   const [filter, setFilter] = useState('open');
   const [picked, setPicked] = useState(new Set());
-  const [sheet, setSheet] = useState(null); // 'edit' | 'pay' | { items } | { paid }
+  const [sheet, setSheet] = useState(null); // 'edit' | 'pay' | { items } | { paid } | { invoice }
   const [busy, setBusy] = useState(false);
 
   const client = clients.find(c => c.id === id);
   const open = sales.filter(isOpen);
-  const chosen = open.filter(s => picked.has(s.id));
+  // Unpaid bons can be settled, and any bon without a facture can get one.
+  const canPick = s => isOpen(s) || (!s.invoiceNumber && s.status !== 'refunded');
+  const chosen = sales.filter(s => picked.has(s.id) && canPick(s));
+  const toSettle = chosen.filter(isOpen);
   const shown = filter === 'open' ? open : filter === 'paid' ? sales.filter(s => !isOpen(s)) : sales;
   const due = sumDue(open);
   const oldestFirst = [...chosen].reverse();
+  const pickable = shown.filter(canPick);
+  const allPicked = pickable.length > 0 && pickable.every(s => picked.has(s.id));
 
   const toggle = saleId => setPicked(p => { const n = new Set(p); if (!n.delete(saleId)) n.add(saleId); return n; });
 
@@ -158,13 +165,13 @@ export default function ClientAccount() {
         </header>
         <main className="max-w-[860px] mx-auto px-3.5 md:px-8 py-3.5 flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            {FILTERS.map(([v, l]) => <button key={v} aria-pressed={filter === v} onClick={() => setFilter(v)} className={`press h-11 px-4 rounded-full text-[15px] font-extrabold ${filter === v ? 'bg-[#14213D] text-white' : 'bg-white'}`}>{l}</button>)}
-            {open.length > 0 && filter !== 'paid' && <button onClick={() => setPicked(chosen.length === open.length ? new Set() : new Set(open.map(s => s.id)))} className="press h-11 px-3 ml-auto text-[15px] font-extrabold text-[#0D47A1]">{chosen.length === open.length ? 'Aucun' : 'Tout choisir'}</button>}
+            {FILTERS.map(([v, l]) => <button key={v} aria-pressed={filter === v} onClick={() => { setFilter(v); setPicked(new Set()); }} className={`press h-11 px-4 rounded-full text-[15px] font-extrabold ${filter === v ? 'bg-[#14213D] text-white' : 'bg-white'}`}>{l}</button>)}
+            {pickable.length > 0 && <button onClick={() => setPicked(allPicked ? new Set() : new Set(pickable.map(s => s.id)))} className="press h-11 px-3 ml-auto text-[15px] font-extrabold text-[#0D47A1]">{allPicked ? 'Aucun' : 'Tout choisir'}</button>}
           </div>
           {failed && <p role="alert" className="text-[16px] font-extrabold text-[#B3261E] py-2">Le compte ne se charge pas. Rechargez la page.</p>}
           {loading && <p className="py-8 text-center text-[16px] font-bold text-[#52617A]">Chargement des bons...</p>}
           {!loading && !failed && !shown.length && <p className="py-8 text-center text-[17px] font-extrabold text-[#52617A]">{filter === 'open' ? 'Tout est payé.' : 'Aucun bon ici.'}</p>}
-          {shown.map(s => <Bon key={s.id} sale={s} checked={picked.has(s.id) && isOpen(s)} onCheck={isOpen(s) ? () => toggle(s.id) : null} />)}
+          {shown.map(s => <Bon key={s.id} sale={s} checked={picked.has(s.id) && canPick(s)} onCheck={canPick(s) ? () => toggle(s.id) : null} />)}
 
           {payments.length > 0 && (
             <section className="mt-4">
@@ -192,16 +199,20 @@ export default function ClientAccount() {
 
       {chosen.length > 0 && (
         <div className="shrink-0 bg-white border-t border-[#E4EAF4] px-4 py-3 md:px-8">
-          <div className="max-w-[860px] mx-auto flex items-center gap-2">
-            <div className="flex-1 min-w-0"><div className="text-[14px] font-bold text-[#52617A]">{chosen.length} bon{chosen.length > 1 ? 's' : ''}</div><div className="text-[20px] md:text-[24px] leading-tight font-black tabular-nums whitespace-nowrap">{formatPrice(sumDue(chosen))}</div></div>
-            <button disabled={busy} onClick={showItems} className="press h-14 px-3.5 md:px-5 rounded-2xl border border-[#C9D5E8] text-[16px] font-extrabold disabled:opacity-50">Détail</button>
-            {isAdmin && <button onClick={() => setSheet('pay')} className="press h-14 px-4 md:px-6 rounded-2xl bg-[#FFC107] text-[17px] font-black">{sumDue(chosen) < 0 ? 'Rendre' : 'Encaisser'}</button>}
+          <div className="max-w-[860px] mx-auto flex flex-wrap items-center gap-2">
+            <div className="basis-full sm:basis-auto sm:flex-1 min-w-0 flex sm:block items-baseline justify-between"><div className="text-[14px] font-bold text-[#52617A]">{chosen.length} bon{chosen.length > 1 ? 's' : ''}{toSettle.length ? '' : ', payés'}</div><div className="text-[20px] md:text-[24px] leading-tight font-black tabular-nums whitespace-nowrap">{formatPrice(toSettle.length ? sumDue(chosen) : chosen.reduce((s, b) => s + b.total - (b.discountGiven || 0), 0))}</div></div>
+            {chosen.every(s => !s.invoiceNumber) && <button onClick={() => setSheet({ invoice: chosen })} className="press flex-1 sm:flex-none h-14 px-3 md:px-5 rounded-2xl border border-[#C9D5E8] text-[16px] font-extrabold">Facture</button>}
+            <button disabled={busy} onClick={showItems} className="press flex-1 sm:flex-none h-14 px-3 md:px-5 rounded-2xl border border-[#C9D5E8] text-[16px] font-extrabold disabled:opacity-50">Détail</button>
+            {isAdmin && toSettle.length > 0 && <button onClick={() => setSheet('pay')} className="press flex-1 sm:flex-none h-14 px-3 md:px-6 rounded-2xl bg-[#FFC107] text-[17px] font-black">{sumDue(chosen) < 0 ? 'Rendre' : 'Encaisser'}</button>}
           </div>
         </div>
       )}
 
       {sheet === 'edit' && <ClientForm client={client} onClose={() => setSheet(null)} onSaved={() => setSheet(null)} />}
-      {sheet === 'pay' && <PaySheet client={client} bons={chosen} onClose={() => setSheet(null)} onDone={paid => { setPicked(new Set()); setSheet({ paid }); }} />}
+      {sheet === 'pay' && <PaySheet client={client} bons={toSettle} onClose={() => setSheet(null)} onDone={paid => { setPicked(new Set()); setSheet({ paid }); }} />}
+      {sheet?.invoice && (
+        <InvoiceSheet sales={sheet.invoice} onClose={() => setSheet(null)} onKeep={kept => { setPicked(new Set(kept.map(s => s.id))); setSheet({ invoice: kept }); }} onDone={() => setPicked(new Set())} />
+      )}
       {sheet?.items && (
         <Sheet title="Total par article" onClose={() => setSheet(null)} wide>
           <Items lines={sheet.items} />

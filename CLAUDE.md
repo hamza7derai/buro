@@ -192,6 +192,7 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/admin/packs/:id` | Pack builder — edit (private) |
 | `/admin/commandes` | Orders (private) |
 | `/admin/clients` | Clients (private) |
+| `/admin/factures` | Factures (private) |
 | `/admin/analytics` | Analytics (private) |
 | `/admin/achats` | Purchase orders (private) |
 | `/admin/achats/nouveau` | Purchase order — new (private) |
@@ -337,6 +338,13 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - A payment over several bons is one transaction and one document in `/payments` (`bons`, `parts`, `discount`, `amount`, `left`). Cancelling it uses `parts` to put each bon back.
 - `clients.discountPercent` = usual discount, filled in when paying the account. `creditBalance` and `debtBalance` are old fields: ignore them.
 - Thermal tickets: heavy sans-serif, 13px or more. Thin or small text prints badly.
+
+## Factures
+- One document per facture in `/invoices/{year}-{seq}`, number `FA000023/26`. `createInvoice` saves number, facture and bons in one transaction: no gap, no duplicate. The counter is `/counters/invoices-{year}` and restarts each year; its first value is typed once, to continue the old system.
+- Never edited or deleted, only cancelled (admin). The number stays used and its bons can get a new facture. A sale with a facture can't be refunded or deleted before that. The date is always the day it is made.
+- Made from the caisse (last sale), Commandes, or several bons in a client's page. `sales.invoiceNumber` marks a bon that has one.
+- Prices include TVA. `products.tvaRate`: 0 by default. Droit de timbre 0.25% (cash). Warning above 5000 DH. `brought` lines are left out.
+- Company details: `COMPANY` in `src/lib/invoices.js`. A4 layout: `.facture` in `src/index.css`, pages cut by `invoicePages()`.
 
 ## Back Office Design
 - Blue `#0D47A1`, yellow `#FFC107` (main action, dark text on it), ink `#14213D`, grey text `#52617A`, ground `#F3F6FB`. Font Nunito, heavy weights, large numbers.

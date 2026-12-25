@@ -62,7 +62,7 @@ export default function ClientPicker({ onPick, onClose, allowNone }) {
             {allowNone && !q && <button onClick={() => onPick(null)} className="press shrink-0 min-h-[52px] rounded-xl bg-[#F3F6FB] px-4 text-left text-[17px] font-extrabold">Client comptoir</button>}
             {loading && <p className="text-[16px] font-bold text-[#52617A] py-3">Chargement...</p>}
             {found.slice(0, 40).map(c => (
-              <button key={c.id} onClick={() => onPick({ id: c.id, name: c.name, phone: c.phone || '', ice: c.ice || '', type: c.type || 'retail' })} className="press shrink-0 rounded-xl bg-[#F3F6FB] px-4 py-2.5 text-left">
+              <button key={c.id} onClick={() => onPick({ id: c.id, name: c.name, phone: c.phone || '', ice: c.ice || '', address: c.address || '', type: c.type || 'retail' })} className="press shrink-0 rounded-xl bg-[#F3F6FB] px-4 py-2.5 text-left">
                 <span className="block text-[17px] font-extrabold">{c.name}</span>
                 <span className="block text-[14px] font-bold text-[#52617A]">{[c.phone, c.ice && `ICE ${c.ice}`].filter(Boolean).join(' · ') || 'sans téléphone'}</span>
               </button>
