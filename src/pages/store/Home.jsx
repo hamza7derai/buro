@@ -106,11 +106,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Social proof stats */}
-      <p className="text-center text-[11px] text-txt-3">
-        📦 12 commandes cette semaine · 👥 150+ clients satisfaits · ⭐ 5/5 Google
-      </p>
-
       {/* Mobile delivery banner */}
       <section className="lg:hidden bg-gradient-to-r from-blue to-navy rounded-2xl p-4 text-white flex items-center gap-3">
         <span className="text-3xl">🛵</span>

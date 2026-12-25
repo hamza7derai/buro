@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useState, useEffect } from 'react';
-import { LayoutDashboard, ShoppingCart, Package, Gift, ClipboardList, Truck, Users, BarChart3, Bell, X } from 'lucide-react';
+import { LayoutDashboard, ShoppingCart, Package, Gift, ClipboardList, Truck, Users, BarChart3, Bell, X, DatabaseBackup } from 'lucide-react';
 import { db } from '../firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { OrderNotificationsProvider, useOrderNotifications } from '../context/OrderNotificationsContext';
@@ -12,14 +12,15 @@ function getInitials(name) {
 }
 
 const NAV_ITEMS = [
-  { to: '/admin', icon: LayoutDashboard, label: 'Tableau de bord', end: true },
+  { to: '/admin', icon: LayoutDashboard, label: 'Tableau de bord', end: true, access: 'admin' },
   { to: '/admin/pos', icon: ShoppingCart, label: 'Vente' },
-  { to: '/admin/produits', icon: Package, label: 'Produits' },
-  { to: '/admin/packs', icon: Gift, label: 'Packs' },
+  { to: '/admin/produits', icon: Package, label: 'Produits', access: 'manager' },
+  { to: '/admin/packs', icon: Gift, label: 'Packs', access: 'admin' },
   { to: '/admin/commandes', icon: ClipboardList, label: 'Commandes' },
-  { to: '/admin/achats', icon: Truck, label: 'Achats' },
-  { to: '/admin/clients', icon: Users, label: 'Clients' },
-  { to: '/admin/analytics', icon: BarChart3, label: 'Analytics' },
+  { to: '/admin/achats', icon: Truck, label: 'Achats', access: 'admin' },
+  { to: '/admin/clients', icon: Users, label: 'Clients', access: 'manager' },
+  { to: '/admin/analytics', icon: BarChart3, label: 'Analytics', access: 'admin' },
+  { to: '/admin/sauvegarde', icon: DatabaseBackup, label: 'Sauvegarde', access: 'admin' },
 ];
 
 function NewOrderBanner() {
@@ -50,7 +51,8 @@ function NewOrderBanner() {
 }
 
 function LayoutInner() {
-  const { userData, logout } = useAuth();
+  const { userData, logout, isAdmin, isManager } = useAuth();
+  const navItems = NAV_ITEMS.filter(i => !i.access || (i.access === 'admin' ? isAdmin : isManager));
   const [expanded, setExpanded] = useState(false);
   const [now, setNow] = useState(new Date());
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -81,7 +83,7 @@ function LayoutInner() {
         </div>
 
         <nav className="flex-1 flex flex-col gap-1 px-2.5 py-3">
-          {NAV_ITEMS.map((item, i) => {
+          {navItems.map((item, i) => {
             const badge = item.label === 'Commandes' ? suspendedCount + pendingCount : 0;
             const iconBlock = (
               <span className="relative inline-flex shrink-0">

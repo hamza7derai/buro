@@ -5,7 +5,7 @@ import { useProducts } from '../hooks/useProducts';
 import { useCategories } from '../hooks/useCategories';
 import { useToast } from '../components/Toast';
 import { db } from '../firebase';
-import { doc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { Package, PackageCheck, AlertTriangle, PackageX, Eye, EyeOff } from 'lucide-react';
 import BarcodeIcon from '../components/BarcodeIcon';
 import BrandDropdown from '../components/BrandDropdown';
@@ -75,7 +75,7 @@ function StatCard({ icon: Icon, label, value, iconWrapCls, iconCls }) {
 
 export default function Products() {
   const { isAdmin } = useAuth();
-  const { products, loading } = useProducts();
+  const { products, loading, getCost, deleteProduct } = useProducts();
   const { categories, mainCategories } = useCategories();
   const toast = useToast();
   const navigate = useNavigate();
@@ -130,7 +130,7 @@ export default function Products() {
 
   async function handleDelete(product) {
     try {
-      await deleteDoc(doc(db, 'products', product.id));
+      await deleteProduct(product.id);
       toast(`${product.name} supprimé`);
       setConfirmDelete(null);
     } catch (err) {
@@ -277,7 +277,8 @@ export default function Products() {
               </thead>
               <tbody>
                 {paged.map((p, i) => {
-                  const margin = (p.basePriceSell || 0) - (p.basePriceCost || 0);
+                  const cost = getCost(p);
+                  const margin = (p.basePriceSell || 0) - cost;
                   return (
                     <tr key={p.id} className="border-t border-gray-100 hover:bg-gray-50">
                       <td className="p-4 text-[12px] text-gray-400 font-mono">{(currentPage - 1) * PAGE_SIZE + i + 1}</td>
@@ -313,7 +314,7 @@ export default function Products() {
                         ) : <span className="text-[12px] text-gray-400">—</span>}
                       </td>
                       <td className="p-4 text-right font-mono text-[13px] text-[#22c55e]">{formatPrice(p.basePriceSell || 0)}</td>
-                      {isAdmin && <td className="p-4 text-right font-mono text-[13px] text-gray-500">{formatPrice(p.basePriceCost || 0)}</td>}
+                      {isAdmin && <td className="p-4 text-right font-mono text-[13px] text-gray-500">{formatPrice(cost)}</td>}
                       {isAdmin && (
                         <td className={`p-4 text-right font-mono text-[13px] ${margin > 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
                           {formatPrice(margin)}

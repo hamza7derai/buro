@@ -71,11 +71,11 @@ export default function Commandes() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const toast = useToast();
-  const { isAdmin } = useAuth();
+  const { isAdmin, isManager } = useAuth();
   const { products } = useProducts();
   const productImageById = new Map(products.map(p => [p.id, p.mainImage]));
 
-  const [tab, setTab] = useState(searchParams.get('tab') === 'ventes' ? 'ventes' : 'commandes');
+  const [tab, setTab] = useState(!isManager || searchParams.get('tab') === 'ventes' ? 'ventes' : 'commandes');
 
   const [orders, setOrders] = useState([]);
   const [sales, setSales] = useState([]);
@@ -93,9 +93,10 @@ export default function Commandes() {
   const [ticketPreview, setTicketPreview] = useState(null);
 
   useEffect(() => {
+    if (!isManager) return;
     const q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'));
     return onSnapshot(q, snap => setOrders(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
-  }, []);
+  }, [isManager]);
 
   // Deep-link from the new-order banner: ?order=<id> opens that order's detail panel.
   useEffect(() => {
@@ -107,9 +108,10 @@ export default function Commandes() {
   }, [orders, searchParams, setSearchParams]);
 
   useEffect(() => {
+    if (!isManager) return; // helpers only see the sales on hold
     const q = query(collection(db, 'sales'), orderBy('createdAt', 'desc'));
     return onSnapshot(q, snap => setSales(snap.docs.map(d => ({ id: d.id, kind: 'sale', ...d.data() }))));
-  }, []);
+  }, [isManager]);
 
   useEffect(() => {
     const q = query(collection(db, 'drafts'), orderBy('createdAt', 'desc'));
@@ -315,16 +317,16 @@ Merci! 🙏`;
         </div>
 
         {/* Stat cards */}
-        <div className="grid grid-cols-4 gap-4 shrink-0">
+        {isManager && <div className="grid grid-cols-4 gap-4 shrink-0">
           <StatCard icon={ClipboardList} label="Total commandes" value={totalCommandes} iconWrapCls="bg-[#2563eb]/10" iconCls="text-[#2563eb]" />
           <StatCard icon={Clock} label="En attente" value={enAttente} iconWrapCls="bg-amber-50" iconCls="text-amber-500" />
           <StatCard icon={Truck} label="En cours" value={enCours} iconWrapCls="bg-purple-50" iconCls="text-purple-500" />
           <StatCard icon={CheckCircle2} label="Livrées" value={livrees} iconWrapCls="bg-[#22c55e]/10" iconCls="text-[#22c55e]" />
-        </div>
+        </div>}
 
         {/* Tabs */}
         <div className="flex gap-2 bg-white border border-gray-200 rounded-lg p-1 w-fit shrink-0">
-          {[{ v: 'commandes', l: 'Commandes en ligne' }, { v: 'ventes', l: 'Ventes POS' }].map(t => (
+          {[{ v: 'commandes', l: 'Commandes en ligne' }, { v: 'ventes', l: 'Ventes POS' }].filter(t => isManager || t.v === 'ventes').map(t => (
             <button
               key={t.v}
               onClick={() => setTab(t.v)}
@@ -435,7 +437,7 @@ Merci! 🙏`;
                               ) : (
                                 <span className="text-gray-200" title="Vente finalisée"><Pencil size={14} /></span>
                               )}
-                              <button onClick={() => setConfirmDelete(v)} className="text-gray-400 hover:text-[#ef4444] transition-colors"><Trash2 size={14} /></button>
+                              {(isAdmin || v.kind === 'draft') && <button onClick={() => setConfirmDelete(v)} className="text-gray-400 hover:text-[#ef4444] transition-colors"><Trash2 size={14} /></button>}
                             </div>
                           </td>
                         </tr>
@@ -677,6 +679,7 @@ Merci! 🙏`;
                 <button onClick={handleInvoice} className="w-full py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[13px] hover:bg-gray-50 transition-colors flex items-center justify-center gap-2">
                   <FileText size={14} /> Créer facture
                 </button>
+                {isAdmin && <>
                 <button
                   onClick={() => handleRefund(selectedVente)}
                   disabled={selectedVente.status === 'refunded'}
@@ -687,6 +690,7 @@ Merci! 🙏`;
                 <button onClick={() => setConfirmDelete(selectedVente)} className="text-[12px] text-[#ef4444] hover:underline mt-1">
                   Supprimer la vente
                 </button>
+                </>}
               </div>
             )}
           </div>

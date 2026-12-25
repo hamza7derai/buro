@@ -80,7 +80,7 @@ export default function ProductForm() {
   const location = useLocation();
   const toast = useToast();
   const { isAdmin } = useAuth();
-  const { products, createProductFull, updateProductFull, saveVariants } = useProducts();
+  const { products, createProductFull, updateProductFull, saveVariants, getCost, costsLoaded } = useProducts();
   const { mainCategories, subCategoriesOf, addCategory } = useCategories();
 
   const productIdRef = useRef(id || doc(collection(db, 'products')).id);
@@ -89,6 +89,8 @@ export default function ProductForm() {
   const duplicateFrom = !isEditing ? location.state?.duplicateFrom : null;
   const isDuplicating = !!duplicateFrom;
   const nameInputRef = useRef(null);
+  const costsFilledRef = useRef(false);
+  const legacyCostRef = useRef(undefined);
 
   const [form, setForm] = useState(() => {
     const f = emptyForm();
@@ -107,7 +109,7 @@ export default function ProductForm() {
       f.tags = d.tags || [];
       f.brand = d.brand || '';
       f.basePriceSell = d.basePriceSell ?? '';
-      f.basePriceCost = d.basePriceCost ?? '';
+      f.basePriceCost = isAdmin ? (getCost(d) || '') : '';
       f.basePriceWholesale = d.basePriceWholesale ?? '';
       f.promo = d.promo ? { ...d.promo } : { enabled: false, promoPrice: '', startDate: '', endDate: '' };
       f.totalStock = 0;
@@ -234,6 +236,7 @@ export default function ProductForm() {
       const snap = await getDoc(doc(db, 'products', id));
       if (!snap.exists()) { toast('Produit introuvable', 'error'); navigate('/admin/produits'); return; }
       const data = snap.data();
+      legacyCostRef.current = data.basePriceCost;
       setForm(f => ({
         ...f,
         name: data.name || '', shortDescription: data.shortDescription || '',
@@ -242,7 +245,7 @@ export default function ProductForm() {
         mainImage: data.mainImage || '', gallery: data.gallery || [],
         categoryId: data.categoryPath?.[0] || '', subcategoryId: data.categoryPath?.[1] || '',
         tags: data.tags || [], brand: data.brand || '',
-        basePriceSell: data.basePriceSell ?? '', basePriceCost: data.basePriceCost ?? '', basePriceWholesale: data.basePriceWholesale ?? '',
+        basePriceSell: data.basePriceSell ?? '', basePriceCost: '', basePriceWholesale: data.basePriceWholesale ?? '',
         promo: data.promo || { enabled: false, promoPrice: '', startDate: '', endDate: '' },
         totalStock: data.totalStock ?? '', lowStockThreshold: data.lowStockThreshold ?? 3,
         bulkOffersEnabled: data.bulkOffersEnabled || false,
@@ -272,7 +275,7 @@ export default function ProductForm() {
         const key = types.map(t => v.options?.[t]).join(' / ');
         rows[key] = {
           id: d.id, options: v.options || {}, label: v.label || key,
-          image: v.image || '', priceSell: v.priceSell ?? '', priceCost: v.priceCost ?? '',
+          image: v.image || '', priceSell: v.priceSell ?? '', priceCost: '', legacyCost: v.priceCost,
           stock: v.stock ?? '', barcode: v.barcode || '',
         };
         idsByKey[key] = d.id;
@@ -282,6 +285,18 @@ export default function ProductForm() {
       setLoading(false);
     })();
   }, [id]);
+
+  // Buy prices are loaded apart from the product (admin only): fill them in once
+  // both have arrived.
+  useEffect(() => {
+    if (!isEditing || !isAdmin || !costsLoaded || loading || costsFilledRef.current) return;
+    costsFilledRef.current = true;
+    const legacy = { id, basePriceCost: legacyCostRef.current };
+    setForm(f => ({ ...f, basePriceCost: getCost(legacy) || '' }));
+    setVariantRows(rows => Object.fromEntries(Object.entries(rows).map(([key, r]) => [
+      key, { ...r, priceCost: r.id ? (getCost(legacy, { id: r.id, priceCost: r.legacyCost }) || '') : r.priceCost },
+    ])));
+  }, [isEditing, isAdmin, costsLoaded, loading, id, getCost]);
 
   // Auto-select "(copie)" in the name field when duplicating so the user can type immediately
   useEffect(() => {
@@ -309,7 +324,7 @@ export default function ProductForm() {
           label: v.label || key,
           image: v.image || '',
           priceSell: v.priceSell ?? '',
-          priceCost: v.priceCost ?? '',
+          priceCost: isAdmin ? (getCost(duplicateFrom, { id: d.id, ...v }) || '') : '',
           stock: 0,
           barcode: '',
         };
@@ -491,6 +506,12 @@ export default function ProductForm() {
   async function handleSave() {
     if (!form.name.trim()) { toast('Nom du produit requis', 'error'); return; }
     if (!form.basePriceSell) { toast('Prix de vente requis', 'error'); return; }
+    // Saving without them would replace the real buy prices with empty ones.
+    if (isAdmin && (!costsLoaded || (isEditing && !costsFilledRef.current))) {
+      toast("Prix d'achat indisponibles. Vérifiez la connexion et réessayez.", 'error');
+      return;
+    }
+    const basePriceCost = isAdmin ? (parseFloat(form.basePriceCost) || 0) : null;
     setSaving(true);
     try {
       const variantStockTotal = form.hasVariants
@@ -530,7 +551,6 @@ export default function ProductForm() {
           isbn: form.bookInfo.isbn.trim(),
         } : null,
         basePriceSell: parseFloat(form.basePriceSell) || 0,
-        basePriceCost: parseFloat(form.basePriceCost) || 0,
         basePriceWholesale: parseFloat(form.basePriceWholesale) || 0,
         promo: {
           enabled: form.promo.enabled,
@@ -568,9 +588,9 @@ export default function ProductForm() {
       };
 
       if (isEditing) {
-        await updateProductFull(productId, payload);
+        await updateProductFull(productId, payload, basePriceCost);
       } else {
-        await createProductFull(productId, payload);
+        await createProductFull(productId, payload, basePriceCost);
       }
 
       if (form.hasVariants) {
@@ -585,10 +605,10 @@ export default function ProductForm() {
           priceCost: parseFloat(r.priceCost) || 0,
           stock: parseInt(r.stock) || 0,
           minStock: parseInt(form.lowStockThreshold) || 3,
-        })), idsToDelete);
+        })), idsToDelete, isAdmin);
       } else if (isEditing) {
         const idsToDelete = Object.values(originalVariantIds.current);
-        if (idsToDelete.length) await saveVariants(productId, [], idsToDelete);
+        if (idsToDelete.length) await saveVariants(productId, [], idsToDelete, isAdmin);
       }
 
       if (!isEditing) localStorage.removeItem(PRODUCT_DRAFT_KEY);

@@ -15,14 +15,16 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
+        setLoading(true);
         setUser(firebaseUser);
-        // Fetch user role from Firestore
-        const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
-        if (userDoc.exists()) {
-          setUserData(userDoc.data());
-        } else {
-          // User exists in Auth but not in Firestore — treat as cashier
-          setUserData({ email: firebaseUser.email, role: 'cashier', displayName: 'Staff' });
+        // A login without a /users document has no rights until an admin adds one.
+        const noRole = { email: firebaseUser.email, role: null, displayName: '' };
+        try {
+          const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
+          setUserData(userDoc.exists() ? userDoc.data() : noRole);
+        } catch (err) {
+          console.error(err);
+          setUserData({ ...noRole, loadError: true });
         }
       } else {
         setUser(null);
@@ -44,9 +46,12 @@ export function AuthProvider({ children }) {
     setUserData(null);
   };
 
+  // admin: owner + Hamza · manager: senior coworker · cashier: rush helpers
   const isAdmin = userData?.role === 'admin';
+  const isManager = isAdmin || userData?.role === 'manager';
+  const isStaff = isManager || userData?.role === 'cashier';
 
-  const value = { user, userData, loading, login, logout, isAdmin };
+  const value = { user, userData, loading, login, logout, isAdmin, isManager, isStaff };
 
   return (
     <AuthContext.Provider value={value}>

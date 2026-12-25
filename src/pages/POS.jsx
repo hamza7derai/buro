@@ -61,7 +61,7 @@ export default function POS() {
   const { searchableItems, deductStock, fetchVariants, variantBarcodeIndex, products } = useProducts();
   const { clients, addClient, recordClientSale } = useClients();
   const { getCategoryName } = useCategories();
-  const { userData } = useAuth();
+  const { userData, isManager } = useAuth();
   const cashierName = userData?.displayName || userData?.email || 'Staff';
   const toast = useToast();
   const barcodeRef = useRef(null);
@@ -166,7 +166,6 @@ export default function POS() {
       barcode: variant.barcode || product.barcode || '',
       sku: variant.sku || product.sku || '',
       priceSell: variant.priceSell ?? product.basePriceSell ?? 0,
-      priceCost: variant.priceCost ?? product.basePriceCost ?? 0,
       stock: variant.stock ?? 0,
       minStock: variant.minStock ?? product.lowStockThreshold ?? 3,
       image: variant.image || product.mainImage || '',
@@ -426,7 +425,6 @@ export default function POS() {
           unitPrice: item.priceSell,
           discountPercent: item.remise,
           totalPrice: getItemTotal(item),
-          costPrice: item.priceCost || 0,
         });
       }
 
@@ -451,7 +449,16 @@ export default function POS() {
   // Checkout confirmation
   async function openConfirmModal() {
     if (!cart.length) { toast('Le panier est vide', 'error'); return; }
-    const ticketNumber = await getNextTicketNumber();
+    let ticketNumber;
+    try {
+      ticketNumber = await getNextTicketNumber();
+    } catch (err) {
+      console.error(err);
+      toast(err.code === 'permission-denied'
+        ? "Ce compte n'a pas le droit d'encaisser"
+        : 'Encaissement impossible. Vérifiez la connexion internet.', 'error');
+      return;
+    }
     setConfirmSnapshot({
       ticketNumber,
       date: new Date(),
@@ -509,7 +516,6 @@ export default function POS() {
         barcode: item.barcode || '',
         sku: item.sku || '',
         priceSell: item.priceSell,
-        priceCost: item.priceCost || 0,
         qty: item.qty,
         remise: item.remise || 0,
         stock: item.stock ?? 0,
@@ -1114,9 +1120,9 @@ export default function POS() {
               <button onClick={closeNotFoundModal} className="flex-1 py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[13px] hover:bg-gray-50 transition-colors">
                 Réessayer
               </button>
-              <button onClick={addNotFoundAsNewProduct} className="flex-1 py-2.5 rounded-lg bg-[#F5A623] hover:bg-[#dc9018] text-[#1a1a2e] font-semibold text-[13px] transition-colors">
+              {isManager && <button onClick={addNotFoundAsNewProduct} className="flex-1 py-2.5 rounded-lg bg-[#F5A623] hover:bg-[#dc9018] text-[#1a1a2e] font-semibold text-[13px] transition-colors">
                 Ajouter ce produit
-              </button>
+              </button>}
             </div>
           </div>
         </div>

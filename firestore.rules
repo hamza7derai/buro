@@ -2,31 +2,48 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ─── helpers ────────────────────────────────────────────────────────────
-    function authed() {
-      return request.auth != null;
+    // ─── Roles ──────────────────────────────────────────────────────────────
+    // A login alone gives no rights: the account also needs a document in
+    // /users/{uid} with one of these roles.
+    //   admin    owner + Hamza: everything, including buy prices
+    //   manager  senior coworker: products, clients, orders, sales
+    //   cashier  rush helpers: selling only
+    function role() {
+      return (request.auth != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid)))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : 'none';
+    }
+    function isAdmin()   { return role() == 'admin'; }
+    function isManager() { return role() in ['admin', 'manager']; }
+    function isStaff()   { return role() in ['admin', 'manager', 'cashier']; }
+
+    function changesOnly(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
     }
 
-    function isAdmin() {
-      return authed() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
-    }
-
-    function isStaff() {
-      // admin OR regular authenticated POS user
-      return authed();
-    }
-
-    // ─── Public catalogue ────────────────────────────────────────────────────
-    // products, categories, packs, manuels, schools: anyone can read
-
+    // ─── Public catalogue ───────────────────────────────────────────────────
     match /products/{docId} {
       allow read: if true;
-      allow write: if isStaff();        // cashiers can add/edit products per CLAUDE.md
+      allow create: if isManager();
+      // A cashier's sale lowers the stock, but can touch nothing else.
+      allow update: if isManager()
+        || (isStaff() && changesOnly(['totalStock', 'isOutOfStock', 'totalSold', 'updatedAt']));
+      allow delete: if isAdmin();
     }
     match /products/{docId}/variants/{variantId} {
+      allow create, delete: if isManager();
+      allow update: if isManager()
+        || (isStaff() && changesOnly(['stock', 'updatedAt']));
+    }
+    // Path wildcard: needed by the "all variants" query used for barcode scanning.
+    match /{path=**}/variants/{variantId} {
       allow read: if true;
-      allow write: if isStaff();
+    }
+
+    // Buy prices live here, never on the public product.
+    match /productCosts/{productId} {
+      allow read, write: if isAdmin();
     }
 
     match /categories/{docId} {
@@ -45,7 +62,7 @@ service cloud.firestore {
 
     match /manuels/{docId} {
       allow read: if true;
-      allow write: if isStaff();
+      allow write: if isManager();
     }
 
     match /schools/{docId} {
@@ -57,56 +74,59 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // ─── Orders (online storefront) ──────────────────────────────────────────
-    // Anyone (including unauthenticated storefront customers) can place an order.
-    // Only admin can read, update, or delete orders.
-
+    // ─── Online orders ──────────────────────────────────────────────────────
+    // Website customers have no login, so anyone can place a new, pending order.
     match /orders/{docId} {
-      allow create: if true;
-      allow read, update, delete: if isAdmin();
+      allow create: if request.resource.data.status == 'pending'
+                    && request.resource.data.source == 'store';
+      allow read, update: if isManager();
+      allow delete: if isAdmin();
     }
     match /orders/{docId}/orderItems/{itemId} {
-      allow create: if true;
-      allow read, update, delete: if isAdmin();
+      allow read, update: if isManager();
+      allow delete: if isAdmin();
     }
 
-    // ─── POS Sales & Drafts ──────────────────────────────────────────────────
-    // Admin only for sales records.
-    // Drafts (suspended/saved carts) accessible to any authenticated POS user.
-
+    // ─── POS ────────────────────────────────────────────────────────────────
     match /sales/{docId} {
-      allow read, write: if isAdmin();
+      allow create: if isStaff();
+      allow read: if isManager();
+      allow update, delete: if isAdmin();
     }
     match /sales/{docId}/saleItems/{itemId} {
-      allow read, write: if isAdmin();
+      allow create: if isStaff();
+      allow read: if isManager();
+      allow update, delete: if isAdmin();
+    }
+
+    // Ticket numbers: one counter per day.
+    match /counters/{docId} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
     }
 
     match /drafts/{docId} {
       allow read, write: if isStaff();
     }
 
-    // ─── Clients ─────────────────────────────────────────────────────────────
-    // Admin only (read + write).
-
+    // ─── Clients ────────────────────────────────────────────────────────────
     match /clients/{docId} {
+      allow read, create: if isStaff();
+      allow update: if isManager()
+        || (isStaff() && changesOnly(['totalSpent', 'totalOrders', 'lastPurchaseAt']));
+      allow delete: if isAdmin();
+    }
+
+    // ─── Users ──────────────────────────────────────────────────────────────
+    match /users/{userId} {
+      allow get: if request.auth != null && request.auth.uid == userId;
       allow read, write: if isAdmin();
     }
 
-    // ─── Users ───────────────────────────────────────────────────────────────
-    // Each authenticated user can read their own document (for role lookup).
-    // Only admin can write user documents.
-
-    match /users/{userId} {
-      allow read: if authed() && (request.auth.uid == userId || isAdmin());
-      allow write: if isAdmin();
-    }
-
-    // ─── Suppliers ───────────────────────────────────────────────────────────
+    // ─── Suppliers and purchase orders ──────────────────────────────────────
     match /suppliers/{docId} {
       allow read, write: if isAdmin();
     }
-
-    // ─── Purchase orders ─────────────────────────────────────────────────────
     match /purchaseOrders/{docId} {
       allow read, write: if isAdmin();
     }
@@ -114,17 +134,18 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
-    // ─── Settings ────────────────────────────────────────────────────────────
+    // ─── Settings ───────────────────────────────────────────────────────────
     match /settings/{docId} {
       allow read: if isStaff();
       allow write: if isAdmin();
     }
-
-    // Brands are shown in the public storefront filter, and cashiers can add
-    // new ones while creating a product (same permission as product creation).
+    // Brands are shown in the public storefront filter.
     match /settings/brands {
       allow read: if true;
-      allow write: if isStaff();
+      allow write: if isManager();
+    }
+    match /settings/bookGenres {
+      allow write: if isManager();
     }
   }
 }

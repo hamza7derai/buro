@@ -1,14 +1,17 @@
 import { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { db } from '../firebase';
+import { useAuth } from './AuthContext';
+import { resolveCost } from '../lib/productCosts';
 import {
   collection, collectionGroup, query, orderBy, onSnapshot,
-  doc, setDoc, updateDoc, serverTimestamp,
-  getDocs, writeBatch, increment
+  doc, updateDoc, serverTimestamp,
+  getDocs, writeBatch, increment, deleteField
 } from 'firebase/firestore';
 
 const ProductsContext = createContext(null);
 
 export function ProductsProvider({ children }) {
+  const { isAdmin } = useAuth();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -44,6 +47,25 @@ export function ProductsProvider({ children }) {
     return unsubscribe;
   }, []);
 
+  // Buy prices, admin only. `costsLoaded` stays false if they can't be read, so
+  // that a missing price is never mistaken for an empty one and saved over.
+  const [costs, setCosts] = useState({});
+  const [costsLoaded, setCostsLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    const unsubscribe = onSnapshot(collection(db, 'productCosts'), (snapshot) => {
+      setCosts(Object.fromEntries(snapshot.docs.map(d => [d.id, d.data()])));
+      setCostsLoaded(true);
+    }, (err) => {
+      console.error('Buy prices unavailable:', err);
+      setCostsLoaded(false);
+    });
+    return () => { unsubscribe(); setCosts({}); setCostsLoaded(false); };
+  }, [isAdmin]);
+
+  const getCost = useCallback((product, variant = null) => resolveCost(costs, product, variant), [costs]);
+
   // Fetch (and cache) the variants subcollection for one product. Safe to call
   // repeatedly — concurrent/duplicate calls share the same in-flight request.
   const fetchVariants = useCallback(async (productId) => {
@@ -74,7 +96,6 @@ export function ProductsProvider({ children }) {
         barcode: p.barcode || '',
         sku: p.sku || '',
         priceSell: p.basePriceSell || 0,
-        priceCost: p.basePriceCost || 0,
         stock: p.totalStock ?? 0,
         minStock: p.lowStockThreshold ?? 3,
         image: p.mainImage || '',
@@ -90,49 +111,6 @@ export function ProductsProvider({ children }) {
     return items;
   }, [products]);
 
-  // Add a product (simple, no variants) — used from POS quick-add
-  const addProductSimple = async ({ name, barcode, priceSell, priceCost, stock, famille }) => {
-    const prodRef = doc(collection(db, 'products'));
-    const productData = {
-      name,
-      barcode: barcode || '',
-      sku: '',
-      slug: name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, ''),
-      description: '',
-      shortDescription: '',
-      mainImage: '',
-      gallery: [],
-      categoryPath: famille ? [famille] : [],
-      famille: famille || '',
-      tags: [],
-      brand: '',
-      type: 'standard',
-      isManuel: false,
-      isPack: false,
-      manuelInfo: null,
-      basePriceSell: priceSell || 0,
-      basePriceCost: priceCost || 0,
-      basePriceWholesale: 0,
-      variantPricingEnabled: false,
-      hasVariants: false,
-      variantTypes: [],
-      variantOptions: {},
-      totalStock: stock || 0,
-      lowStockThreshold: 3,
-      status: 'active',
-      isVisible: true,
-      isOutOfStock: (stock || 0) <= 0,
-      isFeatured: false,
-      badge: null,
-      relatedProductIds: [],
-      frequentlyBoughtWith: [],
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
-    await setDoc(prodRef, productData);
-    return prodRef.id;
-  };
-
   // Update a product
   const updateProduct = async (productId, data) => {
     const ref = doc(db, 'products', productId);
@@ -141,39 +119,63 @@ export function ProductsProvider({ children }) {
 
   // Create a product with a pre-generated id (used by the full ProductForm,
   // since Storage uploads need the id before the doc exists)
-  const createProductFull = async (productId, data) => {
-    await setDoc(doc(db, 'products', productId), {
+  // `basePriceCost` is null when the user can't see buy prices.
+  const createProductFull = async (productId, data, basePriceCost = null) => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'products', productId), {
       ...data,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    if (basePriceCost !== null) {
+      batch.set(doc(db, 'productCosts', productId), { basePriceCost, variants: {}, updatedAt: serverTimestamp() });
+    }
+    await batch.commit();
   };
 
   // Full overwrite-merge update (used by the full ProductForm)
-  const updateProductFull = async (productId, data) => {
-    await setDoc(doc(db, 'products', productId), {
+  const updateProductFull = async (productId, data, basePriceCost = null) => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'products', productId), {
       ...data,
+      ...(basePriceCost !== null && { basePriceCost: deleteField() }),
       updatedAt: serverTimestamp(),
     }, { merge: true });
+    if (basePriceCost !== null) {
+      batch.set(doc(db, 'productCosts', productId), { basePriceCost, updatedAt: serverTimestamp() }, { merge: true });
+    }
+    await batch.commit();
+  };
+
+  const deleteProduct = async (productId) => {
+    const variantsSnap = await getDocs(collection(db, 'products', productId, 'variants'));
+    const batch = writeBatch(db);
+    variantsSnap.docs.forEach(d => batch.delete(d.ref));
+    batch.delete(doc(db, 'productCosts', productId));
+    batch.delete(doc(db, 'products', productId));
+    await batch.commit();
   };
 
   // Save variant rows for a product, deleting any whose option combination was removed
-  const saveVariants = async (productId, variants, idsToDelete = []) => {
+  const saveVariants = async (productId, variants, idsToDelete = [], withCosts = false) => {
     const batch = writeBatch(db);
     idsToDelete.forEach(id => batch.delete(doc(db, 'products', productId, 'variants', id)));
     const activePrices = [];
+    const variantCosts = {};
     for (const v of variants) {
       const ref = v.id
         ? doc(db, 'products', productId, 'variants', v.id)
         : doc(collection(db, 'products', productId, 'variants'));
       const priceSell = Number(v.priceSell) || 0;
       activePrices.push(priceSell);
+      if (withCosts) variantCosts[ref.id] = v.priceCost || 0;
       batch.set(ref, {
         options: v.options,
         label: v.label,
         image: v.image || '',
         priceSell,
-        priceCost: v.priceCost || 0,
+        // Not moved to productCosts yet and not ours to move: keep it as it is.
+        ...(!withCosts && v.legacyCost !== undefined && { priceCost: v.legacyCost }),
         stock: v.stock || 0,
         minStock: v.minStock ?? 3,
         barcode: v.barcode || '',
@@ -190,6 +192,12 @@ export function ProductsProvider({ children }) {
         variantPricesVary: minPrice !== maxPrice,
         updatedAt: serverTimestamp(),
       });
+    }
+    if (withCosts) {
+      // mergeFields replaces the whole map, so removed variants disappear from it.
+      batch.set(doc(db, 'productCosts', productId), {
+        variants: variantCosts, updatedAt: serverTimestamp(),
+      }, { mergeFields: ['variants', 'updatedAt'] });
     }
     await batch.commit();
     setVariantsByProduct(prev => {
@@ -251,7 +259,8 @@ export function ProductsProvider({ children }) {
   };
 
   const value = {
-    products, searchableItems, loading, addProductSimple, updateProduct, deductStock,
+    products, searchableItems, loading, updateProduct, deductStock,
+    getCost, costsLoaded, deleteProduct,
     createProductFull, updateProductFull, saveVariants,
     fetchVariants, variantBarcodeIndex, variantsByProduct,
   };

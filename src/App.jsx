@@ -18,6 +18,7 @@ const Commandes = lazy(() => import('./pages/Commandes'));
 const PurchaseOrders = lazy(() => import('./pages/PurchaseOrders'));
 const PurchaseOrderForm = lazy(() => import('./pages/PurchaseOrderForm'));
 const Analytics = lazy(() => import('./pages/Analytics'));
+const Backup = lazy(() => import('./pages/Backup'));
 
 // Storefront layout + pages
 const StoreLayout = lazy(() => import('./components/StoreLayout'));
@@ -36,9 +37,35 @@ const StoreProfil = lazy(() => import('./pages/store/Profil'));
 const StoreNotFound = lazy(() => import('./pages/store/NotFound'));
 
 function PrivateRoute({ children }) {
-  const { user, loading } = useAuth();
+  const { user, loading, isStaff } = useAuth();
   if (loading) return <LoadingScreen />;
-  return user ? children : <Navigate to="/admin/login" />;
+  if (!user) return <Navigate to="/admin/login" />;
+  return isStaff ? children : <NoAccess />;
+}
+
+function NoAccess() {
+  const { userData, logout } = useAuth();
+  return (
+    <div className="h-screen bg-[#f5f6fa] flex items-center justify-center p-5">
+      <div className="bg-white border border-gray-200 rounded-2xl p-6 max-w-sm text-center flex flex-col gap-3">
+        <h1 className="text-lg font-bold text-[#1a1a2e]">
+          {userData?.loadError ? 'Connexion impossible' : 'Compte non activé'}
+        </h1>
+        <p className="text-[13px] text-gray-500">
+          {userData?.loadError
+            ? 'Vérifiez votre connexion internet, puis rechargez la page.'
+            : `Le compte ${userData?.email || ''} n'a pas encore de rôle. Demandez à un administrateur de l'activer.`}
+        </p>
+        <button onClick={logout} className="text-[13px] font-semibold text-[#2563eb] hover:underline">Se déconnecter</button>
+      </div>
+    </div>
+  );
+}
+
+// Pages a role can't use send it back to the sales screen.
+function Only({ admin = false, children }) {
+  const { isAdmin, isManager } = useAuth();
+  return (admin ? isAdmin : isManager) ? children : <Navigate to="/admin/pos" replace />;
 }
 
 function LoadingScreen() {
@@ -85,20 +112,21 @@ export default function App() {
               </POSCartProvider>
             </PrivateRoute>
           }>
-            <Route index element={<Dashboard />} />
+            <Route index element={<Only admin><Dashboard /></Only>} />
             <Route path="pos" element={<POS />} />
-            <Route path="produits" element={<Products />} />
-            <Route path="produits/nouveau" element={<ProductForm />} />
-            <Route path="produits/:id" element={<ProductForm />} />
-            <Route path="packs" element={<Packs />} />
-            <Route path="packs/nouveau" element={<PackBuilder />} />
-            <Route path="packs/:id" element={<PackBuilder />} />
-            <Route path="clients" element={<Clients />} />
+            <Route path="produits" element={<Only><Products /></Only>} />
+            <Route path="produits/nouveau" element={<Only><ProductForm /></Only>} />
+            <Route path="produits/:id" element={<Only><ProductForm /></Only>} />
+            <Route path="packs" element={<Only admin><Packs /></Only>} />
+            <Route path="packs/nouveau" element={<Only admin><PackBuilder /></Only>} />
+            <Route path="packs/:id" element={<Only admin><PackBuilder /></Only>} />
+            <Route path="clients" element={<Only><Clients /></Only>} />
             <Route path="commandes" element={<Commandes />} />
-            <Route path="achats" element={<PurchaseOrders />} />
-            <Route path="achats/nouveau" element={<PurchaseOrderForm />} />
-            <Route path="achats/:id" element={<PurchaseOrderForm />} />
-            <Route path="analytics" element={<Analytics />} />
+            <Route path="achats" element={<Only admin><PurchaseOrders /></Only>} />
+            <Route path="achats/nouveau" element={<Only admin><PurchaseOrderForm /></Only>} />
+            <Route path="achats/:id" element={<Only admin><PurchaseOrderForm /></Only>} />
+            <Route path="analytics" element={<Only admin><Analytics /></Only>} />
+            <Route path="sauvegarde" element={<Only admin><Backup /></Only>} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Route>
           <Route path="/" element={<StoreLayout />}>

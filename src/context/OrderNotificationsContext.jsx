@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { db } from '../firebase';
+import { useAuth } from './AuthContext';
 import { collection, query, where, getDocs, Timestamp } from 'firebase/firestore';
 
 const OrderNotificationsContext = createContext(null);
@@ -37,6 +38,7 @@ function playNotificationChime() {
 }
 
 export function OrderNotificationsProvider({ children }) {
+  const { isManager } = useAuth();
   const [pendingCount, setPendingCount] = useState(0);
   const [banner, setBanner] = useState(null);
   const [pulseKey, setPulseKey] = useState(0);
@@ -74,10 +76,11 @@ export function OrderNotificationsProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    if (!isManager) return; // helpers can't read online orders
     poll();
     const interval = setInterval(poll, POLL_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, [poll]);
+  }, [poll, isManager]);
 
   useEffect(() => {
     if (!banner) return;

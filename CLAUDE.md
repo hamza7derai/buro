@@ -108,26 +108,28 @@ Storefront Light Theme:
 
 ## Roles & Permissions
 
-| Feature | Admin | Cashier (Staff) |
-|---|---|---|
-| Sell / create cart | ✅ | ✅ |
-| Add new product | ✅ | ✅ |
-| Edit product | ✅ | ✅ |
-| See cost price / margin / profit | ✅ | ❌ hidden |
-| Delete product | ✅ | ❌ |
-| See analytics panel | ✅ | ❌ |
-| Manage clients | ✅ | ✅ (add/view) |
-| Consolidated invoices | ✅ | ❌ |
+A login has no rights until `/users/{uid}` holds a role. Rules are in `firestore.rules`; the app mirrors them (`useAuth` → `isAdmin`, `isManager`, `isStaff`).
+
+| Feature | admin (owner, Hamza) | manager (coworker) | cashier (rush helpers) |
+|---|---|---|---|
+| Sell, sales on hold | ✅ | ✅ | ✅ |
+| Add / edit products | ✅ | ✅ | ❌ |
+| Clients, online orders | ✅ | ✅ | ❌ (can pick or add a client in the POS) |
+| Buy prices, margins, analytics, dashboard | ✅ | ❌ | ❌ |
+| Packs, supplier orders, backup | ✅ | ❌ | ❌ |
+| Delete, refund | ✅ | ❌ | ❌ |
+
+**Buy prices never go on `/products` or its variants**, which are public. They live in `/productCosts/{productId}` (`basePriceCost`, `variants{variantId: cost}`), admin only. Read them with `getCost()` from `useProducts`. Don't save them on sales or drafts either.
 
 ---
 
 ## Firebase Collections
 
 ### `/products/{productId}`
-Core product. Fields: name, slug, barcode, sku, description, shortDescription, mainImage, gallery[], categoryId, categoryPath[], subcategory, tags[], brand, type (standard|manuel|pack), isManuel, isPack, manuelInfo{level,grade,subject,edition,year}, basePriceSell, basePriceCost, basePriceWholesale, promo{enabled,promoPrice,startDate,endDate}, variantPricingEnabled, hasVariants, variantTypes[], variantOptions{}, totalStock, lowStockThreshold, status, isVisible, isOutOfStock, isFeatured, badge, relatedProductIds[], frequentlyBoughtWith[], createdAt, updatedAt
+Core product. Fields: name, slug, barcode, sku, description, shortDescription, mainImage, gallery[], categoryId, categoryPath[], subcategory, tags[], brand, type (standard|manuel|pack), isManuel, isPack, manuelInfo{level,grade,subject,edition,year}, basePriceSell, basePriceWholesale, promo{enabled,promoPrice,startDate,endDate}, variantPricingEnabled, hasVariants, variantTypes[], variantOptions{}, totalStock, lowStockThreshold, status, isVisible, isOutOfStock, isFeatured, badge, relatedProductIds[], frequentlyBoughtWith[], createdAt, updatedAt
 
 ### `/products/{productId}/variants/{variantId}`
-Per-variant data. Fields: options{}, label, image, priceSell, priceCost, stock, minStock, barcode, sku, isActive
+Per-variant data. Fields: options{}, label, image, priceSell, stock, minStock, barcode, sku, isActive
 
 ### `/categories/{categoryId}`
 Fields: name, slug, icon, image, parentId (null=top), order, isVisible, productCount
@@ -139,7 +141,7 @@ Fields: name, phone, ice, type (retail|business), email, address, totalSpent, to
 POS transactions. Fields: saleNumber, clientId, clientName, clientPhone, clientICE, subtotal, discountAmount, discountPercent, total, paymentMethod, amountReceived, change, status, source (pos), createdAt
 
 ### `/sales/{saleId}/saleItems/{itemId}`
-Fields: productId, variantId, name, variantLabel, barcode, quantity, unitPrice, discountPercent, totalPrice, costPrice
+Fields: productId, variantId, name, variantLabel, barcode, quantity, unitPrice, discountPercent, totalPrice
 
 ### `/orders/{orderId}`
 Online orders (same structure as sales but with delivery info, status flow)

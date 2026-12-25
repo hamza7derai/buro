@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useProducts } from '../hooks/useProducts';
@@ -56,7 +56,11 @@ function EmptyState({ text }) {
 
 export default function Analytics() {
   const { isAdmin } = useAuth();
-  const { products, loading: productsLoading } = useProducts();
+  const { products, loading: productsLoading, getCost } = useProducts();
+  const costOf = useCallback(
+    it => getCost({ id: it.productId }, it.variantId ? { id: it.variantId } : null),
+    [getCost]
+  );
   const { clients } = useClients();
   const toast = useToast();
   const navigate = useNavigate();
@@ -137,7 +141,7 @@ export default function Analytics() {
           const it = docSnap.data();
           const qty = it.quantity || 0;
           const revenue = it.totalPrice ?? (it.unitPrice || 0) * qty;
-          profit += ((it.unitPrice || 0) - (it.costPrice || 0)) * qty;
+          profit += ((it.unitPrice || 0) - (it.costPrice || costOf(it))) * qty;
           const key2 = it.productId || it.name;
           const prev = byProduct.get(key2) || { productId: it.productId, name: it.name, qty: 0, revenue: 0 };
           prev.qty += qty;
@@ -154,7 +158,7 @@ export default function Analytics() {
       setLoadingItems(false);
     })();
     return () => { cancelled = true; };
-  }, [sales, isAdmin]);
+  }, [sales, isAdmin, costOf]);
 
   if (!isAdmin) {
     return (
