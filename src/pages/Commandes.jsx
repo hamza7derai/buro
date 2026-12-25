@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { db } from '../firebase';
 import {
   collection, query, orderBy, onSnapshot, doc, getDocs,
-  deleteDoc, writeBatch, serverTimestamp, runTransaction, increment, updateDoc,
+  deleteDoc, writeBatch, serverTimestamp, runTransaction, increment,
 } from 'firebase/firestore';
 import { useProducts } from '../hooks/useProducts';
 import { useClients } from '../hooks/useClients';
@@ -328,25 +328,12 @@ Merci! 🙏`;
     }
   }
 
-  async function handlePaid(record) {
-    if (!window.confirm(`Confirmer que ${formatPrice(record.dueAmount)} ont été payés ?`)) return;
-    try {
-      const update = { paidAmount: record.total, dueAmount: 0, paymentStatus: 'paid' };
-      await updateDoc(doc(db, 'sales', record.id), { ...update, paidAt: serverTimestamp() });
-      setSelectedVente(v => v ? { ...v, ...update } : v);
-      toast('Bon payé');
-    } catch (err) {
-      console.error(err);
-      toast("Le paiement n'a pas été enregistré", 'error');
-    }
-  }
-
   async function handleRefund(record) {
     try {
       const itemsSnap = await getDocs(collection(db, 'sales', record.id, 'saleItems'));
       const batch = writeBatch(db);
       undoSale(batch, record, itemsSnap.docs.map(d => d.data()), '');
-      batch.update(doc(db, 'sales', record.id), { status: 'refunded', refundedAt: serverTimestamp() });
+      batch.update(doc(db, 'sales', record.id), { status: 'refunded', dueAmount: 0, refundedAt: serverTimestamp() });
       await batch.commit();
       setSelectedVente(v => v ? { ...v, status: 'refunded' } : v);
       toast('Vente remboursée, articles remis en stock');
@@ -755,9 +742,9 @@ Merci! 🙏`;
                 <button onClick={handleInvoice} className="w-full py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[13px] hover:bg-gray-50 transition-colors flex items-center justify-center gap-2">
                   <FileText size={14} /> Créer facture
                 </button>
-                {isAdmin && selectedVente.dueAmount > 0 && selectedVente.status !== 'refunded' && (
-                  <button onClick={() => handlePaid(selectedVente)} className="w-full py-3 rounded-lg bg-[#FFC107] text-[#14213D] font-extrabold text-[14px]">
-                    Reste payé : {formatPrice(selectedVente.dueAmount)}
+                {isManager && !!selectedVente.dueAmount && selectedVente.clientId && selectedVente.status !== 'refunded' && (
+                  <button onClick={() => navigate(`/admin/clients/${selectedVente.clientId}`)} className="w-full py-3 rounded-lg bg-[#FFC107] text-[#14213D] font-extrabold text-[14px]">
+                    Encaisser sur sa fiche : {formatPrice(selectedVente.dueAmount)}
                   </button>
                 )}
                 {isAdmin && <>

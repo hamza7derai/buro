@@ -41,24 +41,24 @@ export default function TicketReceipt({
   const isCash = paymentMethod === 'Espèce';
 
   return (
-    <div className="ticket-receipt w-[300px] mx-auto bg-white border border-dashed border-gray-300 rounded-lg p-2 font-mono text-[11px] leading-[1.3] text-[#1a1a2e]">
+    <div className="ticket-receipt w-[300px] mx-auto bg-white border border-dashed border-gray-300 rounded-lg p-2 text-[13px] font-bold leading-[1.35] text-[#1a1a2e]">
       {/* Desk: big, to tell apart tickets printed at the same time */}
       {(desk || copy) && (
         <div className="flex items-center justify-between mb-1">
-          <span className="text-[15px] font-bold">{copy}</span>
+          <span className="text-[18px] font-black">{copy}</span>
           {desk && <span aria-label={`Poste ${desk}`} className="text-[34px] leading-none font-black border-2 border-[#1a1a2e] rounded px-2 py-0.5">{desk}</span>}
         </div>
       )}
 
       {/* Header */}
       <div className="text-center">
-        <div className="text-[15px] font-bold tracking-wide">younasser.</div>
-        <div className="text-[9px] text-gray-500">Librairie Younasser SARL</div>
+        <div className="text-[19px] font-black">younasser.</div>
+        <div className="text-[13px]">Librairie Younasser SARL</div>
       </div>
 
       {/* Info */}
-      <div className="flex justify-between mt-1">
-        <span>N°: {ticketNumber || '—'}</span>
+      <div className="flex flex-wrap justify-between gap-x-2 mt-1">
+        <span>N° {ticketNumber || '—'}</span>
         <span>{fmtDateTime(date)}</span>
       </div>
       <div>Client: {clientName || 'CLIENT COMPTOIR'}</div>
@@ -93,13 +93,13 @@ export default function TicketReceipt({
           <span>Remise:</span><span>-{formatPrice(discountAmount)}</span>
         </div>
       )}
-      <div className="flex justify-between text-[13px] font-bold">
+      <div className="flex justify-between text-[17px] font-black">
         <span>TOTAL:</span><span>{formatPrice(total)}</span>
       </div>
 
       {/* Payment */}
       {dueAmount !== 0 && (
-        <div className="mt-1 border-2 border-[#1a1a2e] px-1.5 py-1 text-[13px] font-bold">
+        <div className="mt-1 border-2 border-[#1a1a2e] px-1.5 py-1 text-[16px] font-black">
           {paidAmount > 0 && <div className="flex justify-between"><span>PAYÉ:</span><span>{formatPrice(paidAmount)}</span></div>}
           <div className="flex justify-between"><span>{dueAmount > 0 ? 'RESTE:' : 'AVOIR:'}</span><span>{formatPrice(Math.abs(dueAmount))}</span></div>
         </div>
@@ -116,7 +116,7 @@ export default function TicketReceipt({
 
       {/* Footer */}
       <div className="text-center mt-1 font-semibold">Merci!</div>
-      <div className="text-center text-[9px] text-gray-500">younasser.ma | 07 06 44 75 25</div>
+      <div className="text-center text-[13px]">younasser.ma | 07 06 44 75 25</div>
     </div>
   );
 }

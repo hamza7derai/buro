@@ -99,6 +99,15 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // Payments of client accounts. A mistake is cancelled, never erased.
+    match /payments/{docId} {
+      allow read: if isManager();
+      allow create: if isAdmin();
+      allow update: if isAdmin()
+        && changesOnly(['status', 'cancelledBy', 'cancelledAt']);
+      allow delete: if false;
+    }
+
     // History of every quantity change. Written once, never edited.
     match /stockMovements/{docId} {
       allow create: if isStaff();

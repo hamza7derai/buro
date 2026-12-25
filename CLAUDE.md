@@ -331,10 +331,17 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Cash only. Discounts: admin and manager, not cashier.
 - No internet: Firestore keeps writes on the computer (`commitSale`), and `public/sw.js` opens the app. Never `await` a plain write in the caisse: it only answers once online.
 
+## Client Accounts
+- `/admin/clients` = who owes money. `/admin/clients/:id` = the bons of one client: tick several, see one total per article, give a discount, record a payment.
+- For every sale: `total = paidAmount + discountGiven + creditUsed + dueAmount`. Only `src/lib/accounts.js` changes these. Refunded sales have `dueAmount: 0`.
+- A payment over several bons is one transaction and one document in `/payments` (`bons`, `parts`, `discount`, `amount`, `left`). Cancelling it uses `parts` to put each bon back.
+- `clients.discountPercent` = usual discount, filled in when paying the account. `creditBalance` and `debtBalance` are old fields: ignore them.
+- Thermal tickets: heavy sans-serif, 13px or more. Thin or small text prints badly.
+
 ## Back Office Design
 - Blue `#0D47A1`, yellow `#FFC107` (main action, dark text on it), ink `#14213D`, grey text `#52617A`, ground `#F3F6FB`. Font Nunito, heavy weights, large numbers.
 - Computer: blue side menu. Phone: bottom tabs. Touch targets at least 44px. Short animations only (`press`, `item-rise`, `sheet-up` in `src/index.css`).
-- Done so far: menu, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, receiving an order. Other pages get it when they are rebuilt.
+- Done so far: menu, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, receiving an order, clients. Other pages get it when they are rebuilt.
 
 ## Key Technical Notes
 - Tailwind v4: colors defined in `@theme` block in `src/index.css`

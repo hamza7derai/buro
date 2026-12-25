@@ -14,6 +14,7 @@ const ProductForm = lazy(() => import('./pages/ProductForm'));
 const Packs = lazy(() => import('./pages/Packs'));
 const PackBuilder = lazy(() => import('./pages/PackBuilder'));
 const Clients = lazy(() => import('./pages/Clients'));
+const ClientAccount = lazy(() => import('./pages/ClientAccount'));
 const Commandes = lazy(() => import('./pages/Commandes'));
 const PurchaseOrders = lazy(() => import('./pages/PurchaseOrders'));
 const PurchaseOrderForm = lazy(() => import('./pages/PurchaseOrderForm'));
@@ -125,6 +126,7 @@ export default function App() {
             <Route path="packs/nouveau" element={<Only admin><PackBuilder /></Only>} />
             <Route path="packs/:id" element={<Only admin><PackBuilder /></Only>} />
             <Route path="clients" element={<Only><Clients /></Only>} />
+            <Route path="clients/:id" element={<Only><ClientAccount /></Only>} />
             <Route path="commandes" element={<Commandes />} />
             <Route path="achats" element={<Only admin><PurchaseOrders /></Only>} />
             <Route path="achats/nouveau" element={<Only admin><PurchaseOrderForm /></Only>} />
