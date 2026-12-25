@@ -1,1202 +1,581 @@
-import { useState, useRef, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
-import { useProducts } from '../hooks/useProducts';
-import { useClients } from '../hooks/useClients';
-import { useCategories } from '../hooks/useCategories';
+import { Search, User, Trash2, Printer, Pause } from 'lucide-react';
+import { collection, deleteDoc, doc, increment, onSnapshot, query, serverTimestamp, setDoc, where, writeBatch } from 'firebase/firestore';
+import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
-import { usePOSCart, lineKey } from '../context/POSCartContext';
+import { usePOSCart, lineKey, signOf } from '../context/POSCartContext';
+import { useProducts } from '../hooks/useProducts';
 import { useToast } from '../components/Toast';
 import BarcodeIcon from '../components/BarcodeIcon';
-import Thumb from '../components/Thumb';
-import TicketReceipt from '../components/TicketReceipt';
-import { getNextTicketNumber } from '../lib/ticketNumber';
+import { BooksDrawing } from '../components/Drawings';
+import ClientPicker from '../components/caisse/ClientPicker';
+import Sheet from '../components/caisse/Sheet';
+import { fieldCls, labelCls } from '../components/caisse/styles';
+import { searchProducts } from '../lib/codes';
+import { DESKS, commitSale, getDesk, nextTicketNumber, saveDesk } from '../lib/desk';
+import { printTickets, saleCopies } from '../lib/printTickets';
 import { formatPrice } from '../lib/pricing';
-import { toStockLines } from '../lib/stockMoves';
 import { isCounted, variantStock } from '../lib/stock';
-import { db } from '../firebase';
-import { collection, doc, setDoc, deleteDoc, serverTimestamp, writeBatch, increment } from 'firebase/firestore';
+import { KIND_LABELS, toStockLines } from '../lib/stockMoves';
 
-function TrashIcon({ className }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <polyline points="3 6 5 6 21 6" />
-      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-      <path d="M10 11v6" />
-      <path d="M14 11v6" />
-      <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-    </svg>
-  );
-}
+const REFUSED_KEY = 'younasser_refused_sales';
+const num = v => parseFloat(String(v).replace(',', '.')) || 0;
+const cents = n => Math.round(n * 100) / 100;
+const lineTotal = i => cents(signOf(i) * i.priceSell * i.qty * (1 - (i.remise || 0) / 100));
+const plain = n => formatPrice(n).replace(' DH', '');
 
-function StockBadge({ stock, minStock = 3, counted = true }) {
-  if (!counted) return <span title="À compter" className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-gray-300 text-[#1a1a2e] text-[12px] font-bold">?</span>;
-  const s = stock ?? 0;
-  const cls = s <= 0 ? 'bg-[#ef4444]' : s <= (minStock ?? 3) ? 'bg-[#F5A623]' : 'bg-[#22c55e]';
-  return (
-    <span className={`inline-flex items-center justify-center min-w-7 h-7 px-1 rounded-full ${cls} text-white text-[11px] font-bold`}>
-      {s}
-    </span>
-  );
-}
-
-function playErrorBeep() {
+function beep() {
   try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'square';
     osc.frequency.value = 440;
     gain.gain.value = 0.15;
-    osc.connect(gain);
-    gain.connect(ctx.destination);
+    osc.connect(gain).connect(ctx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + 0.2);
+    osc.stop(ctx.currentTime + 0.25);
     osc.onended = () => ctx.close();
-  } catch (err) {
-    console.error(err);
-  }
+  } catch { /* no sound on this computer */ }
+}
+
+function DeskChoice({ onPick }) {
+  return (
+    <div className="h-full bg-[#F3F6FB] text-[#14213D] grid place-items-center p-6">
+      <div className="text-center flex flex-col items-center gap-5">
+        <h1 className="text-[28px] font-black leading-tight">Quel est le numéro de cet ordinateur ?</h1>
+        <p className="text-[17px] font-semibold text-[#52617A] max-w-[420px]">Il sera imprimé en grand sur ses tickets. Chaque ordinateur doit avoir un numéro différent.</p>
+        <div className="flex gap-3">
+          {DESKS.map(n => <button key={n} onClick={() => onPick(n)} className="press w-24 h-24 rounded-2xl bg-[#0D47A1] text-white text-[44px] font-black">{n}</button>)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FindProduct({ initial, onPick, onClose }) {
+  const { products } = useProducts();
+  const [q, setQ] = useState(initial);
+  const found = useMemo(() => searchProducts(q, products).slice(0, 40), [q, products]);
+  return (
+    <Sheet title="Chercher un article" onClose={onClose} wide>
+      <input autoFocus value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && found.length) onPick(found[0]); }} placeholder="Nom, marque ou code" aria-label="Chercher un article" className={fieldCls} />
+      <div className="flex flex-col gap-2 h-[52vh] overflow-y-auto">
+        {found.map(p => (
+          <button key={p.id} onClick={() => onPick(p)} className="press shrink-0 rounded-xl bg-[#F3F6FB] px-4 py-2.5 flex items-center gap-4 text-left">
+            <span className="flex-1 min-w-0">
+              <span className="block text-[17px] font-extrabold leading-tight">{p.name}</span>
+              <span className="block text-[14px] font-bold text-[#52617A]">{[p.codes?.[0] || p.barcode, isCounted(p) ? `${p.totalStock ?? 0} en stock` : 'à compter'].filter(Boolean).join(' · ')}</span>
+            </span>
+            <span className="text-[17px] font-black tabular-nums shrink-0">{formatPrice(p.basePriceSell)}</span>
+          </button>
+        ))}
+        {!found.length && <p className="text-[16px] font-bold text-[#52617A] py-4">Aucun article trouvé.</p>}
+      </div>
+    </Sheet>
+  );
+}
+
+function ChooseVariant({ product, variants, onPick, onClose }) {
+  return (
+    <Sheet title={product.name} onClose={onClose}>
+      <div className="flex flex-col gap-2 max-h-[60vh] overflow-y-auto">
+        {!variants && <p className="text-[16px] font-bold text-[#52617A]">Chargement...</p>}
+        {variants?.map(v => (
+          <button key={v.id} onClick={() => onPick(v)} className="press shrink-0 min-h-[56px] rounded-xl bg-[#F3F6FB] px-4 py-2 flex items-center gap-4 text-left">
+            <span className="flex-1 text-[17px] font-extrabold">{v.label}{product.stockByVariant !== false && isCounted(product) && <span className="block text-[14px] font-bold text-[#52617A]">{variantStock(product, v)} en stock</span>}</span>
+            <span className="text-[17px] font-black tabular-nums">{formatPrice(v.priceSell ?? product.basePriceSell)}</span>
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  );
 }
 
 export default function POS() {
-  const { searchableItems, moveStock, findCode, fetchVariants, variantBarcodeIndex, products } = useProducts();
-  const { clients, addClient } = useClients();
-  const { getCategoryName } = useCategories();
-  const { userData, isManager } = useAuth();
-  const cashierName = userData?.displayName || userData?.email || 'Staff';
+  const { products, fetchVariants, variantBarcodeIndex, moveStock, findCode } = useProducts();
+  const { user, userData, isManager } = useAuth();
   const toast = useToast();
-  const barcodeRef = useRef(null);
-  const cartBodyRef = useRef(null);
-  const enregistrerRef = useRef(() => {});
-  const flashTimerRef = useRef(null);
-  const lastLineRef = useRef(null); // last line added: a typed number sets its quantity
-
+  const navigate = useNavigate();
+  const location = useLocation();
   const {
-    cart, selectedClient, payType, remiseGlobalDH, montantRecu,
-    setSelectedClient, setPayType, setRemiseGlobalDH, setMontantRecu,
-    addToCart: ctxAddToCart, removeItem, changeQty, setQty, clearCart, loadDraft,
+    cart, selectedClient, remiseGlobalDH, montantRecu, setSelectedClient, setRemiseGlobalDH, setMontantRecu,
+    addToCart, removeItem, changeQty, setQty, setKind, clearCart, loadDraft,
   } = usePOSCart();
 
-  // UI-only state (not persisted)
-  const [barcodeQuery, setBarcodeQuery] = useState('');
-  const [showClientDropdown, setShowClientDropdown] = useState(false);
-  const [saleLoading, setSaleLoading] = useState(false);
+  const [desk, setDesk] = useState(getDesk);
+  const [code, setCode] = useState('');
+  const [message, setMessage] = useState(null); // { text, error }
+  const [flash, setFlash] = useState(null);
+  const [sheet, setSheet] = useState(null); // 'find' | 'client' | 'pay' | 'account' | 'holds' | { variant }
+  const [findText, setFindText] = useState('');
+  const [missing, setMissing] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [paidNow, setPaidNow] = useState('');
+  const [holds, setHolds] = useState([]);
+  const [waiting, setWaiting] = useState(0); // sales kept here until the internet is back
+  const [refused, setRefused] = useState(() => JSON.parse(localStorage.getItem(REFUSED_KEY) || '[]'));
+  const [lastSale, setLastSale] = useState(null);
+  const inputRef = useRef(null);
+  const lastLineRef = useRef(null);
+  const listRef = useRef(null);
+  const lastCharRef = useRef(0); // when the last character was typed, to recognize a scanner
 
-  // Last-added cart row — drives auto-scroll + the brief flash highlight
-  const [flashState, setFlashState] = useState(null);
+  const focusCode = useCallback(() => setTimeout(() => inputRef.current?.focus(), 0), []);
+  const closeSheet = useCallback(() => { setSheet(null); focusCode(); }, [focusCode]);
 
-  // Checkout confirmation modal
-  const [confirmModalOpen, setConfirmModalOpen] = useState(false);
-  const [confirmSnapshot, setConfirmSnapshot] = useState(null);
+  useEffect(() => { if (desk) focusCode(); }, [desk, focusCode]);
 
-  // Client modal state
-  const [clientModalOpen, setClientModalOpen] = useState(false);
-  const [clientType, setClientType] = useState('retail');
-  const [clientForm, setClientForm] = useState({ name: '', ice: '', phone: '', address: '', email: '', notes: '' });
-  const [showMoreInfo, setShowMoreInfo] = useState(false);
-
-  // Product search modal state
-  const [productModalOpen, setProductModalOpen] = useState(false);
-  const [pmName, setPmName] = useState('');
-  const [pmNameDebounced, setPmNameDebounced] = useState('');
-  const [pmPriceMin, setPmPriceMin] = useState('');
-  const [pmPriceMax, setPmPriceMax] = useState('');
-  const [pmSelected, setPmSelected] = useState(new Set());
-  const [pmPreFilterKeys, setPmPreFilterKeys] = useState(null);
-
-  // Variant picker (fetched on demand when a hasVariants product is chosen)
-  const [variantPicker, setVariantPicker] = useState(null);
-
-  // Barcode-not-found modal state
-  const [notFoundOpen, setNotFoundOpen] = useState(false);
-  const [notFoundBarcode, setNotFoundBarcode] = useState('');
-
-  const location = useLocation();
-  const navigate = useNavigate();
-
-  useEffect(() => { barcodeRef.current?.focus(); }, []);
-
-  // Debounce the product-search name filter — avoids re-filtering on every
-  // keystroke, and only takes effect once the query is meaningful (2+ chars).
   useEffect(() => {
-    const t = setTimeout(() => setPmNameDebounced(pmName), 500);
-    return () => clearTimeout(t);
-  }, [pmName]);
+    const q = query(collection(db, 'drafts'), where('status', 'in', ['suspended', 'saved']));
+    return onSnapshot(q, snap => {
+      setHolds(snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || Infinity) - (a.createdAt?.seconds || Infinity)));
+    }, err => console.error(err));
+  }, []);
 
-  // Resume a suspended/saved draft handed off from Commandes ("Reprendre")
+  // "Reprendre" from the Commandes page
   useEffect(() => {
-    const resumeDraft = location.state?.resumeDraft;
-    if (!resumeDraft) return;
-    loadDraft(resumeDraft);
-    deleteDoc(doc(db, 'drafts', resumeDraft.id)).catch(console.error);
+    const draft = location.state?.resumeDraft;
+    if (!draft) return;
+    loadDraft(draft);
+    deleteDoc(doc(db, 'drafts', draft.id)).catch(console.error);
     navigate('.', { replace: true, state: {} });
-    toast('Vente reprise');
-  }, [location.state]);
+  }, [location.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Cart functions — state is in POSCartContext, this wrapper adds the toast
-  // plus the auto-scroll/flash-highlight feedback so a fast-scanning cashier
-  // can visually confirm each item landed in the cart.
-  function addToCart(item) {
-    ctxAddToCart(item);
-    const label = item.variantLabel ? `${item.name} — ${item.variantLabel}` : item.name;
-    toast(label.substring(0, 35) + ' ajouté');
+  // ─── Totals ───
+  const subtotal = cents(cart.reduce((s, i) => s + lineTotal(i), 0));
+  const discount = subtotal > 0 ? Math.min(Math.max(0, num(remiseGlobalDH)), subtotal) : 0;
+  const total = cents(subtotal - discount);
+  const received = montantRecu === '' ? Math.max(total, 0) : num(montantRecu);
+  const change = cents(received - total);
+  const count = cart.reduce((s, i) => s + i.qty, 0);
+
+  // ─── Adding items ───
+  function add(item) {
+    addToCart(item);
     const key = lineKey(item);
     lastLineRef.current = key;
-    setFlashState({ key, id: Date.now() });
+    setFlash({ key, id: Date.now() });
+    setLastSale(null);
+    setMessage({ text: `${item.name}${item.variantLabel ? ` ${item.variantLabel}` : ''} ajouté` });
   }
 
-  // Scroll the cart to the newly added row and flash it, on every addToCart —
-  // keyed off flashState.id (not the row key) so repeated scans of the same
-  // item still re-trigger the scroll + flash each time.
   useEffect(() => {
-    if (!flashState) return;
-    if (cartBodyRef.current) {
-      cartBodyRef.current.scrollTo({ top: cartBodyRef.current.scrollHeight, behavior: 'smooth' });
-    }
-    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
-    flashTimerRef.current = setTimeout(() => setFlashState(null), 1000);
-    return () => clearTimeout(flashTimerRef.current);
-  }, [flashState?.id]);
+    if (!flash) return;
+    listRef.current?.querySelector(`[data-key="${CSS.escape(flash.key)}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [flash]);
 
-  // Build a cart line from a product + a specific variant — used wherever a
-  // hasVariants product is resolved to one exact variant (barcode scan or picker)
-  function addVariantToCart(product, variant) {
-    addToCart({
+  function addProduct(product, { variant, lot } = {}) {
+    add({
       productId: product.id,
-      variantId: variant.id,
+      variantId: variant?.id || null,
       name: product.name,
-      variantLabel: variant.label || Object.values(variant.options || {}).join(' / '),
-      barcode: variant.barcode || product.barcode || '',
-      sku: variant.sku || product.sku || '',
-      priceSell: variant.priceSell ?? product.basePriceSell ?? 0,
-      stock: variantStock(product, variant),
-      minStock: variant.minStock ?? product.lowStockThreshold ?? 3,
-      image: variant.image || product.mainImage || '',
-      famille: product.categoryPath?.[0] || product.famille || '',
-      isManuel: product.isManuel || false,
+      variantLabel: variant?.label || '',
+      barcode: lot?.code || variant?.barcode || product.codes?.[0] || product.barcode || '',
+      priceSell: lot?.price ?? variant?.priceSell ?? product.basePriceSell ?? 0,
+      units: lot?.quantity || 1,
+      unitLabel: lot?.name || '',
+      image: variant?.image || product.mainImage || '',
     });
   }
 
-  // Fetch variants on demand — only happens when staff actually picks a
-  // hasVariants product to add to the cart, never during search/listing.
-  async function openVariantPicker(item) {
-    setVariantPicker({ item, variants: [], loading: true });
-    const variants = await fetchVariants(item.productId);
-    setVariantPicker({ item, variants, loading: false });
+  // Colors at the same price don't matter at the counter: only ask when the
+  // price changes, or when each color is counted apart.
+  async function choose(product) {
+    setSheet(null);
+    if (!product.hasVariants) { addProduct(product); focusCode(); return; }
+    let variants = variantBarcodeIndex.filter(v => v.productId === product.id);
+    if (!variants.length) variants = await fetchVariants(product.id).catch(() => []);
+    const price = v => v.priceSell ?? product.basePriceSell;
+    if (!variants.length || variants.every(v => price(v) === price(variants[0]))) { addProduct(product); focusCode(); return; }
+    setSheet({ product, variants });
   }
 
-  function pickVariant(variant) {
-    addVariantToCart(variantPicker.item.product, variant);
-    setVariantPicker(null);
-  }
-
-  function closeVariantPicker() {
-    setVariantPicker(null);
-  }
-
-  function clearAndRefocusBarcode() {
-    setBarcodeQuery('');
-    barcodeRef.current?.focus();
-  }
-
-  function variantsForProduct(productId) {
-    return variantBarcodeIndex.filter(v => v.productId === productId);
-  }
-
-  // A hasVariants product scanned by its own (product-level) barcode: at the
-  // POS counter variant choice doesn't matter unless it changes the price — so
-  // only pop the picker when variants actually disagree on price. Otherwise
-  // just add the base product and bump quantity, exactly like a simple item.
-  function handleExactProductBarcodeMatch(item) {
-    if (!item.hasVariants) { addToCart(item); return; }
-    const variants = variantsForProduct(item.productId);
-    if (variants.length === 0) { addToCart(item); return; }
-    const prices = variants.map(v => v.priceSell ?? item.priceSell ?? 0);
-    const samePrice = prices.every(p => p === prices[0]);
-    if (samePrice) { addToCart(item); return; }
-    setVariantPicker({ item, variants, loading: false });
-  }
-
-  // Barcode scan / entry — search order: exact product barcode, exact variant
-  // barcode, partial (last 6 then last 3 digits) match across both, else the
-  // unmissable not-found alert.
-  function handleBarcodeKeyDown(e) {
-    if (e.key !== 'Enter') return;
-    const q = barcodeQuery.trim();
+  function enterCode(e) {
+    e.preventDefault();
+    const q = code.trim();
     if (!q) return;
-
+    setCode('');
+    const hit = findCode(q);
+    if (hit) {
+      if (hit.variant || hit.lot) addProduct(hit.product, hit);
+      else choose(hit.product);
+      return;
+    }
     // Right after an item, a short number is its quantity: cca5 ⏎ 12 ⏎
-    const exact = findCode(q);
-    if (!exact && /^\d{1,3}$/.test(q)) {
-      const line = cart.find(i => lineKey(i) === lastLineRef.current);
-      if (line && Number(q) > 0) {
-        setQty(lastLineRef.current, Number(q));
-        toast(`Quantité : ${Number(q)}`);
-        setFlashState({ key: lastLineRef.current, id: Date.now() });
-        clearAndRefocusBarcode();
-        return;
-      }
-    }
-
-    if (exact) {
-      if (exact.variant) addVariantToCart(exact.product, exact.variant);
-      else {
-        const item = searchableItems.find(i => i.productId === exact.product.id);
-        if (exact.lot) {
-          addToCart({
-            ...item, units: exact.lot.quantity, unitLabel: exact.lot.name,
-            priceSell: exact.lot.price, barcode: exact.lot.code,
-          });
-        } else handleExactProductBarcodeMatch(item);
-      }
-      clearAndRefocusBarcode();
+    const line = cart.find(i => lineKey(i) === lastLineRef.current);
+    if (/^\d{1,3}$/.test(q) && Number(q) > 0 && line) {
+      setQty(lastLineRef.current, Number(q));
+      setFlash({ key: lastLineRef.current, id: Date.now() });
+      setMessage({ text: `${line.name} : ${Number(q)}` });
       return;
     }
-
-    // Damaged label: the last 4 digits or more are enough to find the item.
-    let matches = [];
-    if (/^\d{4,}$/.test(q)) {
-      matches = [
-        ...searchableItems.filter(i => i.barcode?.endsWith(q)),
-        ...variantBarcodeIndex.filter(v => v.barcode?.endsWith(q)).map(v => ({ ...v, isVariantMatch: true })),
-      ];
-    }
-
-    if (matches.length === 1) {
-      const m = matches[0];
-      if (m.isVariantMatch) {
-        const product = products.find(p => p.id === m.productId);
-        if (product) { addVariantToCart(product, m); clearAndRefocusBarcode(); return; }
-      } else {
-        handleExactProductBarcodeMatch(m);
-        clearAndRefocusBarcode();
-        return;
-      }
-    } else if (matches.length > 1) {
-      setPmPreFilterKeys(new Set(matches.map(m => m.productId)));
-      setPmName(''); setPmNameDebounced(''); setPmPriceMin(''); setPmPriceMax(''); setPmSelected(new Set());
-      setProductModalOpen(true);
-      setBarcodeQuery('');
+    // A name, or the end of a damaged barcode
+    if (/[^\d]/.test(q) ? !/\d/.test(q) || searchProducts(q, products).length > 0 : q.length >= 4 && products.some(p => p.barcode?.endsWith(q))) {
+      setFindText(q);
+      setSheet('find');
       return;
     }
-
-    // No match anywhere — staff must be alerted loudly, scanning the next item silently is not allowed
-    playErrorBeep();
-    setNotFoundBarcode(q);
-    setNotFoundOpen(true);
-    setBarcodeQuery('');
+    beep();
+    setMissing(q);
   }
 
-  function closeNotFoundModal() {
-    setNotFoundOpen(false);
-    setTimeout(() => barcodeRef.current?.focus(), 0);
-  }
-
-  // Auto-close the not-found alert after 5s so a distracted cashier isn't stuck
+  // A scan always lands in the code field, wherever the last click was.
   useEffect(() => {
-    if (!notFoundOpen) return;
-    const t = setTimeout(() => closeNotFoundModal(), 5000);
-    return () => clearTimeout(t);
-  }, [notFoundOpen]);
+    const onKey = e => {
+      if (e.key.length === 1) lastCharRef.current = Date.now();
+      // A scan made while the alert is open must neither close it unseen nor
+      // pile up in the field behind it.
+      if (missing) {
+        if (e.key === 'Enter') { e.preventDefault(); beep(); }
+        if (e.key === 'F5' || e.key.length === 1) e.preventDefault();
+        if (e.key === 'Escape') { setMissing(''); focusCode(); }
+        return;
+      }
+      if (e.key === 'F5') {
+        e.preventDefault();
+        if (!document.querySelector('.caisse-sheet')) payRef.current();
+        return;
+      }
+      const el = e.target;
+      const typing = el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA';
+      if (typing || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === ' ') return;
+      if (document.querySelector('.caisse-sheet')) return;
+      inputRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [missing, focusCode]);
 
-  function addNotFoundAsNewProduct() {
-    const barcode = notFoundBarcode;
-    setNotFoundOpen(false);
-    navigate('/admin/produits/nouveau', { state: { prefillBarcode: barcode } });
-  }
-
-  // Calculations
-  function getItemTotal(item) {
-    return item.priceSell * item.qty * (1 - item.remise / 100);
-  }
-
-  const subtotal = cart.reduce((s, i) => s + i.priceSell * i.qty, 0);
-  const afterItemRemise = cart.reduce((s, i) => s + getItemTotal(i), 0);
-  const remiseGlobalApplied = Math.min(Math.max(0, remiseGlobalDH || 0), afterItemRemise);
-  const grandTotal = afterItemRemise - remiseGlobalApplied;
-  const totalDiscount = subtotal - grandTotal;
-  const discountPercentEquivalent = subtotal > 0 ? Math.round((totalDiscount / subtotal) * 10000) / 100 : 0;
-  const resteAPayer = Math.max(0, grandTotal - (parseFloat(montantRecu) || 0));
-  const aRendre = Math.max(0, (parseFloat(montantRecu) || 0) - grandTotal);
-  const totalItems = cart.reduce((s, i) => s + i.qty, 0);
-
-  // Client modal
-  function openClientModal() {
-    setClientType('retail');
-    setClientForm({ name: '', ice: '', phone: '', address: '', email: '', notes: '' });
-    setShowMoreInfo(false);
-    setClientModalOpen(true);
-    setShowClientDropdown(false);
-  }
-
-  async function saveNewClient() {
-    if (!clientForm.name.trim()) { toast('Nom requis', 'error'); return; }
-    if (!clientForm.phone.trim()) { toast('Téléphone requis', 'error'); return; }
-    if (clientType === 'business' && !clientForm.ice.trim()) { toast('ICE requis', 'error'); return; }
-    try {
-      const id = await addClient({
-        name: clientForm.name.trim(),
-        phone: clientForm.phone.trim(),
-        ice: clientForm.ice.trim(),
-        type: clientType,
-        address: clientForm.address.trim(),
-        email: clientForm.email.trim(),
-        notes: clientForm.notes.trim(),
-      });
-      setSelectedClient({ id, name: clientForm.name.trim(), phone: clientForm.phone.trim(), ice: clientForm.ice.trim(), type: clientType });
-      setClientModalOpen(false);
-      toast(`${clientForm.name} ajouté`);
-    } catch (err) {
-      console.error(err);
-      toast('Erreur lors de l\'ajout du client', 'error');
+  // ─── Paying ───
+  function openPay() {
+    if (!cart.length) { setMessage({ text: 'Scannez un article avant d\'encaisser', error: true }); return; }
+    if (total > 0 && change < 0) {
+      setMessage({ text: `Il manque ${formatPrice(-change)}. Pour payer plus tard, choisissez « Sur le compte ».`, error: true });
+      return;
     }
+    setSheet('pay');
+  }
+  const payRef = useRef(openPay);
+  useEffect(() => { payRef.current = openPay; });
+
+  function openAccount() {
+    if (!cart.length) { setMessage({ text: 'Scannez un article avant', error: true }); return; }
+    setPaidNow('');
+    setSheet(selectedClient ? 'account' : 'client-account');
   }
 
-  // Product search modal
-  function openProductModal() {
-    setPmName(''); setPmNameDebounced(''); setPmPriceMin(''); setPmPriceMax(''); setPmSelected(new Set());
-    setPmPreFilterKeys(null);
-    setProductModalOpen(true);
+  function forgetRefused() {
+    localStorage.removeItem(REFUSED_KEY);
+    setRefused([]);
   }
 
-  function closeProductModal() {
-    setProductModalOpen(false);
-    setPmPreFilterKeys(null);
-    setTimeout(() => barcodeRef.current?.focus(), 0);
-  }
-
-  const pmFiltered = searchableItems.filter(i => {
-    if (pmPreFilterKeys && !pmPreFilterKeys.has(i.productId + (i.variantId || ''))) return false;
-    const nameQuery = pmNameDebounced.trim();
-    if (nameQuery.length >= 2) {
-      const words = nameQuery.toLowerCase().split(/\s+/).filter(Boolean);
-      const haystack = [i.name, ...i.codes, i.brand, ...(i.tags || [])].filter(Boolean).join(' ').toLowerCase();
-      if (!words.every(w => haystack.includes(w))) return false;
-    }
-    const min = parseFloat(pmPriceMin);
-    const max = parseFloat(pmPriceMax);
-    if (!isNaN(min) && i.priceSell < min) return false;
-    if (!isNaN(max) && i.priceSell > max) return false;
-    return true;
-  });
-
-  function toggleSelect(key) {
-    setPmSelected(prev => {
-      const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
-      return next;
-    });
-  }
-
-  function addSelectedToCart() {
-    const items = searchableItems.filter(i => pmSelected.has(i.productId + (i.variantId || '')));
-    items.forEach(addToCart);
-    closeProductModal();
-  }
-
-  // Record sale — returns true on success, false on failure
-  async function enregistrerVente(ticketNumber) {
-    if (!cart.length) { toast('Le panier est vide', 'error'); return false; }
-    setSaleLoading(true);
+  async function saveSale({ print, onAccount = false }) {
+    if (saving) return;
+    const paid = onAccount ? Math.min(num(paidNow), Math.max(total, 0)) : total;
+    const due = cents(total - paid);
+    setSaving(true);
     try {
-      // One batch: the sale, its items, the stock and the client are saved
-      // together or not at all.
+      const number = await nextTicketNumber(desk);
       const batch = writeBatch(db);
       const saleRef = doc(collection(db, 'sales'));
-      batch.set(saleRef, {
-        saleNumber: ticketNumber,
-        cashierName,
+      const sale = {
+        saleNumber: number,
+        desk,
+        cashierName: userData?.displayName || user?.email || '',
         clientId: selectedClient?.id || null,
         clientName: selectedClient?.name || 'CLIENT COMPTOIR',
         clientPhone: selectedClient?.phone || '',
         clientICE: selectedClient?.ice || '',
         clientType: selectedClient?.type || 'retail',
         subtotal,
-        discountAmount: totalDiscount,
-        discountPercent: discountPercentEquivalent,
-        total: grandTotal,
-        paymentMethod: payType,
-        amountReceived: parseFloat(montantRecu) || grandTotal,
-        change: aRendre,
-        itemsCount: totalItems,
+        discountAmount: discount,
+        discountPercent: subtotal > 0 ? cents((discount / subtotal) * 100) : 0,
+        total,
+        paymentMethod: 'Espèce',
+        paymentStatus: due === 0 ? 'paid' : paid > 0 ? 'partial' : 'unpaid',
+        paidAmount: paid,
+        dueAmount: due,
+        amountReceived: onAccount ? paid : received,
+        change: onAccount ? 0 : Math.max(0, change),
+        itemsCount: count,
         status: 'completed',
         source: 'pos',
-        createdAt: serverTimestamp(),
-      });
+      };
+      batch.set(saleRef, { ...sale, createdAt: serverTimestamp() });
 
-      for (const item of cart) {
-        batch.set(doc(collection(db, 'sales', saleRef.id, 'saleItems')), {
-          saleId: saleRef.id,
-          productId: item.productId,
-          variantId: item.variantId || null,
-          name: item.name + (item.unitLabel ? ` (${item.unitLabel})` : ''),
-          variantLabel: item.variantLabel || '',
-          barcode: item.barcode || '',
-          quantity: item.qty,
-          units: item.units || 1,
-          unitPrice: item.priceSell,
-          discountPercent: item.remise,
-          totalPrice: getItemTotal(item),
-        });
+      const items = cart.map(i => ({
+        saleId: saleRef.id,
+        productId: i.productId,
+        variantId: i.variantId || null,
+        name: i.name + (i.unitLabel ? ` (${i.unitLabel})` : ''),
+        variantLabel: i.variantLabel || '',
+        barcode: i.barcode || '',
+        kind: i.kind || 'sale',
+        quantity: signOf(i) * i.qty,
+        units: i.units || 1,
+        unitPrice: i.priceSell,
+        discountPercent: i.remise || 0,
+        totalPrice: lineTotal(i),
+      }));
+      items.forEach(i => batch.set(doc(collection(db, 'sales', saleRef.id, 'saleItems')), i));
+
+      for (const kind of ['sale', 'return', 'brought']) {
+        const lines = toStockLines(items.filter(i => i.kind === kind), -1);
+        if (lines.length) moveStock(batch, lines, { type: kind, refId: saleRef.id, ref: number, note: selectedClient?.name || '' });
       }
-
-      moveStock(batch, toStockLines(cart, -1), { type: 'sale', refId: saleRef.id, ref: ticketNumber });
-
       if (selectedClient?.id) {
         batch.update(doc(db, 'clients', selectedClient.id), {
-          totalSpent: increment(grandTotal), totalOrders: increment(1), lastPurchaseAt: serverTimestamp(),
+          totalSpent: increment(total), totalOrders: increment(1), lastPurchaseAt: serverTimestamp(),
         });
       }
-      await batch.commit();
 
-      toast(`Vente ${ticketNumber} enregistrée — ${formatPrice(grandTotal)}`);
+      const result = await commitSale(batch, {
+        onSent: () => setWaiting(n => Math.max(0, n - 1)),
+        onRefused: () => {
+          setWaiting(n => Math.max(0, n - 1));
+          setRefused(list => {
+            const next = [...list, number];
+            localStorage.setItem(REFUSED_KEY, JSON.stringify(next));
+            return next;
+          });
+        },
+      });
+      if (result === 'queued') setWaiting(n => n + 1);
+
+      const ticket = {
+        ...sale,
+        ticketNumber: number,
+        date: new Date(),
+        items: items.map(i => ({ name: i.name, variantLabel: i.variantLabel, kindLabel: KIND_LABELS[i.kind] || '', qty: Math.abs(i.quantity), unitPrice: i.unitPrice, totalPrice: i.totalPrice })),
+      };
+      setLastSale({ ticket, change: sale.change, total, due, queued: result === 'queued' });
+      setMessage(null);
       clearCart();
-      setSaleLoading(false);
-      return true;
+      lastLineRef.current = null;
+      closeSheet();
+      if (print) printTickets(saleCopies(ticket));
     } catch (err) {
       console.error(err);
-      toast('Erreur lors de l\'enregistrement', 'error');
-      setSaleLoading(false);
-      return false;
+      toast(err.code === 'permission-denied' ? "Ce compte n'a pas le droit d'encaisser" : "La vente n'a pas été enregistrée. Réessayez.", 'error');
+    } finally {
+      setSaving(false);
     }
   }
 
-  // Checkout confirmation
-  async function openConfirmModal() {
-    if (!cart.length) { toast('Le panier est vide', 'error'); return; }
-    let ticketNumber;
-    try {
-      ticketNumber = await getNextTicketNumber();
-    } catch (err) {
-      console.error(err);
-      toast(err.code === 'permission-denied'
-        ? "Ce compte n'a pas le droit d'encaisser"
-        : 'Encaissement impossible. Vérifiez la connexion internet.', 'error');
-      return;
-    }
-    setConfirmSnapshot({
-      ticketNumber,
-      date: new Date(),
-      clientName: selectedClient?.name || 'CLIENT COMPTOIR',
-      items: cart.map(i => ({ ...i, name: i.name + (i.unitLabel ? ` (${i.unitLabel})` : '') })),
-      subtotal,
-      discountAmount: totalDiscount,
-      total: grandTotal,
-      paymentMethod: payType,
-      amountReceived: parseFloat(montantRecu) || grandTotal,
-      change: aRendre,
-    });
-    setConfirmModalOpen(true);
-  }
-
-  function closeConfirmModal() {
-    setConfirmModalOpen(false);
-    setConfirmSnapshot(null);
-  }
-
-  async function handleConfirmAndPrint() {
-    const ok = await enregistrerVente(confirmSnapshot.ticketNumber);
-    if (ok) {
-      window.print();
-      closeConfirmModal();
-    }
-  }
-
-  async function handleConfirmNoPrint() {
-    const ok = await enregistrerVente(confirmSnapshot.ticketNumber);
-    if (ok) closeConfirmModal();
-  }
-
-  useEffect(() => { enregistrerRef.current = openConfirmModal; });
-
-  // F5 keyboard shortcut → open checkout confirmation
-  useEffect(() => {
-    function handleKey(e) {
-      if (e.key === 'F5') {
-        e.preventDefault();
-        enregistrerRef.current();
-      }
-    }
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, []);
-
-  function draftPayload(status) {
-    return {
-      cart: cart.map(item => ({
-        productId: item.productId,
-        variantId: item.variantId || null,
-        name: item.name,
-        variantLabel: item.variantLabel || '',
-        barcode: item.barcode || '',
-        sku: item.sku || '',
-        priceSell: item.priceSell,
-        qty: item.qty,
-        units: item.units || 1,
-        unitLabel: item.unitLabel || '',
-        remise: item.remise || 0,
-        stock: item.stock ?? 0,
-        minStock: item.minStock ?? 3,
-        image: item.image || '',
-        famille: item.famille || '',
+  // ─── On hold ───
+  async function hold() {
+    if (!cart.length) { setSheet('holds'); return; }
+    const draft = {
+      cart: cart.map(i => ({
+        productId: i.productId, variantId: i.variantId || null, name: i.name, variantLabel: i.variantLabel || '',
+        barcode: i.barcode || '', priceSell: i.priceSell, qty: i.qty, units: i.units || 1, unitLabel: i.unitLabel || '',
+        kind: i.kind || 'sale', remise: i.remise || 0, image: i.image || '',
       })),
       clientId: selectedClient?.id || null,
       clientName: selectedClient?.name || 'CLIENT COMPTOIR',
       clientPhone: selectedClient?.phone || '',
       clientICE: selectedClient?.ice || '',
       clientType: selectedClient?.type || 'retail',
-      remiseGlobalDH,
-      payType,
-      montantRecu,
-      subtotal,
-      total: grandTotal,
-      status,
-      createdAt: serverTimestamp(),
+      remiseGlobalDH, payType: 'Espèce', montantRecu, subtotal, total, desk, status: 'suspended', createdAt: serverTimestamp(),
     };
+    // Kept on this computer at once, sent when it can be.
+    setDoc(doc(collection(db, 'drafts')), draft).catch(err => {
+      console.error(err);
+      toast("La vente en attente n'a pas été enregistrée", 'error');
+    });
+    clearCart();
+    setMessage({ text: 'Vente mise en attente' });
+    focusCode();
   }
 
-  async function sauvegarderVente() {
-    if (!cart.length) { toast('Le panier est vide', 'error'); return; }
-    try {
-      await setDoc(doc(collection(db, 'drafts')), draftPayload('saved'));
-      toast('Vente sauvegardée');
-      clearCart();
-    } catch (err) {
-      console.error(err);
-      toast('Erreur lors de la sauvegarde', 'error');
-    }
+  function resume(draft) {
+    if (cart.length) { toast('Terminez ou mettez en attente la vente en cours', 'error'); return; }
+    loadDraft(draft);
+    deleteDoc(doc(db, 'drafts', draft.id)).catch(console.error);
+    setMessage({ text: `Vente de ${draft.clientName} reprise` });
+    closeSheet();
   }
 
-  async function suspendSale() {
-    if (!cart.length) { toast('Le panier est vide', 'error'); return; }
-    try {
-      await setDoc(doc(collection(db, 'drafts')), draftPayload('suspended'));
-      toast('Vente suspendue');
-      clearCart();
-    } catch (err) {
-      console.error(err);
-      toast('Erreur lors de la mise en suspens', 'error');
-    }
-  }
+  if (!desk) return <DeskChoice onPick={n => { saveDesk(n); setDesk(n); }} />;
 
   return (
-    <div className="h-full w-full flex flex-col bg-[#f5f6fa]">
-
-      {/* ═══ TOP BAR ═══ */}
-      <div className="h-20 shrink-0 flex items-center gap-6 px-6 bg-white border-b border-gray-200">
-
-        {/* Client section */}
-        <div className="relative w-72 shrink-0">
-          <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Client</label>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowClientDropdown(s => !s)}
-              className="flex-1 flex items-center justify-between bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 text-left hover:border-gray-300 transition-colors"
-            >
-              <span className="text-[13px] font-medium text-[#1a1a2e] truncate">
-                {selectedClient ? selectedClient.name : 'CLIENT COMPTOIR'}
-              </span>
-              <span className="text-gray-400 text-xs shrink-0">▾</span>
-            </button>
-            <button
-              onClick={openClientModal}
-              title="Nouveau client"
-              className="w-10 h-10 shrink-0 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white flex items-center justify-center text-lg font-bold transition-colors"
-            >
-              +
-            </button>
+    <div className="h-full bg-[#F3F6FB] text-[#14213D] overflow-y-auto lg:overflow-hidden flex flex-col lg:flex-row">
+      {/* ═══ Items ═══ */}
+      <div className="flex-1 min-w-0 min-h-[420px] lg:min-h-0 p-4 lg:p-6 flex flex-col gap-3">
+        {refused.length > 0 && (
+          <div role="alert" className="bg-[#B3261E] text-white rounded-xl px-4 py-3 flex items-center gap-4 text-[16px] font-extrabold">
+            <span className="flex-1">Refusé par le serveur, à refaire : {refused.join(', ')}</span>
+            <button onClick={forgetRefused} className="underline h-11">C'est fait</button>
           </div>
+        )}
+        {waiting > 0 && <p role="status" className="bg-[#FFF1C2] rounded-xl px-4 py-3 text-[16px] font-extrabold">{waiting} vente{waiting > 1 ? 's' : ''} à envoyer. Gardez cette page ouverte jusqu'au retour d'internet.</p>}
 
-          {showClientDropdown && (
-            <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg overflow-hidden z-30 max-h-[220px] overflow-y-auto shadow-2xl">
-              <div
-                onClick={() => { setSelectedClient(null); setShowClientDropdown(false); }}
-                className="px-3 py-2 text-[13px] text-gray-500 cursor-pointer hover:bg-gray-50 border-b border-gray-100"
-              >
-                CLIENT COMPTOIR (sans client)
-              </div>
-              {clients.map(c => (
-                <div
-                  key={c.id}
-                  onClick={() => { setSelectedClient(c); setShowClientDropdown(false); }}
-                  className="px-3 py-2 cursor-pointer hover:bg-gray-50 border-b border-gray-100 last:border-b-0"
-                >
-                  <div className="text-[13px] font-medium text-[#1a1a2e]">{c.name}</div>
-                  <div className="text-[11px] text-gray-400">
-                    {c.phone && c.phone + ' · '}
-                    {c.ice && 'ICE: ' + c.ice}
-                    {!c.phone && !c.ice && c.type}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Barcode section */}
-        <div className="flex-1 flex items-end gap-2">
-          <div className="flex-1">
-            <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Code-barres</label>
-            <div className="flex items-center gap-3 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 focus-within:border-[#2563eb] transition-colors">
-              <BarcodeIcon className="w-5 h-5 text-gray-400 shrink-0" />
-              <input
-                ref={barcodeRef}
-                type="text"
-                value={barcodeQuery}
-                onChange={e => setBarcodeQuery(e.target.value)}
-                onKeyDown={handleBarcodeKeyDown}
-                placeholder="Scanner, ou taper un code (cca5) puis la quantité"
-                className="flex-1 bg-transparent text-[#1a1a2e] text-[14px] font-medium outline-none placeholder:text-gray-400"
-                autoComplete="off"
-              />
-            </div>
-          </div>
-          <button
-            onClick={openProductModal}
-            title="Rechercher un article"
-            className="w-11 h-11 shrink-0 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white flex items-center justify-center text-xl font-bold transition-colors"
-          >
-            +
+        <div className="flex flex-wrap gap-3">
+          <form onSubmit={enterCode} className="flex-[1_1_280px] min-w-0 flex items-center gap-3 bg-white border-2 border-[#0D47A1] rounded-xl pl-4 pr-2 h-[60px]">
+            <BarcodeIcon className="w-7 h-6 text-[#0D47A1] shrink-0" />
+            <input ref={inputRef} value={code} onChange={e => setCode(e.target.value)} placeholder="Scanner, ou code puis quantité" aria-label="Code" autoComplete="off" spellCheck={false} className="flex-1 min-w-0 h-11 bg-transparent text-[19px] font-bold outline-none placeholder:text-[#52617A] placeholder:font-semibold" />
+            <button type="button" onClick={() => { setFindText(code); setCode(''); setSheet('find'); }} className="press h-11 px-4 rounded-lg bg-[#0D47A1] text-white font-extrabold text-[15px] flex items-center gap-2 shrink-0" aria-label="Chercher un article"><Search size={18} /><span className="hidden sm:inline">Chercher</span></button>
+          </form>
+          <button onClick={() => setSheet('client')} className="press h-[60px] px-5 rounded-xl border border-[#C9D5E8] bg-white text-[17px] font-extrabold flex items-center gap-2.5 max-w-full">
+            <User size={21} className="text-[#0D47A1] shrink-0" /><span className="truncate max-w-[220px]">{selectedClient?.name || 'Client comptoir'}</span>
           </button>
         </div>
-      </div>
 
-      {/* ═══ CONTENT ROW ═══ */}
-      <div className="flex-1 flex gap-4 p-4 overflow-hidden">
+        <p role="status" className={`min-h-6 text-[16px] font-extrabold ${message?.error ? 'text-[#B3261E]' : 'text-[#1B6B3A]'}`}>{message?.text}</p>
 
-        {/* ─── CENTER — Cart ─── */}
-        <div className="flex-1 flex flex-col bg-white rounded-2xl border border-gray-200 overflow-hidden">
-          <div className="px-5 py-4 border-b border-gray-100 shrink-0">
-            <h2 className="text-[12px] font-bold text-gray-400 uppercase tracking-wider">Produits de la vente</h2>
-          </div>
-
-          <div ref={cartBodyRef} className="flex-1 overflow-y-auto px-5">
-            {cart.length === 0 ? (
-              <div className="text-center py-16 text-gray-400 text-sm">
-                <div className="text-4xl mb-3 opacity-30">🛒</div>
-                Scannez ou cherchez un article pour commencer
-              </div>
-            ) : (
-              <table className="w-full">
-                <thead>
-                  <tr className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
-                    <th className="text-left pb-2 w-8">#</th>
-                    <th className="text-left pb-2 w-28">Code-barre</th>
-                    <th className="text-left pb-2">Article</th>
-                    <th className="text-center pb-2 w-14">Stock</th>
-                    <th className="text-center pb-2 w-24">Qté</th>
-                    <th className="text-right pb-2 w-20">Prix Unit.</th>
-                    <th className="text-right pb-2 w-24">Total</th>
-                    <th className="pb-2 w-8"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {cart.map((item, i) => {
-                    const rowKey = lineKey(item);
-                    const live = products.find(p => p.id === item.productId);
-                    const isFlashing = flashState?.key === rowKey;
-                    return (
-                    <tr key={i} className={`border-t border-gray-100 hover:bg-gray-50 group ${isFlashing ? 'cart-row-flash' : ''}`}>
-                      <td className="py-2.5 text-[12px] text-gray-400 font-mono">{i + 1}</td>
-                      <td className="py-2.5 font-mono text-[11px] text-gray-400">{item.barcode}</td>
-                      <td className="py-2.5 max-w-[220px]">
-                        <div className="flex items-center gap-2">
-                          <Thumb src={item.image} />
-                          <div className="min-w-0">
-                            <div className="font-medium text-[13px] text-[#1a1a2e] truncate">
-                              {item.name}{item.unitLabel && <span className="text-[#2563eb]"> · {item.unitLabel}</span>}{item.variantLabel && <span className="text-gray-400 font-normal"> — {item.variantLabel}</span>}
-                            </div>
-                          </div>
+        <section aria-label="Articles" ref={listRef} className="flex-1 min-h-0 bg-white rounded-2xl overflow-auto flex flex-col">
+          {cart.length > 0 ? (
+            <table className="w-full min-w-[600px] text-[16px]">
+              <thead className="sticky top-0 bg-white z-[1]">
+                <tr className="text-left text-[14px] text-[#52617A]">
+                  <th scope="col" className="font-bold px-5 py-3.5">Article</th>
+                  <th scope="col" className="font-bold px-2 py-3.5 text-right">Restera</th>
+                  <th scope="col" className="font-bold px-2 py-3.5 text-center">Quantité</th>
+                  <th scope="col" className="font-bold px-2 py-3.5 text-right">Total</th>
+                  <th scope="col" className="px-2"><span className="sr-only">Supprimer</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {cart.map((i, n) => {
+                  const key = lineKey(i);
+                  const product = products.find(p => p.id === i.productId);
+                  const minus = signOf(i) < 0;
+                  const taken = cart.filter(c => c.productId === i.productId).reduce((s, c) => s + signOf(c) * c.qty * (c.units || 1), 0);
+                  const left = (product?.totalStock ?? 0) - taken;
+                  return (
+                    <tr key={key + (flash?.key === key ? flash.id : '')} data-key={key} className={`border-t border-[#E4EAF4] ${flash?.key === key ? 'line-land' : ''} ${minus ? 'bg-[#FFF6DA]' : ''}`}>
+                      <td className="px-5 py-3">
+                        <div className="font-extrabold leading-tight">{i.name}{i.variantLabel && ` ${i.variantLabel}`}</div>
+                        <div className="flex flex-wrap items-center gap-x-3 text-[14px] font-bold text-[#52617A] mt-1">
+                          <span>{[i.barcode, i.unitLabel, formatPrice(i.priceSell)].filter(Boolean).join(' · ')}</span>
+                          <select value={i.kind || 'sale'} onChange={e => { setKind(n, e.target.value); lastLineRef.current = lineKey({ ...i, kind: e.target.value }); focusCode(); }} aria-label={`Type de ligne pour ${i.name}`} className={`h-9 rounded-lg px-2 font-extrabold border ${minus ? 'bg-[#FFC107] border-[#FFC107] text-[#14213D]' : 'bg-white border-[#C9D5E8] text-[#52617A]'}`}>
+                            <option value="sale">Vente</option>
+                            <option value="return">Retour</option>
+                            <option value="brought">Reçu du client</option>
+                          </select>
                         </div>
                       </td>
-                      <td className="py-2.5 text-center">
-                        <StockBadge stock={live?.totalStock} minStock={item.minStock} counted={isCounted(live)} />
-                      </td>
-                      <td className="py-2.5">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button onClick={() => changeQty(i, -1)} className="w-6 h-6 rounded-md border border-gray-200 bg-gray-50 text-gray-700 flex items-center justify-center text-sm hover:bg-[#2563eb] hover:border-[#2563eb] hover:text-white transition-colors">−</button>
-                          <span className="font-mono text-[13px] w-6 text-center text-[#1a1a2e]">{item.qty}</span>
-                          <button
-                            onClick={() => changeQty(i, 1)}
-                            className="w-6 h-6 rounded-md border border-gray-200 bg-gray-50 text-gray-700 flex items-center justify-center text-sm hover:bg-[#2563eb] hover:border-[#2563eb] hover:text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                          >+</button>
+                      <td className={`px-2 py-3 text-right font-extrabold tabular-nums ${product && isCounted(product) && left <= (product.lowStockThreshold ?? 3) ? 'text-[#A33B00]' : 'text-[#52617A]'}`}>{product && isCounted(product) ? left : '?'}</td>
+                      <td className="px-2 py-3">
+                        <div className="flex items-center justify-center gap-1">
+                          <button aria-label="Retirer un" onClick={() => { changeQty(n, -1); focusCode(); }} className="press w-11 h-11 rounded-[10px] bg-[#EAF0FA] text-[#0D47A1] text-[22px] font-extrabold">−</button>
+                          <input inputMode="numeric" value={i.qty} aria-label={`Quantité de ${i.name}`} onFocus={e => e.target.select()} onChange={e => { const v = parseInt(e.target.value.replace(/\D/g, '')); if (v > 0) setQty(key, Math.min(v, 9999)); }} onKeyDown={e => { if (e.key === 'Enter') focusCode(); }} className="w-16 h-11 rounded-[10px] text-center text-[18px] font-extrabold tabular-nums bg-transparent outline-none focus:bg-white focus:ring-2 focus:ring-[#0D47A1]" />
+                          <button aria-label="Ajouter un" onClick={() => { changeQty(n, 1); focusCode(); }} className="press w-11 h-11 rounded-[10px] bg-[#EAF0FA] text-[#0D47A1] text-[22px] font-extrabold">+</button>
                         </div>
                       </td>
-                      <td className="py-2.5 text-right font-mono text-[13px] text-gray-700">{formatPrice(item.priceSell)}</td>
-                      <td className="py-2.5 text-right font-mono text-[13px] font-semibold text-[#1a1a2e]">{formatPrice(getItemTotal(item))}</td>
-                      <td className="py-2.5 text-center">
-                        <button onClick={() => removeItem(i)} className="text-[#ef4444] opacity-0 group-hover:opacity-100 transition-opacity">
-                          <TrashIcon className="w-4 h-4" />
-                        </button>
-                      </td>
+                      <td className="px-2 py-3 text-right text-[18px] font-black tabular-nums whitespace-nowrap">{plain(lineTotal(i))}</td>
+                      <td className="pr-3 py-3 text-right"><button aria-label={`Supprimer ${i.name}`} onClick={() => { removeItem(n); focusCode(); }} className="press w-11 h-11 rounded-[10px] text-[#52617A] hover:text-[#B3261E] inline-grid place-items-center"><Trash2 size={20} /></button></td>
                     </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
-
-          <div className="shrink-0 flex items-center justify-between px-5 py-3 border-t border-gray-100">
-            <span className="text-[13px] text-gray-500 font-medium">
-              {totalItems} article{totalItems > 1 ? 's' : ''}
-            </span>
-            <button
-              onClick={clearCart}
-              disabled={!cart.length}
-              className="flex items-center gap-1.5 text-[12px] font-semibold text-[#ef4444] border border-[#ef4444]/30 rounded-lg px-3 py-1.5 hover:bg-[#ef4444]/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-            >
-              <TrashIcon className="w-3.5 h-3.5" /> Vider la liste
-            </button>
-          </div>
-        </div>
-
-        {/* ─── RIGHT — Sale Summary ─── */}
-        <div className="w-[300px] bg-white rounded-2xl border border-gray-200 p-5 flex flex-col gap-4 overflow-y-auto shrink-0">
-          <h2 className="text-[12px] font-bold text-gray-400 uppercase tracking-wider">Résumé de la vente</h2>
-
-          {/* Global Discount (DH) */}
-          <div className="flex items-center gap-3">
-            <span className="text-[13px] text-gray-600 flex-1">Remise (DH)</span>
-            <input
-              type="number"
-              value={remiseGlobalDH || ''}
-              onChange={e => setRemiseGlobalDH(Math.max(0, parseFloat(e.target.value) || 0))}
-              placeholder="0"
-              className="w-20 bg-gray-50 border border-gray-200 rounded-lg font-mono text-sm text-center py-2 outline-none focus:border-[#2563eb] text-[#1a1a2e]"
-              min="0"
-            />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <div className="flex justify-between text-[13px]">
-              <span className="text-gray-500">Sous-total</span>
-              <span className="font-mono font-medium text-[#1a1a2e]">{formatPrice(subtotal)}</span>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : lastSale ? (
+            <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
+              <div className="text-[18px] font-extrabold text-[#52617A]">{lastSale.due ? 'Sur le compte' : lastSale.total < 0 ? 'À donner au client' : 'À rendre'}</div>
+              <div className="done-pop text-[64px] leading-none font-black tracking-tight tabular-nums">{plain(lastSale.due || (lastSale.total < 0 ? -lastSale.total : lastSale.change))}<span className="text-[24px] ml-2">DH</span></div>
+              <div className="text-[16px] font-bold text-[#52617A]">Ticket {lastSale.ticket.ticketNumber}{lastSale.queued ? ', gardé ici jusqu\'au retour d\'internet' : ' enregistré'}</div>
+              <button onClick={() => { printTickets(saleCopies(lastSale.ticket)); focusCode(); }} className="press h-12 px-5 rounded-xl border border-[#C9D5E8] font-extrabold text-[16px] flex items-center gap-2 mt-2"><Printer size={19} /> Imprimer le ticket</button>
             </div>
-            {totalDiscount > 0 && (
-              <div className="flex justify-between text-[13px]">
-                <span className="text-gray-500">Remise</span>
-                <span className="font-mono font-medium text-[#ef4444]">-{formatPrice(totalDiscount)}</span>
-              </div>
-            )}
-            <div className="flex justify-between text-[13px]">
-              <span className="text-gray-500">TVA (20%)</span>
-              <span className="font-mono font-medium text-gray-400">Inclus</span>
-            </div>
-          </div>
-
-          <div className="bg-[#1e2956] rounded-xl px-4 py-3 flex items-center justify-between">
-            <span className="text-[14px] font-bold text-white">TOTAL TTC</span>
-            <span className="text-xl font-bold font-mono text-white">{formatPrice(grandTotal)}</span>
-          </div>
-
-          <div className="h-px bg-gray-100" />
-
-          {/* Payment Type */}
-          <div>
-            <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-2">Paiement</label>
-            <div className="flex gap-2">
-              {['Espèce', 'TPE'].map(type => (
-                <button
-                  key={type}
-                  onClick={() => setPayType(type)}
-                  className={`flex-1 py-2 rounded-lg text-[13px] font-medium border transition-all ${
-                    payType === type
-                      ? 'bg-[#2563eb]/10 border-[#2563eb] text-[#2563eb]'
-                      : 'bg-gray-50 border-gray-200 text-gray-500 hover:text-[#1a1a2e]'
-                  }`}
-                >
-                  {type}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {payType === 'Espèce' && (
-            <div>
-              <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-2">Montant reçu</label>
-              <input
-                type="number"
-                value={montantRecu}
-                onChange={e => setMontantRecu(e.target.value)}
-                placeholder="0,00"
-                className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 font-mono text-[14px] text-[#1a1a2e] outline-none focus:border-[#2563eb] transition-colors"
-              />
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center gap-3.5 p-8 text-center">
+              <BooksDrawing />
+              <div className="text-[21px] font-black">Prêt pour le prochain client</div>
+              <div className="text-[16px] font-semibold text-[#52617A]">Scannez un article pour commencer.</div>
             </div>
           )}
-
-          <div className="flex flex-col gap-1.5 text-[13px]">
-            <div className="flex justify-between">
-              <span className="text-gray-500">Reste à payer</span>
-              <span className="font-mono font-medium text-[#22c55e]">{formatPrice(resteAPayer)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-500">À rendre</span>
-              <span className="font-mono font-medium text-[#22c55e]">{formatPrice(aRendre)}</span>
-            </div>
-          </div>
-
-          {/* Actions */}
-          <div className="mt-auto flex flex-col gap-2">
-            <div className="grid grid-cols-2 gap-2">
-              <button onClick={sauvegarderVente} disabled={!cart.length} className="flex items-center justify-center gap-1.5 border border-gray-200 rounded-lg py-2 text-[12px] font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">💾 Sauvegarder</button>
-              <button onClick={suspendSale} disabled={!cart.length} className="flex items-center justify-center gap-1.5 border border-gray-200 rounded-lg py-2 text-[12px] font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">⏸ Suspendre</button>
-            </div>
-            <button
-              onClick={openConfirmModal}
-              disabled={!cart.length || saleLoading}
-              className="w-full py-3.5 rounded-xl text-[15px] font-bold bg-[#F5A623] hover:bg-[#dc9018] text-[#1a1a2e] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {saleLoading ? '⏳ Encaissement...' : '✓ Encaisser (F5)'}
-            </button>
-          </div>
-        </div>
+        </section>
       </div>
 
-      {/* ═══ Client Modal ═══ */}
-      {clientModalOpen && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50" onClick={() => setClientModalOpen(false)}>
-          <div className="bg-white rounded-2xl p-6 w-[420px] max-w-[95vw]" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-bold text-[#1a1a2e] mb-4">Ajouter un client</h3>
-
-            <div className="flex gap-2 mb-4 bg-gray-100 rounded-lg p-1">
-              {[{ v: 'retail', l: 'Particulier' }, { v: 'business', l: 'Société' }].map(opt => (
-                <button
-                  key={opt.v}
-                  onClick={() => setClientType(opt.v)}
-                  className={`flex-1 py-2 rounded-md text-[13px] font-medium transition-all ${
-                    clientType === opt.v ? 'bg-white text-[#1a1a2e] shadow-sm' : 'text-gray-500'
-                  }`}
-                >
-                  {opt.l}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-col gap-3">
-              <div>
-                <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">
-                  {clientType === 'business' ? 'Nom / Raison sociale *' : 'Nom *'}
-                </label>
-                <input
-                  value={clientForm.name}
-                  onChange={e => setClientForm(f => ({ ...f, name: e.target.value }))}
-                  className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 text-[14px] text-[#1a1a2e] outline-none focus:border-[#2563eb]"
-                  placeholder={clientType === 'business' ? 'Raison sociale' : 'Nom du client'}
-                  autoFocus
-                />
-              </div>
-
-              {clientType === 'business' && (
-                <div>
-                  <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">ICE *</label>
-                  <input
-                    value={clientForm.ice}
-                    onChange={e => setClientForm(f => ({ ...f, ice: e.target.value }))}
-                    className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 font-mono text-[14px] text-[#1a1a2e] outline-none focus:border-[#2563eb]"
-                    placeholder="Identifiant Commun de l'Entreprise"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Téléphone *</label>
-                <input
-                  value={clientForm.phone}
-                  onChange={e => setClientForm(f => ({ ...f, phone: e.target.value }))}
-                  className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 text-[14px] text-[#1a1a2e] outline-none focus:border-[#2563eb]"
-                  placeholder="+212 6XX-XXXXXX"
-                />
-              </div>
-
-              <button
-                onClick={() => setShowMoreInfo(s => !s)}
-                className="text-left text-[12px] font-semibold text-[#2563eb] hover:underline"
-              >
-                {showMoreInfo ? '− Moins d\'informations' : '+ Plus d\'informations'}
-              </button>
-
-              {showMoreInfo && (
-                <div className="flex flex-col gap-3">
-                  <div>
-                    <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Adresse</label>
-                    <input
-                      value={clientForm.address}
-                      onChange={e => setClientForm(f => ({ ...f, address: e.target.value }))}
-                      className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 text-[14px] text-[#1a1a2e] outline-none focus:border-[#2563eb]"
-                      placeholder="Adresse (pour facture)"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Email</label>
-                    <input
-                      type="email"
-                      value={clientForm.email}
-                      onChange={e => setClientForm(f => ({ ...f, email: e.target.value }))}
-                      className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 text-[14px] text-[#1a1a2e] outline-none focus:border-[#2563eb]"
-                      placeholder="email@exemple.com"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Notes</label>
-                    <textarea
-                      value={clientForm.notes}
-                      onChange={e => setClientForm(f => ({ ...f, notes: e.target.value }))}
-                      className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 text-[14px] text-[#1a1a2e] outline-none focus:border-[#2563eb] resize-none h-20"
-                      placeholder="Notes internes..."
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="flex gap-3 mt-6">
-              <button onClick={() => setClientModalOpen(false)} className="flex-1 py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[13px] hover:bg-gray-50 transition-colors">
-                Annuler
-              </button>
-              <button onClick={saveNewClient} className="flex-1 py-2.5 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-medium text-[13px] transition-colors">
-                Ajouter
-              </button>
-            </div>
-          </div>
+      {/* ═══ Payment ═══ */}
+      <aside aria-label="Paiement" className="lg:w-[320px] shrink-0 bg-white p-5 lg:p-6 flex flex-col gap-4 lg:overflow-y-auto">
+        <div className="flex justify-between items-center text-[16px] font-bold text-[#52617A]">
+          <span>{count} article{count > 1 ? 's' : ''}</span><span className="tabular-nums">{plain(subtotal)}</span>
         </div>
-      )}
-
-      {/* ═══ Product Search Modal ═══ */}
-      {productModalOpen && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50" onClick={closeProductModal}>
-          <div className="bg-white rounded-2xl p-6 w-[680px] max-w-[95vw] max-h-[85vh] flex flex-col" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-bold text-[#1a1a2e] mb-4 shrink-0">Rechercher un article</h3>
-
-            <div className="flex gap-3 mb-4 shrink-0">
-              <div className="flex-1">
-                <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Nom de l'article</label>
-                <input
-                  value={pmName}
-                  onChange={e => setPmName(e.target.value)}
-                  className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-[13px] text-[#1a1a2e] outline-none focus:border-[#2563eb]"
-                  placeholder="Rechercher par nom..."
-                />
-              </div>
-              <div className="w-48">
-                <label className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Prix</label>
-                <div className="flex gap-2">
-                  <input type="number" value={pmPriceMin} onChange={e => setPmPriceMin(e.target.value)} placeholder="Min" className="w-full bg-gray-50 border border-gray-200 rounded-lg px-2 py-2 text-[13px] text-[#1a1a2e] outline-none focus:border-[#2563eb]" />
-                  <input type="number" value={pmPriceMax} onChange={e => setPmPriceMax(e.target.value)} placeholder="Max" className="w-full bg-gray-50 border border-gray-200 rounded-lg px-2 py-2 text-[13px] text-[#1a1a2e] outline-none focus:border-[#2563eb]" />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto border border-gray-100 rounded-xl">
-              <table className="w-full">
-                <thead>
-                  <tr className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider sticky top-0 bg-white border-b border-gray-100">
-                    <th className="p-3 w-8"></th>
-                    <th className="text-left p-3">Article</th>
-                    <th className="text-left p-3 w-44">Catégorie / Code</th>
-                    <th className="text-center p-3 w-16">Stock</th>
-                    <th className="text-right p-3 w-24">Prix</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pmFiltered.map(item => {
-                    const key = item.productId + (item.variantId || '');
-                    const catName = getCategoryName(item.famille);
-                    const optionArrays = Object.values(item.product?.variantOptions || {});
-                    const variantCount = item.hasVariants && optionArrays.length > 0
-                      ? optionArrays.reduce((a, arr) => a * arr.length, 1) : 0;
-
-                    if (item.hasVariants) {
-                      return (
-                        <tr key={key} onClick={() => { openVariantPicker(item); closeProductModal(); }} className="border-t border-gray-100 cursor-pointer hover:bg-gray-50">
-                          <td className="p-3"><ChevronRight className="w-4 h-4 text-gray-400" /></td>
-                          <td className="p-3">
-                            <div className="flex items-center gap-2.5">
-                              <Thumb src={item.image} className="w-9 h-9 shrink-0" />
-                              <div className="min-w-0">
-                                <div className="text-[13px] font-medium text-[#1a1a2e] leading-snug">{item.name}</div>
-                                {item.brand && <div className="text-[11px] text-gray-400 mt-0.5">{item.brand}</div>}
-                                <div className="flex items-center gap-1 mt-1 flex-wrap">
-                                  <span className="text-[10px] text-[#F5A623] bg-[#F5A623]/10 px-1.5 py-0.5 rounded">
-                                    {variantCount > 0 ? `${variantCount} variantes` : 'Variantes'}
-                                  </span>
-                                  {item.isManuel && <span className="text-[10px] text-[#a855f7] bg-[#a855f7]/10 px-1.5 py-0.5 rounded">Manuel</span>}
-                                </div>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="p-3">
-                            <div className="flex flex-col gap-1">
-                              {catName && <span className="text-[10px] font-medium text-[#2563eb] bg-[#2563eb]/10 px-2 py-0.5 rounded-full w-fit">{catName}</span>}
-                              <span className="font-mono text-[11px] text-gray-400">{item.barcode || '—'}</span>
-                            </div>
-                          </td>
-                          <td className="p-3 text-center"><StockBadge stock={item.stock} minStock={item.minStock} /></td>
-                          <td className="p-3 text-right font-mono text-[13px] text-[#1a1a2e]">{formatPrice(item.priceSell)}</td>
-                        </tr>
-                      );
-                    }
-                    const checked = pmSelected.has(key);
-                    return (
-                      <tr key={key} onClick={() => toggleSelect(key)} className={`border-t border-gray-100 cursor-pointer hover:bg-gray-50 ${checked ? 'bg-[#2563eb]/5' : ''}`}>
-                        <td className="p-3">
-                          <input type="checkbox" checked={checked} onChange={() => toggleSelect(key)} onClick={e => e.stopPropagation()} className="w-4 h-4 accent-[#2563eb]" />
-                        </td>
-                        <td className="p-3">
-                          <div className="flex items-center gap-2.5">
-                            <Thumb src={item.image} className="w-9 h-9 shrink-0" />
-                            <div className="min-w-0">
-                              <div className="text-[13px] font-medium text-[#1a1a2e] leading-snug">
-                                {item.name}{item.unitLabel && <span className="text-[#2563eb]"> · {item.unitLabel}</span>}{item.variantLabel && <span className="text-gray-400 font-normal"> — {item.variantLabel}</span>}
-                              </div>
-                              {item.brand && <div className="text-[11px] text-gray-400 mt-0.5">{item.brand}</div>}
-                              {item.isManuel && <div className="mt-1"><span className="text-[10px] text-[#a855f7] bg-[#a855f7]/10 px-1.5 py-0.5 rounded">Manuel</span></div>}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="p-3">
-                          <div className="flex flex-col gap-1">
-                            {catName && <span className="text-[10px] font-medium text-[#2563eb] bg-[#2563eb]/10 px-2 py-0.5 rounded-full w-fit">{catName}</span>}
-                            <span className="font-mono text-[11px] text-gray-400">{item.barcode || '—'}</span>
-                          </div>
-                        </td>
-                        <td className="p-3 text-center"><StockBadge stock={item.stock} minStock={item.minStock} /></td>
-                        <td className="p-3 text-right font-mono text-[13px] text-[#1a1a2e]">{formatPrice(item.priceSell)}</td>
-                      </tr>
-                    );
-                  })}
-                  {pmFiltered.length === 0 && (
-                    <tr><td colSpan={5} className="p-8 text-center text-gray-400 text-sm">Aucun article trouvé.</td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="flex items-center justify-between mt-4 shrink-0">
-              <span className="text-[13px] text-gray-500">{pmSelected.size} article{pmSelected.size > 1 ? 's' : ''} sélectionné{pmSelected.size > 1 ? 's' : ''}</span>
-              <div className="flex gap-3">
-                <button onClick={closeProductModal} className="px-5 py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[13px] hover:bg-gray-50 transition-colors">
-                  Fermer
-                </button>
-                <button onClick={addSelectedToCart} disabled={!pmSelected.size} className="px-5 py-2.5 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-medium text-[13px] transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
-                  Ajouter
-                </button>
-              </div>
-            </div>
-          </div>
+        {isManager && (
+          <label className="flex justify-between items-center text-[16px] font-bold text-[#52617A]">
+            Remise (DH)
+            <input inputMode="decimal" value={remiseGlobalDH || ''} onChange={e => setRemiseGlobalDH(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="0" className="w-[104px] h-11 rounded-[10px] border border-[#C9D5E8] px-3 text-right text-[18px] font-extrabold text-[#14213D] outline-none focus:border-[#0D47A1]" />
+          </label>
+        )}
+        <div className="border-t border-[#E4EAF4] pt-4">
+          <div className="text-[16px] font-bold text-[#52617A]">{total < 0 ? 'À donner au client' : 'Total à payer'}</div>
+          <div className="text-[50px] leading-[1.1] font-black tracking-tight tabular-nums whitespace-nowrap">{plain(Math.abs(total))}<span className="text-[21px] ml-1.5 tracking-normal">DH</span></div>
         </div>
-      )}
-
-      {/* ═══ Variant Picker Modal (variants fetched on demand) ═══ */}
-      {variantPicker && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[60]" onClick={closeVariantPicker}>
-          <div className="bg-white rounded-2xl p-6 w-[420px] max-w-[95vw] max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-bold text-[#1a1a2e] mb-1">{variantPicker.item.name}</h3>
-            <p className="text-sm text-gray-500 mb-4">Choisissez une variante</p>
-            <div className="flex-1 overflow-y-auto flex flex-col gap-2">
-              {variantPicker.loading ? (
-                <p className="text-sm text-gray-400 text-center py-6">Chargement des variantes...</p>
-              ) : variantPicker.variants.length === 0 ? (
-                <p className="text-sm text-gray-400 text-center py-6">Aucune variante disponible.</p>
-              ) : variantPicker.variants.map(v => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => pickVariant(v)}
-                  className="flex items-center justify-between gap-3 border border-gray-200 rounded-lg px-3 py-2.5 text-left hover:border-[#2563eb] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-medium text-[#1a1a2e] truncate">{v.label || Object.values(v.options || {}).join(' / ')}</div>
-                    <div className="text-[11px] text-gray-400">Stock: {variantStock(variantPicker.item.product, v)}</div>
-                  </div>
-                  <span className="font-mono text-[13px] font-semibold text-[#1a1a2e] shrink-0">{formatPrice(v.priceSell ?? variantPicker.item.priceSell)}</span>
-                </button>
-              ))}
+        {total >= 0 && (
+          <>
+            <label className="flex flex-col gap-1.5 text-[16px] font-bold text-[#52617A]">
+              Montant reçu
+              <input inputMode="decimal" value={montantRecu} onChange={e => setMontantRecu(e.target.value.replace(/[^\d.,]/g, ''))} placeholder={plain(total)} className="h-14 rounded-xl border border-[#C9D5E8] px-4 text-[22px] font-extrabold text-[#14213D] placeholder:text-[#8393AC] outline-none focus:border-[#0D47A1]" />
+            </label>
+            <div className={`rounded-xl px-4 py-3.5 flex justify-between items-baseline font-extrabold ${change < 0 ? 'bg-[#FBE3E1] text-[#8C1D18]' : 'bg-[#FFF6DA]'}`}>
+              <span className="text-[16px]">{change < 0 ? 'Il manque' : 'À rendre'}</span><span className="text-[24px] tabular-nums">{plain(Math.abs(change))} DH</span>
             </div>
-            <button onClick={closeVariantPicker} className="mt-4 py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[13px] hover:bg-gray-50 transition-colors">
-              Fermer
-            </button>
+          </>
+        )}
+        <div className="mt-auto flex flex-col gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5">
+            <button onClick={hold} className="press h-[52px] rounded-xl border border-[#C9D5E8] font-extrabold text-[15px] flex items-center justify-center gap-1.5"><Pause size={17} />{cart.length ? 'En attente' : `Reprendre (${holds.length})`}</button>
+            <button onClick={openAccount} className="press h-[52px] rounded-xl border border-[#C9D5E8] font-extrabold text-[15px]">Sur le compte</button>
           </div>
+          <button onClick={openPay} className="press h-[68px] rounded-2xl bg-[#FFC107] text-[20px] font-black">{total < 0 ? 'Rembourser' : 'Encaisser'} · F5</button>
+          <button onClick={() => { if (window.confirm('Changer le numéro de cet ordinateur ?')) setDesk(null); }} className="h-9 text-[14px] font-bold text-[#52617A] underline">Poste {desk}</button>
         </div>
+      </aside>
+
+      {/* ═══ Sheets ═══ */}
+      {sheet === 'find' && <FindProduct initial={findText} onPick={choose} onClose={closeSheet} />}
+      {sheet?.product && <ChooseVariant product={sheet.product} variants={sheet.variants} onPick={v => { addProduct(sheet.product, { variant: v }); closeSheet(); }} onClose={closeSheet} />}
+      {(sheet === 'client' || sheet === 'client-account') && (
+        <ClientPicker
+          allowNone={sheet === 'client'}
+          onPick={c => { setSelectedClient(c); if (sheet === 'client-account') setSheet('account'); else closeSheet(); }}
+          onClose={closeSheet}
+        />
       )}
-
-      {/* ═══ Barcode Not Found Modal — unmissable, blocks the screen ═══ */}
-      {notFoundOpen && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[80]" onClick={closeNotFoundModal}>
-          <div className="bg-white rounded-2xl p-6 w-[420px] max-w-[95vw] border-4 border-[#ef4444] shadow-2xl" onClick={e => e.stopPropagation()}>
-            <div className="flex flex-col items-center text-center mb-4">
-              <span className="w-16 h-16 rounded-full bg-[#ef4444]/10 text-[#ef4444] flex items-center justify-center text-4xl mb-3 shrink-0">⚠</span>
-              <h3 className="text-xl font-bold text-[#1a1a2e]">Code barre introuvable</h3>
-            </div>
-            <div className="bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 mb-3 text-center">
-              <span className="font-mono text-[16px] text-[#1a1a2e]">{notFoundBarcode}</span>
-            </div>
-            <p className="text-sm text-gray-600 text-center mb-6">Cet article n'existe pas dans le système.</p>
-            <div className="flex gap-3">
-              <button onClick={closeNotFoundModal} className="flex-1 py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[13px] hover:bg-gray-50 transition-colors">
-                Réessayer
-              </button>
-              {isManager && <button onClick={addNotFoundAsNewProduct} className="flex-1 py-2.5 rounded-lg bg-[#F5A623] hover:bg-[#dc9018] text-[#1a1a2e] font-semibold text-[13px] transition-colors">
-                Ajouter ce produit
-              </button>}
-            </div>
+      {sheet === 'pay' && (
+        <Sheet title={total < 0 ? 'Rembourser le client' : 'Confirmer la vente'} onClose={closeSheet}>
+          <div className="bg-[#F3F6FB] rounded-2xl p-5 flex flex-col gap-1">
+            <div className="flex justify-between items-baseline text-[17px] font-bold"><span>{total < 0 ? 'À donner' : 'Total'}</span><span className="text-[30px] font-black tabular-nums">{formatPrice(Math.abs(total))}</span></div>
+            {total >= 0 && <div className="flex justify-between items-baseline text-[17px] font-bold"><span>À rendre</span><span className="text-[22px] font-black tabular-nums">{formatPrice(change)}</span></div>}
           </div>
-        </div>
+          <button autoFocus disabled={saving} onKeyDown={e => { if (e.key === 'Enter' && Date.now() - lastCharRef.current < 200) e.preventDefault(); }} onClick={() => saveSale({ print: true })} className="press h-16 rounded-2xl bg-[#FFC107] text-[20px] font-black flex items-center justify-center gap-2.5 disabled:opacity-50"><Printer size={22} /> {saving ? 'Un instant...' : 'Valider et imprimer'}</button>
+          <button disabled={saving} onClick={() => saveSale({ print: false })} className="press h-14 rounded-2xl border border-[#C9D5E8] text-[17px] font-extrabold disabled:opacity-50">Valider sans ticket</button>
+        </Sheet>
       )}
-
-      {/* ═══ Checkout Confirmation Modal ═══ */}
-      {confirmModalOpen && confirmSnapshot && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50" onClick={closeConfirmModal}>
-          <div className="bg-white rounded-2xl p-6 w-[400px] max-w-[95vw] max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-bold text-[#1a1a2e] mb-4">Confirmer la vente</h3>
-
-            <TicketReceipt
-              type="pos"
-              ticketNumber={confirmSnapshot.ticketNumber}
-              date={confirmSnapshot.date}
-              cashierName={cashierName}
-              clientName={confirmSnapshot.clientName}
-              items={confirmSnapshot.items.map(item => ({
-                name: item.name,
-                variantLabel: item.variantLabel,
-                qty: item.qty,
-                unitPrice: item.priceSell,
-                totalPrice: getItemTotal(item),
-              }))}
-              subtotal={confirmSnapshot.subtotal}
-              discountAmount={confirmSnapshot.discountAmount}
-              total={confirmSnapshot.total}
-              paymentMethod={confirmSnapshot.paymentMethod}
-              amountReceived={confirmSnapshot.amountReceived}
-              change={confirmSnapshot.change}
-            />
-
-            <div className="flex flex-col gap-2 mt-5">
-              <button
-                onClick={handleConfirmAndPrint}
-                disabled={saleLoading}
-                className="w-full py-3 rounded-xl text-[14px] font-bold bg-[#F5A623] hover:bg-[#dc9018] text-[#1a1a2e] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {saleLoading ? '⏳ Enregistrement...' : '🖨 Confirmer & Imprimer'}
+      {sheet === 'account' && (
+        <Sheet title={`Compte de ${selectedClient?.name}`} onClose={closeSheet}>
+          <div className="flex justify-between items-baseline text-[17px] font-bold"><span>Total du bon</span><span className="text-[26px] font-black tabular-nums">{formatPrice(total)}</span></div>
+          {total > 0 && <label className={labelCls}>Payé maintenant (DH)<input autoFocus inputMode="decimal" value={paidNow} onChange={e => setPaidNow(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="0" className={fieldCls} /></label>}
+          <div className="bg-[#FFF6DA] rounded-xl px-4 py-3.5 flex justify-between items-baseline font-extrabold"><span className="text-[16px]">{total < 0 ? 'En sa faveur' : 'Restera à payer'}</span><span className="text-[24px] tabular-nums">{formatPrice(Math.abs(total - Math.min(num(paidNow), Math.max(total, 0))))}</span></div>
+          <button disabled={saving} onClick={() => saveSale({ print: true, onAccount: true })} className="press h-16 rounded-2xl bg-[#FFC107] text-[19px] font-black flex items-center justify-center gap-2.5 disabled:opacity-50"><Printer size={22} /> {saving ? 'Un instant...' : 'Valider, 2 tickets'}</button>
+          <button disabled={saving} onClick={() => saveSale({ print: false, onAccount: true })} className="press h-14 rounded-2xl border border-[#C9D5E8] text-[17px] font-extrabold disabled:opacity-50">Valider sans ticket</button>
+        </Sheet>
+      )}
+      {sheet === 'holds' && (
+        <Sheet title="Ventes en attente" onClose={closeSheet}>
+          {!holds.length && <p className="text-[17px] font-bold text-[#52617A] py-4">Aucune vente en attente.</p>}
+          <div className="flex flex-col gap-2 max-h-[60vh] overflow-y-auto">
+            {holds.map(d => (
+              <button key={d.id} onClick={() => resume(d)} className="press shrink-0 rounded-xl bg-[#F3F6FB] px-4 py-3 flex items-center gap-4 text-left">
+                <span className="flex-1 min-w-0"><span className="block text-[17px] font-extrabold">{d.clientName}</span><span className="block text-[14px] font-bold text-[#52617A] truncate">{(d.cart || []).map(i => i.name).join(', ')}</span></span>
+                <span className="text-[17px] font-black tabular-nums shrink-0">{formatPrice(d.total)}</span>
               </button>
-              <button
-                onClick={handleConfirmNoPrint}
-                disabled={saleLoading}
-                className="w-full py-2.5 rounded-xl text-[13px] font-semibold border border-gray-300 text-[#1a1a2e] hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                Confirmer
-              </button>
-              <button
-                onClick={closeConfirmModal}
-                disabled={saleLoading}
-                className="text-[12px] text-gray-400 hover:text-gray-600 hover:underline mt-1"
-              >
-                Annuler
-              </button>
-            </div>
+            ))}
           </div>
+        </Sheet>
+      )}
+      {missing && (
+        <div className="caisse-sheet fixed inset-0 z-[80] bg-[#8C1D18]/80 grid place-items-center p-5">
+          <section role="alertdialog" aria-modal="true" aria-label="Code introuvable" className="bg-white rounded-3xl p-7 w-full max-w-[460px] text-center flex flex-col gap-4">
+            <h2 className="text-[26px] font-black text-[#B3261E]">Code introuvable</h2>
+            <p className="text-[24px] font-black break-all">{missing}</p>
+            <p className="text-[17px] font-semibold">Cet article n'a pas été ajouté.</p>
+            <button onClick={() => { setMissing(''); focusCode(); }} className="press h-14 rounded-2xl bg-[#14213D] text-white text-[18px] font-extrabold">Compris</button>
+            {isManager && <button onClick={() => navigate('/admin/produits/nouveau', { state: { prefillBarcode: missing } })} className="press h-14 rounded-2xl border border-[#C9D5E8] text-[17px] font-extrabold">Créer ce produit</button>}
+          </section>
         </div>
       )}
     </div>

@@ -14,7 +14,10 @@ export const MOVE_LABELS = {
   count: 'Comptage',
   correction: 'Correction',
   loss: 'Perte',
+  brought: 'Reçu du client',
 };
+
+export const KIND_LABELS = { return: 'RETOUR', brought: 'REÇU' };
 
 const SOLD = { sale: 1, order: 1, return: -1, order_cancel: -1 };
 

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { LayoutDashboard, Package, Gift, ClipboardList, Truck, Users, BarChart3, Bell, X, DatabaseBackup, Search, ClipboardCheck, ScanBarcode, Ellipsis } from 'lucide-react';
 import { db } from '../firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { keepAppOffline } from '../lib/offline';
 import { OrderNotificationsProvider, useOrderNotifications } from '../context/OrderNotificationsContext';
 
 function getInitials(name) {
@@ -87,6 +88,8 @@ function LayoutInner() {
   const [suspendedCount, setSuspendedCount] = useState(0);
   const { pendingCount } = useOrderNotifications();
   const name = userData?.displayName || userData?.email || 'Compte';
+
+  useEffect(() => { keepAppOffline(); }, []);
 
   useEffect(() => {
     const q = query(collection(db, 'drafts'), where('status', '==', 'suspended'));

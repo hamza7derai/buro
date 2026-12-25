@@ -10,20 +10,13 @@ function fmtDateTime(d) {
   return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
 }
 
-function truncate(s, n) {
-  if (!s) return '';
-  return s.length > n ? s.slice(0, n - 1) + '…' : s;
-}
-
 function paymentLabel(method) {
   if (method === 'cod') return 'Paiement à la livraison';
   return method || 'Espèce';
 }
 
-// Compact 80mm thermal-printer ticket (max ~42 chars/line). Dropped into a
-// confirmation/preview modal and printed via window.print() — the
-// .print-area / .ticket-receipt classes are picked up by the print
-// stylesheet in index.css.
+// Compact 80mm thermal-printer ticket (max ~42 chars/line). Printed with
+// printTickets() from lib/printTickets.jsx.
 export default function TicketReceipt({
   type = 'pos',
   ticketNumber,
@@ -39,12 +32,24 @@ export default function TicketReceipt({
   paymentMethod,
   amountReceived = null,
   change = null,
+  desk = null,
+  copy = '',
+  paidAmount = null,
+  dueAmount = 0,
 }) {
   const isOnline = type === 'online';
   const isCash = paymentMethod === 'Espèce';
 
   return (
-    <div className="ticket-receipt print-area w-[300px] mx-auto bg-white border border-dashed border-gray-300 rounded-lg p-2 font-mono text-[11px] leading-[1.3] text-[#1a1a2e]">
+    <div className="ticket-receipt w-[300px] mx-auto bg-white border border-dashed border-gray-300 rounded-lg p-2 font-mono text-[11px] leading-[1.3] text-[#1a1a2e]">
+      {/* Desk: big, to tell apart tickets printed at the same time */}
+      {(desk || copy) && (
+        <div className="flex items-center justify-between mb-1">
+          <span className="text-[15px] font-bold">{copy}</span>
+          {desk && <span aria-label={`Poste ${desk}`} className="text-[34px] leading-none font-black border-2 border-[#1a1a2e] rounded px-2 py-0.5">{desk}</span>}
+        </div>
+      )}
+
       {/* Header */}
       <div className="text-center">
         <div className="text-[15px] font-bold tracking-wide">younasser.</div>
@@ -62,13 +67,13 @@ export default function TicketReceipt({
 
       <div className="my-1 border-t border-dashed border-gray-500" />
 
-      {/* Items — 2 lines max each, no inter-item spacing */}
+      {/* Items — full names: unpaid bons are counted by hand from them */}
       {items.map((item, i) => (
         <div key={i}>
-          <div className="truncate">
-            {item.qty}x {truncate(item.name + (item.variantLabel ? ` — ${item.variantLabel}` : ''), 30)}
+          <div className="break-words">
+            {item.kindLabel && `${item.kindLabel} `}{item.qty}x <bdi>{item.name + (item.variantLabel ? ` — ${item.variantLabel}` : '')}</bdi>
           </div>
-          <div className="text-right">= {formatPrice(item.totalPrice ?? item.unitPrice * item.qty)}</div>
+          <div className="text-right">{item.qty !== 1 && `${formatPrice(item.unitPrice)} `}= {formatPrice(item.totalPrice ?? item.unitPrice * item.qty)}</div>
         </div>
       ))}
 
@@ -93,7 +98,14 @@ export default function TicketReceipt({
       </div>
 
       {/* Payment */}
-      {!isOnline && isCash && amountReceived != null && (
+      {dueAmount !== 0 && (
+        <div className="mt-1 border-2 border-[#1a1a2e] px-1.5 py-1 text-[13px] font-bold">
+          {paidAmount > 0 && <div className="flex justify-between"><span>PAYÉ:</span><span>{formatPrice(paidAmount)}</span></div>}
+          <div className="flex justify-between"><span>{dueAmount > 0 ? 'RESTE:' : 'AVOIR:'}</span><span>{formatPrice(Math.abs(dueAmount))}</span></div>
+        </div>
+      )}
+      {!isOnline && isCash && dueAmount === 0 && total < 0 && <div className="mt-0.5">Remboursé: {formatPrice(-total)}</div>}
+      {!isOnline && isCash && dueAmount === 0 && total >= 0 && amountReceived != null && (
         <div className="mt-0.5">
           Espèce: {formatPrice(amountReceived)} | Rendu: {formatPrice(change ?? 0)}
         </div>

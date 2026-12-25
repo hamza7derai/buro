@@ -3,8 +3,12 @@ import { createContext, useContext, useState, useEffect } from 'react';
 const STORAGE_KEY = 'younasser_pos_cart';
 const POSCartContext = createContext(null);
 
+// kind: 'sale', 'return' (client gives it back) or 'brought' (a shop owner
+// supplies it). The last two count as minus.
+export const signOf = i => (i.kind === 'return' || i.kind === 'brought' ? -1 : 1);
+
 // A box and a single unit of the same product are two separate lines.
-export const lineKey = i => `${i.productId}|${i.variantId || ''}|${i.units || 1}`;
+export const lineKey = i => `${i.productId}|${i.variantId || ''}|${i.units || 1}|${i.kind || 'sale'}`;
 
 function loadSaved() {
   try {
@@ -62,6 +66,15 @@ export function POSCartProvider({ children }) {
     setCart(prev => prev.map(i => lineKey(i) === key ? { ...i, qty } : i));
   }
 
+  function setKind(index, kind) {
+    setCart(prev => {
+      const changed = { ...prev[index], kind };
+      const twin = prev.findIndex((i, n) => n !== index && lineKey(i) === lineKey(changed));
+      if (twin < 0) return prev.map((i, n) => n === index ? changed : i);
+      return prev.map((i, n) => n === twin ? { ...i, qty: i.qty + changed.qty } : i).filter((_, n) => n !== index);
+    });
+  }
+
   function setItemRemise(index, remise) {
     setCart(prev => prev.map((item, i) => i === index ? { ...item, remise } : item));
   }
@@ -92,7 +105,7 @@ export function POSCartProvider({ children }) {
   const value = {
     cart, selectedClient, payType, remiseGlobalDH, montantRecu,
     setSelectedClient, setPayType, setRemiseGlobalDH, setMontantRecu,
-    addToCart, removeItem, changeQty, setQty, setItemRemise, clearCart, loadDraft,
+    addToCart, removeItem, changeQty, setQty, setKind, setItemRemise, clearCart, loadDraft,
   };
 
   return (

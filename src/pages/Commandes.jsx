@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { db } from '../firebase';
 import {
   collection, query, orderBy, onSnapshot, doc, getDocs,
-  deleteDoc, writeBatch, serverTimestamp, runTransaction, increment,
+  deleteDoc, writeBatch, serverTimestamp, runTransaction, increment, updateDoc,
 } from 'firebase/firestore';
 import { useProducts } from '../hooks/useProducts';
 import { useClients } from '../hooks/useClients';
@@ -12,6 +12,9 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import Thumb from '../components/Thumb';
 import TicketReceipt from '../components/TicketReceipt';
+import { printTickets, saleCopies } from '../lib/printTickets';
+import { signOf } from '../context/POSCartContext';
+import { KIND_LABELS } from '../lib/stockMoves';
 import { ORDER_STATUS_META, ORDER_STATUS_OPTIONS, statusMeta } from '../lib/orderStatus';
 import {
   ClipboardList, Clock, Truck, CheckCircle2, Eye, Pencil, Trash2,
@@ -53,7 +56,10 @@ function VenteStatusBadge({ record }) {
   if (record.status === 'refunded') {
     return <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-50 text-red-600 border border-red-200">Remboursée</span>;
   }
-  return <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-green-50 text-green-600 border border-green-200">Terminée</span>;
+  if (record.dueAmount) {
+    return <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-300">{record.dueAmount < 0 ? 'Avoir' : record.paidAmount > 0 ? 'Payée en partie' : 'Non payée'}</span>;
+  }
+  return <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-green-50 text-green-600 border border-green-200">Payée</span>;
 }
 
 function Paginator({ page, totalPages, onChange, count, noun }) {
@@ -257,7 +263,12 @@ Merci! 🙏`;
       date: record.createdAt?.seconds ? new Date(record.createdAt.seconds * 1000) : new Date(),
       cashierName: record.cashierName,
       clientName: record.clientName,
-      items: items.map(i => ({ name: i.name, variantLabel: i.variantLabel, qty: i.qty, unitPrice: i.unitPrice, totalPrice: i.totalPrice })),
+      desk: record.desk || null,
+      paidAmount: record.paidAmount ?? null,
+      dueAmount: record.dueAmount || 0,
+      amountReceived: record.amountReceived ?? null,
+      change: record.change ?? null,
+      items: items.map(i => ({ name: i.name, kindLabel: i.kindLabel, variantLabel: i.variantLabel, qty: Math.abs(i.qty), unitPrice: i.unitPrice, totalPrice: i.totalPrice })),
       subtotal: record.subtotal,
       discountAmount: Math.max(0, (record.subtotal || 0) - (record.total || 0)),
       total: record.total,
@@ -274,7 +285,7 @@ Merci! 🙏`;
     if (record.kind === 'draft') {
       setViewItems((record.cart || []).map(i => ({
         name: i.name, variantLabel: i.variantLabel, image: i.image,
-        qty: i.qty, unitPrice: i.priceSell, totalPrice: i.priceSell * i.qty * (1 - (i.remise || 0) / 100),
+        qty: i.qty, unitPrice: i.priceSell, totalPrice: signOf(i) * i.priceSell * i.qty * (1 - (i.remise || 0) / 100), kindLabel: KIND_LABELS[i.kind] || '',
       })));
       return;
     }
@@ -285,6 +296,7 @@ Merci! 🙏`;
         const data = d.data();
         return {
           name: data.name, variantLabel: data.variantLabel, image: productImageById.get(data.productId),
+          kindLabel: KIND_LABELS[data.kind] || '',
           qty: data.quantity, unitPrice: data.unitPrice, totalPrice: data.totalPrice,
         };
       }));
@@ -313,6 +325,19 @@ Merci! 🙏`;
       batch.update(doc(db, 'clients', record.clientId), {
         totalSpent: increment(-(record.total || 0)), totalOrders: increment(-1),
       });
+    }
+  }
+
+  async function handlePaid(record) {
+    if (!window.confirm(`Confirmer que ${formatPrice(record.dueAmount)} ont été payés ?`)) return;
+    try {
+      const update = { paidAmount: record.total, dueAmount: 0, paymentStatus: 'paid' };
+      await updateDoc(doc(db, 'sales', record.id), { ...update, paidAt: serverTimestamp() });
+      setSelectedVente(v => v ? { ...v, ...update } : v);
+      toast('Bon payé');
+    } catch (err) {
+      console.error(err);
+      toast("Le paiement n'a pas été enregistré", 'error');
     }
   }
 
@@ -693,7 +718,7 @@ Merci! 🙏`;
                     <div className="text-[13px] text-[#1a1a2e] font-medium truncate">
                       {item.name}{item.variantLabel && <span className="text-gray-400"> — {item.variantLabel}</span>}
                     </div>
-                    <div className="text-[11px] text-gray-400">× {item.qty}</div>
+                    <div className="text-[11px] text-gray-500">{item.kindLabel && `${item.kindLabel} · `}× {Math.abs(item.qty)}</div>
                   </div>
                   <span className="text-[13px] font-mono font-semibold text-[#1a1a2e]">{formatPrice(item.totalPrice)}</span>
                 </div>
@@ -705,12 +730,14 @@ Merci! 🙏`;
               {ventesRemise > 0 && (
                 <div className="flex justify-between text-[13px]"><span className="text-gray-500">Remise</span><span className="font-mono text-[#ef4444]">-{formatPrice(ventesRemise)}</span></div>
               )}
-              <div className="flex justify-between text-[13px]"><span className="text-gray-500">TVA (20%)</span><span className="font-mono text-gray-400">Inclus</span></div>
               <div className="flex justify-between text-[14px] font-bold mt-1"><span className="text-[#1a1a2e]">TOTAL TTC</span><span className="font-mono text-[#1a1a2e]">{formatPrice(selectedVente.total)}</span></div>
             </div>
 
             <div className="flex flex-col gap-1.5 mb-6 text-[13px]">
               <div className="flex justify-between"><span className="text-gray-500">Paiement</span><span className="text-[#1a1a2e] font-medium">{selectedVente.kind === 'draft' ? selectedVente.payType : selectedVente.paymentMethod}</span></div>
+              {selectedVente.kind === 'sale' && !!selectedVente.dueAmount && (
+                <div className="flex justify-between"><span className="text-gray-500">Reste à payer</span><span className="font-mono font-bold text-[#1a1a2e]">{formatPrice(selectedVente.dueAmount)}</span></div>
+              )}
               {selectedVente.kind === 'sale' && (
                 <div className="flex justify-between"><span className="text-gray-500">À rendre</span><span className="font-mono text-[#1a1a2e]">{formatPrice(selectedVente.change)}</span></div>
               )}
@@ -728,6 +755,11 @@ Merci! 🙏`;
                 <button onClick={handleInvoice} className="w-full py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[13px] hover:bg-gray-50 transition-colors flex items-center justify-center gap-2">
                   <FileText size={14} /> Créer facture
                 </button>
+                {isAdmin && selectedVente.dueAmount > 0 && selectedVente.status !== 'refunded' && (
+                  <button onClick={() => handlePaid(selectedVente)} className="w-full py-3 rounded-lg bg-[#FFC107] text-[#14213D] font-extrabold text-[14px]">
+                    Reste payé : {formatPrice(selectedVente.dueAmount)}
+                  </button>
+                )}
                 {isAdmin && <>
                 <button
                   onClick={() => handleRefund(selectedVente)}
@@ -758,7 +790,7 @@ Merci! 🙏`;
             <TicketReceipt {...ticketPreview} />
 
             <div className="flex flex-col gap-2 mt-5">
-              <button onClick={() => window.print()} className="w-full py-3 rounded-xl text-[14px] font-bold bg-[#F5A623] hover:bg-[#dc9018] text-[#1a1a2e] transition-colors flex items-center justify-center gap-2">
+              <button onClick={() => printTickets(saleCopies(ticketPreview))} className="w-full py-3 rounded-xl text-[14px] font-bold bg-[#F5A623] hover:bg-[#dc9018] text-[#1a1a2e] transition-colors flex items-center justify-center gap-2">
                 <Printer size={14} /> Imprimer
               </button>
               <button onClick={closeTicketPreview} className="text-[12px] text-gray-400 hover:text-gray-600 hover:underline mt-1 text-center">

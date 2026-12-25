@@ -322,10 +322,19 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Supplier orders: `quantityReceived` adds up over deliveries. Status goes envoyée → partielle → reçue, or clôturée (no stock change).
 - `isOutOfStock` is an old field: ignore it.
 
+## Caisse
+- Each computer has a desk number (1, 2, 3) kept in its browser (`src/lib/desk.js`). It is printed large on its tickets. The seller's name is saved on the sale, never printed.
+- Sale number: desk-day-sequence (`2-251226-014`), one sequence per desk, so it works without internet.
+- Lines have a `kind`: `sale`, `return` (client gives back) or `brought` (a shop owner supplies it). The last two are saved with a negative quantity.
+- Unpaid bons ("Sur le compte") need a registered client: `paymentStatus` (paid / partial / unpaid), `paidAmount`, `dueAmount` (negative = in the client's favor). They print twice: CLIENT and MAGASIN.
+- Tickets are printed with `printTickets()`, one page each so the printer cuts. Print full product names.
+- Cash only. Discounts: admin and manager, not cashier.
+- No internet: Firestore keeps writes on the computer (`commitSale`), and `public/sw.js` opens the app. Never `await` a plain write in the caisse: it only answers once online.
+
 ## Back Office Design
 - Blue `#0D47A1`, yellow `#FFC107` (main action, dark text on it), ink `#14213D`, grey text `#52617A`, ground `#F3F6FB`. Font Nunito, heavy weights, large numbers.
 - Computer: blue side menu. Phone: bottom tabs. Touch targets at least 44px. Short animations only (`press`, `item-rise`, `sheet-up` in `src/index.css`).
-- Done so far: menu, `/admin/stock`, `/admin/comptage`, receiving an order. Other pages get it when they are rebuilt.
+- Done so far: menu, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, receiving an order. Other pages get it when they are rebuilt.
 
 ## Key Technical Notes
 - Tailwind v4: colors defined in `@theme` block in `src/index.css`

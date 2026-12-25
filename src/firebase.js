@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { getFirestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
 import { getAuth } from "firebase/auth";
 import { getStorage } from "firebase/storage";
 
@@ -14,6 +14,14 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 
-export const db = getFirestore(app);
+// The back office keeps its data on the computer, so the caisse goes on selling
+// when the internet drops. Website visitors don't need that.
+// (On a first visit, GitHub Pages passes the address as ?redirect=.)
+const address = new URLSearchParams(window.location.search).get('redirect') || window.location.pathname;
+export const isBackOffice = address.startsWith('/admin');
+
+export const db = isBackOffice
+  ? initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) })
+  : getFirestore(app);
 export const auth = getAuth(app);
 export const storage = getStorage(app);

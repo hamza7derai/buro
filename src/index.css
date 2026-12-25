@@ -36,24 +36,23 @@ body {
 ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 10px; }
 ::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
 
+.print-root { display: none; }
 @media print {
-  body * { visibility: hidden; }
-  .print-area, .print-area * { visibility: visible; }
-  .print-area { position: fixed; top: 0; left: 0; width: 100%; background: white; color: black; padding: 0; }
-
-  .ticket-receipt {
-    width: 80mm;
-    max-width: 80mm;
+  @page { margin: 0; }
+  body:has(> .print-root) { background: #fff; }
+  body:has(> .print-root) > *:not(.print-root) { display: none !important; }
+  .print-root { display: block; }
+  .print-root .ticket-receipt {
+    width: 72mm;
     margin: 0 auto;
-    padding: 2mm 3mm;
-    font-family: 'DM Mono', 'Courier New', monospace;
-    font-size: 11px;
-    line-height: 1.3;
+    padding: 2mm 0 6mm;
     border: none;
     border-radius: 0;
-    box-shadow: none;
+    font-size: 12px;
+    break-after: page;
   }
-  .ticket-receipt * { color: #000 !important; background: transparent !important; line-height: 1.3 !important; }
+  .print-root .ticket-receipt:last-child { break-after: auto; }
+  .print-root .ticket-receipt * { color: #000 !important; border-color: #000 !important; }
 }
 
 /* Cart row feedback when a scanned/clicked item lands in the POS cart */
@@ -195,3 +194,5 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .item-rise, .sheet-up, .done-pop, .done-tick { animation: none; }
 }
+@keyframes line-land { from { background-color: #FFE9A6; } }
+.line-land { animation: line-land .7s ease-out; }
