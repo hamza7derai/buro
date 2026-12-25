@@ -32,7 +32,11 @@ export function ProductsProvider({ children }) {
   useEffect(() => {
     const q = query(collection(db, 'products'), orderBy('name'));
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      setProducts(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+      const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      const slugs = new Map();
+      list.forEach(p => slugs.set(p.slug, (slugs.get(p.slug) || 0) + 1));
+      // Arabic names all give the same slug ("-----"): those use the id instead.
+      setProducts(list.map(p => ({ ...p, path: p.slug && slugs.get(p.slug) === 1 ? p.slug : p.id })));
       setLoading(false);
     });
     return unsubscribe;

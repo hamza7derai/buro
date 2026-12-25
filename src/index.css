@@ -59,6 +59,12 @@ body {
   .print-root .ticket-receipt * { color: #000 !important; border-color: #000 !important; }
 }
 
+/* A school's list, full page */
+@media print {
+  .list-page { page: facture; width: 210mm; height: 296mm; }
+  .list-page img { width: 100%; height: 100%; object-fit: contain; }
+}
+
 /* A4 facture */
 @page facture { size: A4 portrait; margin: 0; }
 @media print {

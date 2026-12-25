@@ -192,6 +192,8 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/admin/packs/:id` | Pack builder — edit (private) |
 | `/admin/commandes` | Orders (private) |
 | `/admin/clients` | Clients (private) |
+| `/admin/listes` | School lists (private, all staff) |
+| `/admin/listes/:id` | One list and its pack (private) |
 | `/admin/factures` | Factures (private) |
 | `/admin/analytics` | Analytics (private) |
 | `/admin/achats` | Purchase orders (private) |
@@ -338,6 +340,14 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - A payment over several bons is one transaction and one document in `/payments` (`bons`, `parts`, `discount`, `amount`, `left`). Cancelling it uses `parts` to put each bon back.
 - `clients.discountPercent` = usual discount, filled in when paying the account. `creditBalance` and `debtBalance` are old fields: ignore them.
 - Thermal tickets: heavy sans-serif, 13px or more. Thin or small text prints badly.
+
+## School Lists
+- One pack = one school, class and year. `listImage` is the school's own page (a picture of the PDF page), shown and printed from `/admin/listes`, and linked on the public pack page.
+- `packItems.listText` = the line as the school wrote it; `check: true` = product guessed by `matchProduct()`, a person must confirm it. A pack can't go online while a line has no product or is not confirmed.
+- `listLines` on a pack = lines read from the paper, waiting to be merged into a pack that already had items (`mergeLines()` never changes what is there).
+- Prepared list files (`{ younasser: 'listes', school, year, pages: [{ grade, image, lines }] }`) and PDFs are read by `src/lib/listFiles.js`.
+- Pack prices are recalculated from today's product prices when saving.
+- Link to a product with `product.path`: Arabic names all give the same slug.
 
 ## Factures
 - One document per facture in `/invoices/{year}-{seq}`, number `FA000023/26`. `createInvoice` saves number, facture and bons in one transaction: no gap, no duplicate. The counter is `/counters/invoices-{year}` and restarts each year; its first value is typed once, to continue the old system.

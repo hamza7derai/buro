@@ -32,7 +32,7 @@ export default function ProductCard({ product, className = '', style }) {
   const inStock = stockState !== 'out';
   const subcategoryRaw = product.categoryPath?.[1] || product.subcategory || '';
   const categoryLabel = getCategoryName(subcategoryRaw) || getCategoryName(product.categoryPath?.[0]) || '';
-  const href = `/produit/${product.slug || product.id}`;
+  const href = `/produit/${product.path || product.slug || product.id}`;
 
   const hasSizeVariants = product.variantTypes?.some(t => t === 'taille' || t === 'size');
   const showStartingFrom = !!product.variantPricesVary && !!hasSizeVariants;

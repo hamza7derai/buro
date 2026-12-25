@@ -19,7 +19,11 @@ export function findByCode(raw, products, variants) {
   return product ? { product, variant } : null;
 }
 
-const flat = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// Compares names whatever the accents, and whatever way the same Arabic letter
+// is written (الإسلامية / الاسلامية).
+export const flat = s => String(s ?? '').toLowerCase()
+  .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[\u064b-\u0652\u0640]/g, '')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 export function searchProducts(query, products) {
   const words = flat(query).split(/\s+/).filter(Boolean);

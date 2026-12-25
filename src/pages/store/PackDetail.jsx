@@ -181,6 +181,7 @@ export default function PackDetail() {
               <span className="font-mono text-txt-3 line-through text-[14px]">{formatPrice(pack.totalItemsPrice)}</span>
             )}
           </div>
+          {pack.listImage && <a href={pack.listImage} target="_blank" rel="noopener noreferrer" className="self-start min-h-11 inline-flex items-center text-[14px] font-bold text-blue underline">Voir la liste de l'école</a>}
           <span className="text-[12px] text-txt-3">{pack.itemsCount || items.length} article{(pack.itemsCount || items.length) !== 1 ? 's' : ''}</span>
         </div>
       </div>

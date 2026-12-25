@@ -52,6 +52,8 @@ export function usePacks() {
         isRequired: item.isRequired !== false,
         isRemovable: item.isRemovable === true,
         order: index,
+        listText: item.listText || '', // the line as written by the school
+        check: item.check === true, // product guessed, not confirmed yet
       });
     });
     await batch.commit();
