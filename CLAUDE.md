@@ -351,8 +351,10 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Pack prices are recalculated from today's product prices when saving.
 - Link to a product with `product.path`: Arabic names all give the same slug.
 
-## Préparations (school bags)
-- One document per child in `/bags/{year}-{number}`. Numbers restart at 0001 each school year (from March, `currentSchoolYear()`), given in a transaction. Lowest number = first served.
+## Sacs (school bags, `/admin/preparations`)
+- The counter works on paper: a two-part numbered ticket book. One half is clipped to the list, the other goes to the parent. **The number comes from the ticket, the app never gives one**, and refuses one already used this school year (from March, `currentSchoolYear()`). Lowest number = first served. One number per child.
+- Only the number is required. School and class load the list (`free: true` = no list, everything scanned is added). Name, phone and advance are typed at the end ("Terminer le sac", `closed: true`), which prints the total ticket clipped to the list.
+- "Enregistrer, ticket suivant" enters the waiting pile quickly, so "À commander" counts its books. Typing a 4-digit bag number in the caisse opens the bag.
 - `src/lib/bags.js` holds all the logic (pure), `useBagActions` every change (always a transaction that reads the bag again). Never write `lines` any other way.
 - Stock leaves when an article goes in the bag (`bag`), and returns when it is taken out (`bag_out`). The pickup creates a sale (`source: 'bag'`) without moving stock.
 - `paid` = money received, `spent` = value already taken. Pickup can be partial: the rest stays in "Pris, incomplets". Prices are those of the day of the order.

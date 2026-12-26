@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, MessageCircle, Plus, Printer, Ticket } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, Check, MessageCircle, Plus, Printer } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useBag, useBagActions } from '../hooks/useBags';
 import { useProducts } from '../hooks/useProducts';
-import { printBagList, printBagTickets } from '../components/bags/printBag';
+import { printTotal } from '../components/bags/printBag';
 import InvoiceSheet from '../components/invoices/InvoiceSheet';
 import Sheet from '../components/caisse/Sheet';
 import { fieldCls, labelCls } from '../components/caisse/styles';
@@ -70,6 +70,32 @@ function EditLine({ line, onSave, onRemove, onChangeProduct, onClose }) {
   );
 }
 
+// What was written on the paper ticket. Only the advance changes the total; the
+// name and phone are there to find the bag without its number.
+function CloseBag({ bag, busy, onSave, onClose }) {
+  const [name, setName] = useState(bag.name || '');
+  const [phone, setPhone] = useState(bag.phone || '');
+  const [advance, setAdvance] = useState('');
+  const missing = bag.lines.filter(l => missingOf(l) > 0);
+  const first = !bag.paid;
+  const rest = totalOf(bag) - (bag.paid || 0) - (first ? num(advance) : 0);
+  return (
+    <Sheet title={`Sac ${bagCode(bag.number)}`} onClose={onClose}>
+      {missing.length > 0 && <p className="bg-[#FFF1C2] rounded-xl px-4 py-3 text-[16px] font-extrabold">Manque : <bdi>{missing.map(l => l.name).join(', ')}</bdi></p>}
+      <form className="contents" onSubmit={e => { e.preventDefault(); if (!busy) onSave({ name: name.trim(), phone: phone.trim() }, first ? num(advance) : 0); }}>
+        {first ? <label className={labelCls}>Avance écrite sur le ticket (DH)<input autoFocus inputMode="decimal" value={advance} onChange={e => setAdvance(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="0" className={fieldCls} /></label>
+          : <p className="text-[16px] font-bold text-[#52617A]">Avance déjà enregistrée : {formatPrice(bag.paid)}</p>}
+        <div className="grid grid-cols-2 gap-3">
+          <label className={labelCls}>Nom (facultatif)<input value={name} onChange={e => setName(e.target.value)} className={fieldCls} /></label>
+          <label className={labelCls}>Téléphone (facultatif)<input type="tel" value={phone} onChange={e => setPhone(e.target.value)} className={fieldCls} /></label>
+        </div>
+        <div className="bg-[#F3F6FB] rounded-2xl px-5 py-4 flex items-baseline justify-between gap-3"><span className="text-[16px] font-bold text-[#52617A]">{rest < 0 ? 'À rendre' : 'Reste à payer'}</span><span className="text-[30px] font-black tabular-nums">{formatPrice(Math.abs(rest))}</span></div>
+        <button disabled={busy} className="press h-16 shrink-0 rounded-2xl bg-[#FFC107] text-[19px] font-black flex items-center justify-center gap-2.5 disabled:opacity-50"><Printer size={22} /> Imprimer le total</button>
+      </form>
+    </Sheet>
+  );
+}
+
 function HandOver({ bag, onDone, onClose, handOver }) {
   const { isManager } = useAuth();
   const toast = useToast();
@@ -127,9 +153,8 @@ export default function Bag() {
   const { products, findCode } = useProducts();
   const actions = useBagActions();
   const toast = useToast();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [sheet, setSheet] = useState(location.state?.created ? { created: true } : null);
+  const [sheet, setSheet] = useState(null);
+  const lastRef = useRef(null); // last article scanned, for its quantity
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('');
   const [alert, setAlert] = useState(null); // { title, name }
@@ -176,36 +201,43 @@ export default function Bag() {
   function scan(raw) {
     setCode('');
     const hit = findCode(raw);
+    const last = lastRef.current;
+    if (!hit && /^\d{1,3}$/.test(raw) && Number(raw) > 0 && last) {
+      queue.current = queue.current.then(async () => {
+        const l = await run(() => actions.setCount(id, last.id, Number(raw)));
+        if (l) setMessage(`${last.name} : ${gotOf(l)}`);
+      });
+      return;
+    }
     if (!hit) { beep(); setAlert({ title: 'Code inconnu', name: raw }); return; }
     if (!navigator.onLine) { beep(); toast('Il faut internet pour remplir un sac', 'error'); return; }
     queue.current = queue.current.then(async () => {
       try {
         const r = await actions.scan(id, hit.product.id);
+        lastRef.current = hit.product;
         setMessage(`${hit.product.name}${r.count > 1 ? ` × ${r.count}` : ''} dans le sac`);
       } catch (err) {
         beep();
-        if (err.message === 'wrong') setAlert({ title: "Ce n'est pas sur la liste", name: hit.product.name });
-        else if (err.message === 'already') setAlert({ title: 'Il y est déjà', name: hit.product.name });
+        if (err.message === 'wrong') setAlert({ title: "Ce n'est pas sur la liste", name: hit.product.name, extra: hit.product });
+        else if (err.message === 'already') setAlert({ title: 'Il y est déjà', name: hit.product.name, extra: hit.product });
         else { console.error(err); toast(WHY[err.message] || "Le scan n'est pas enregistré, recommencez", 'error'); }
       }
     });
-  }
-
-  async function printList() {
-    try { await printBagList(bag); } catch (err) { console.error(err); toast("La feuille ne s'ouvre pas. Vérifiez internet.", 'error'); }
   }
 
   const state = bagState(bag);
   const total = totalOf(bag);
   const missing = bag.lines.filter(l => missingOf(l) > 0);
   const canGive = toGive(bag.lines).length > 0 && bag.status !== 'cancelled';
+  const nameOf = pid => products.find(p => p.id === pid)?.name || 'un livre';
+  const who = bag.name ? ` (${bag.name})` : '';
   const said = state === 'ready'
-    ? `Bonjour, votre commande n° ${bagCode(bag.number)} (${bag.name}) est prête. Reste à payer : ${formatPrice(Math.max(0, total - bag.paid))}. Pensez à apporter votre ticket. Librairie younasser.`
-    : `Bonjour, votre commande n° ${bagCode(bag.number)} (${bag.name}) est en préparation. Il manque encore : ${missing.filter(l => l.book).map(l => l.name).join(', ') || 'quelques articles'}. Nous vous écrirons dès que tout est là. Librairie younasser.`;
+    ? `Bonjour, votre commande n° ${bagCode(bag.number)}${who} est prête. Reste à payer : ${formatPrice(Math.max(0, total - bag.paid))}. Pensez à apporter votre ticket. Librairie younasser.`
+    : `Bonjour, votre commande n° ${bagCode(bag.number)}${who} est en préparation. Il manque encore : ${missing.filter(l => l.book).map(l => l.name).join(', ') || 'quelques articles'}. Nous vous écrirons dès que tout est là. Librairie younasser.`;
 
   function handed(r) {
     printTickets([{
-      ticketNumber: r.sale.saleNumber, date: new Date(), clientName: `${bag.name} (sac ${bagCode(bag.number)})`, desk: r.sale.desk,
+      ticketNumber: r.sale.saleNumber, date: new Date(), clientName: `${bag.name} (sac ${bagCode(bag.number)})`.trim(), desk: r.sale.desk,
       items: r.items.map(i => ({ name: i.name, qty: i.quantity, unitPrice: i.unitPrice, totalPrice: i.totalPrice })),
       subtotal: r.sale.subtotal, discountAmount: r.sale.discountAmount, total: r.sale.total, paymentMethod: 'Espèce',
     }]);
@@ -218,58 +250,52 @@ export default function Bag() {
         <div className="max-w-[900px] mx-auto flex items-center gap-3">
           <Link to="/admin/preparations" aria-label="Toutes les préparations" className="press w-11 h-11 shrink-0 grid place-items-center rounded-xl"><ArrowLeft size={24} /></Link>
           <span className="text-[40px] leading-none font-black tabular-nums">{bagCode(bag.number)}</span>
-          <h1 className="flex-1 min-w-0 text-[19px] font-black leading-tight"><bdi>{bag.name}</bdi><span className="block text-[15px] font-bold text-[#DCE8FA]"><bdi>{bag.schoolName}</bdi>{bag.grade && ` · ${shortGrade(bag.grade)}`}</span></h1>
+          <h1 className="flex-1 min-w-0 text-[19px] font-black leading-tight"><bdi>{bag.schoolName || 'Sans liste'}</bdi>{bag.grade && ` ${shortGrade(bag.grade)}`}{(bag.name || bag.phone) && <span className="block text-[15px] font-bold text-[#DCE8FA]"><bdi>{bag.name}</bdi> {bag.phone}</span>}</h1>
         </div>
       </header>
 
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="max-w-[900px] mx-auto px-3.5 md:px-6 py-3.5 flex flex-col gap-3">
-          {bag.status === 'cancelled' && <p className="bg-[#FBE3E1] text-[#8C1D18] rounded-xl px-4 py-3 text-[17px] font-extrabold">Préparation annulée</p>}
-          <p className="text-[16px] font-extrabold leading-snug">{bag.gender === 'girl' ? 'Fille' : 'Garçon'} · {bag.covering ? 'Avec couverture' : 'Sans couverture'} · {bag.supplies ? 'Avec fournitures' : 'Sans fournitures'}{bag.phone && <> · <a href={`tel:${bag.phone}`} className="text-[#0D47A1] underline">{bag.phone}</a></>}{bag.notes && <span className="block text-[#A33B00]"><bdi>{bag.notes}</bdi></span>}</p>
-          <div className="flex flex-wrap gap-2">
-            <button onClick={printList} className="press h-12 px-4 rounded-xl bg-white border border-[#C9D5E8] text-[16px] font-extrabold flex items-center gap-2"><Printer size={19} /> La liste</button>
-            <button onClick={() => printBagTickets(bag)} className="press h-12 px-4 rounded-xl bg-white border border-[#C9D5E8] text-[16px] font-extrabold flex items-center gap-2"><Ticket size={19} /> Les 2 tickets</button>
-            {bag.phone && !locked && <a href={whatsappTo(bag.phone, said)} target="_blank" rel="noopener noreferrer" className="press h-12 px-4 rounded-xl bg-white border border-[#C9D5E8] text-[16px] font-extrabold flex items-center gap-2"><MessageCircle size={19} /> {state === 'ready' ? 'Dire que c\'est prêt' : 'WhatsApp'}</a>}
-          </div>
+          {bag.status === 'cancelled' && <p className="bg-[#FBE3E1] text-[#8C1D18] rounded-xl px-4 py-3 text-[17px] font-extrabold">Sac annulé</p>}
+          {(bag.closed || bag.phone) && (
+            <div className="flex flex-wrap gap-2">
+              {bag.closed && !locked && <button onClick={() => setSheet({ close: true })} className="press h-12 px-4 rounded-xl bg-white border border-[#C9D5E8] text-[16px] font-extrabold flex items-center gap-2"><Printer size={19} /> Ticket du total</button>}
+              {bag.phone && !locked && <a href={whatsappTo(bag.phone, said)} target="_blank" rel="noopener noreferrer" className="press h-12 px-4 rounded-xl bg-white border border-[#C9D5E8] text-[16px] font-extrabold flex items-center gap-2"><MessageCircle size={19} /> {state === 'ready' ? 'Dire que c\'est prêt' : 'WhatsApp'}</a>}
+            </div>
+          )}
 
           {!locked && (
             <form onSubmit={e => { e.preventDefault(); if (code.trim()) scan(code.trim()); }} className="flex items-center gap-2 bg-white border-2 border-[#0D47A1] rounded-xl pl-4 pr-1.5 h-[60px]">
-              <input ref={inputRef} value={code} onChange={e => setCode(e.target.value)} placeholder="Scanner ce qui va dans le sac" aria-label="Code" autoComplete="off" spellCheck={false} className="flex-1 min-w-0 h-11 bg-transparent text-[18px] font-bold outline-none placeholder:text-[#52617A] placeholder:font-semibold" />
+              <input ref={inputRef} value={code} onChange={e => setCode(e.target.value)} placeholder="Scanner, ou code puis quantité" aria-label="Code" autoComplete="off" spellCheck={false} className="flex-1 min-w-0 h-11 bg-transparent text-[18px] font-bold outline-none placeholder:text-[#52617A] placeholder:font-semibold" />
               <ScanButton onCode={scan} />
             </form>
           )}
           <p role="status" className="min-h-6 text-[16px] font-extrabold text-[#1B6B3A]"><bdi>{message}</bdi></p>
 
-          <h2 className="text-[18px] font-black">{!bag.lines.length ? 'Liste vide' : missingCount ? `Il manque ${missingCount} sur ${bag.lines.length}` : state === 'done' ? 'Tout est pris' : 'Le sac est complet'}</h2>
+          <h2 className="text-[18px] font-black">{!bag.lines.length ? 'Scannez le premier article' : missingCount ? `Il manque ${missingCount} sur ${bag.lines.length}` : state === 'done' ? 'Tout est pris' : 'Le sac est complet'}</h2>
           <ul className="flex flex-col gap-2">
             {[...bag.lines.keys()].sort((a, b) => (missingOf(bag.lines[b]) > 0) - (missingOf(bag.lines[a]) > 0) || a - b).map(i => {
               const l = bag.lines[i];
               return <Row key={`${i}-${keyOf(l)}`} line={l} products={products} locked={locked} busy={busy} onOpen={() => setSheet({ edit: i })} onFill={() => run(() => actions.fillLine(id, i, keyOf(l)), `${l.name} dans le sac`)} onEmpty={() => run(() => actions.emptyLine(id, i, keyOf(l)), `${l.name} retiré`)} />;
             })}
           </ul>
-          {!locked && <button onClick={() => setSheet({ pick: 'new' })} className="press h-14 rounded-2xl border-2 border-dashed border-[#0D47A1] text-[#0D47A1] text-[17px] font-extrabold flex items-center justify-center gap-2"><Plus size={21} /> Ajouter un article</button>}
+          {!locked && <button onClick={() => setSheet({ pick: 'new' })} className="press h-14 rounded-2xl border-2 border-dashed border-[#0D47A1] text-[#0D47A1] text-[17px] font-extrabold flex items-center justify-center gap-2"><Plus size={21} /> Ajouter ce qui manque</button>}
           {bag.listImage && <a href={bag.listImage} target="_blank" rel="noopener noreferrer" className="min-h-11 inline-flex items-center text-[16px] font-extrabold text-[#0D47A1] underline">Voir la feuille de l'école</a>}
           {bag.payments?.length > 0 && <section className="bg-white rounded-2xl p-4"><h2 className="text-[17px] font-black mb-1">Argent reçu</h2>{bag.payments.map((p, i) => <div key={i} className="flex justify-between gap-3 py-1.5 text-[16px] font-bold"><span>{new Date(p.at).toLocaleDateString('fr-FR')} · {p.kind === 'advance' ? 'Avance' : p.kind === 'refund' ? 'Rendu' : p.amount < 0 ? 'Rendu' : 'Remise du sac'}{p.by && <span className="text-[#52617A]"> · {p.by}</span>}</span><span className="font-black tabular-nums">{formatPrice(p.amount)}</span></div>)}</section>}
-          {!locked && isManager && !bag.spent && <button onClick={async () => { if (window.confirm(`Annuler la préparation ${bagCode(bag.number)} ?${bag.paid ? ` Rendez ${formatPrice(bag.paid)} au parent.` : ''} Les articles du sac retournent au stock.`) && await run(() => actions.cancelBag(id))) toast('Préparation annulée'); }} className="press self-start h-11 text-[15px] font-extrabold text-[#B3261E]">Annuler cette préparation</button>}
+          {!locked && isManager && !bag.spent && <button onClick={async () => { if (window.confirm(`Annuler le sac ${bagCode(bag.number)} ?${bag.paid ? ` Rendez ${formatPrice(bag.paid)} au parent.` : ''} Les articles du sac retournent au stock.`) && await run(() => actions.cancelBag(id))) toast('Sac annulé'); }} className="press self-start h-11 text-[15px] font-extrabold text-[#B3261E]">Annuler ce sac</button>}
         </div>
       </div>
 
       <footer className="shrink-0 bg-white border-t border-[#E4EAF4] px-4 py-3 md:px-6">
         <div className="max-w-[900px] mx-auto flex flex-wrap items-center gap-2.5">
           <div className="flex-1 min-w-[150px]"><div className="text-[14px] font-bold text-[#52617A]">Total {formatPrice(total)} · payé {formatPrice(bag.paid)}</div><div className="text-[23px] leading-tight font-black tabular-nums">{total - bag.paid < 0 ? 'En trop' : 'Reste'} {formatPrice(Math.abs(total - bag.paid))}</div></div>
-          {!locked && <button onClick={() => { setAdvance(''); setSheet({ advance: true }); }} className="press h-14 px-4 rounded-2xl border border-[#C9D5E8] text-[16px] font-extrabold">+ Avance</button>}
-          {!locked && <button disabled={!canGive || busy} onClick={() => setSheet({ give: true })} className="press h-14 px-5 rounded-2xl bg-[#FFC107] text-[17px] font-black disabled:opacity-50">Remettre au parent</button>}
+          {!locked && bag.closed && <button onClick={() => { setAdvance(''); setSheet({ advance: true }); }} className="press h-14 px-4 rounded-2xl border border-[#C9D5E8] text-[16px] font-extrabold">+ Avance</button>}
+          {!locked && <button disabled={!canGive || busy} onClick={() => setSheet({ give: true })} className={`press h-14 px-5 rounded-2xl text-[17px] font-black disabled:opacity-50 ${bag.closed ? 'bg-[#FFC107]' : 'border border-[#C9D5E8]'}`}>Remettre au parent</button>}
+          {!locked && !bag.closed && <button disabled={!canGive || busy} onClick={() => setSheet({ close: true })} className="press h-14 px-5 rounded-2xl bg-[#FFC107] text-[17px] font-black disabled:opacity-50">Terminer le sac</button>}
         </div>
       </footer>
 
-      {sheet?.created && (
-        <Sheet title="Numéro du sac" onClose={close}>
-          <div className="flex flex-col items-center gap-1 text-center"><div className="done-pop text-[88px] leading-none font-black tabular-nums">{bagCode(bag.number)}</div><div className="text-[18px] font-extrabold"><bdi>{bag.name}</bdi></div></div>
-          <button autoFocus onClick={() => printBagTickets(bag)} className="press h-16 rounded-2xl bg-[#FFC107] text-[18px] font-black flex items-center justify-center gap-2.5"><Ticket size={22} /> 1. Les 2 tickets</button>
-          <button onClick={printList} className="press h-16 rounded-2xl bg-[#0D47A1] text-white text-[18px] font-black flex items-center justify-center gap-2.5"><Printer size={22} /> 2. La liste A4</button>
-          <button onClick={() => navigate('/admin/preparations')} className="press h-12 text-[16px] font-extrabold text-[#0D47A1]">Terminé</button>
-        </Sheet>
-      )}
+      {sheet?.close && <CloseBag bag={bag} onClose={close} onSave={async (info, amount) => { const r = await run(() => actions.closeBag(id, info, amount)); if (r) { close(); printTotal(r, nameOf); } }} busy={busy} />}
       {sheet?.edit !== undefined && bag.lines[sheet.edit] && (
         <EditLine line={bag.lines[sheet.edit]} onClose={close}
           onSave={async d => { if (await run(() => actions.editLine(id, sheet.edit, keyOf(bag.lines[sheet.edit]), { productId: bag.lines[sheet.edit].productId, ...d }))) close(); }}
@@ -278,6 +304,7 @@ export default function Bag() {
       )}
       {sheet?.pick !== undefined && (
         <PickProduct line={sheet.pick === 'new' ? null : { listText: bag.lines[sheet.pick].listText || bag.lines[sheet.pick].name }} products={products} onClose={close}
+          onText={sheet.pick === 'new' ? async text => { if (await run(() => actions.addLine(id, newLine(null, { name: text, book: true })))) close(); } : undefined}
           onPick={async p => {
             const old = sheet.pick === 'new' ? null : bag.lines[sheet.pick];
             const done = old
@@ -295,7 +322,7 @@ export default function Bag() {
       {sheet?.give && <HandOver bag={bag} handOver={actions.handOver} onDone={handed} onClose={close} />}
       {sheet?.handed && (
         <Sheet title={sheet.handed.state === 'done' ? 'Sac terminé' : 'Sac remis, incomplet'} onClose={close}>
-          <div className="flex flex-col items-center gap-3 text-center"><DoneDrawing /><p className="text-[18px] font-extrabold">Ticket {sheet.handed.sale.saleNumber}</p>{sheet.handed.state !== 'done' && <p className="text-[16px] font-bold text-[#52617A]">Il reste dans « Pris, incomplets » jusqu'à l'arrivée du reste. Le parent garde son numéro.</p>}</div>
+          <div className="flex flex-col items-center gap-3 text-center"><DoneDrawing /><p className="text-[18px] font-extrabold">Ticket {sheet.handed.sale.saleNumber}</p>{sheet.handed.state !== 'done' && <p className="text-[16px] font-bold text-[#52617A]">Le parent garde son ticket {bagCode(bag.number)} pour le reste.</p>}</div>
           {isManager && sheet.handed.sale.total > 0 && <button onClick={() => setSheet({ invoice: sheet.handed.sale })} className="press h-14 rounded-2xl border border-[#C9D5E8] text-[17px] font-extrabold">Facture</button>}
           <button autoFocus onClick={close} className="press h-14 rounded-2xl bg-[#FFC107] text-[18px] font-black">Terminé</button>
         </Sheet>
@@ -307,6 +334,7 @@ export default function Bag() {
             <div className="text-[38px] md:text-[52px] font-black leading-tight">{alert.title}</div>
             <div className="text-[23px] font-extrabold leading-snug break-words"><bdi>{alert.name}</bdi></div>
             <button onClick={() => { setAlert(null); focus(); }} className="press h-16 px-12 rounded-2xl bg-white text-[#8C1D18] text-[21px] font-black">Compris</button>
+            {alert.extra && !locked && <button onClick={() => { const p = alert.extra; setAlert(null); focus(); run(() => actions.addExtra(id, p), `${p.name} ajouté en plus`); lastRef.current = p; }} className="press min-h-12 px-5 text-[17px] font-extrabold underline">Le client le veut en plus</button>}
           </div>
         </div>
       )}

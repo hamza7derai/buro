@@ -16,7 +16,7 @@ export const givenOf = l => (l.givenWhole || 0) + (l.givenSets || 0);
 export const missingOf = l => Math.max(0, l.quantity - gotOf(l));
 export const missingParts = l => (l.parts || []).filter(id => (l.partsGot?.[id] || 0) < l.quantity - (l.whole || 0));
 
-export function newLine(product, { quantity = 1, listText = '', name = '', unitPrice, category = '' } = {}) {
+export function newLine(product, { quantity = 1, listText = '', name = '', unitPrice, category = '', book = false } = {}) {
   const shelf = [product?.famille, ...(product?.categoryPath || []), category].join(' ');
   return {
     productId: product?.id || null,
@@ -24,7 +24,7 @@ export function newLine(product, { quantity = 1, listText = '', name = '', unitP
     listText,
     quantity: Number(quantity) || 1,
     unitPrice: unitPrice ?? product?.basePriceSell ?? 0,
-    book: product ? !!product.isManuel || flat(shelf).includes('livre') : false,
+    book: product ? !!product.isManuel || flat(shelf).includes('livre') : book,
     parts: product?.setParts || [],
     whole: 0, partsGot: {}, givenWhole: 0, givenSets: 0,
   };
@@ -159,9 +159,27 @@ export function planBags(bags, products) {
   return { waiting, needs: [...needs.values()] };
 }
 
+// An article that is not on the list, put straight in the bag.
+export function putExtra(lines, product) {
+  const at = lines.findIndex(l => l.productId === product.id && l.extra);
+  const stock = [{ productId: product.id, delta: -1 }];
+  if (at < 0) return { lines: [...lines, { ...newLine(product), extra: true, whole: 1 }], stock };
+  return { lines: lines.map((l, i) => (i === at ? { ...l, quantity: l.quantity + 1, whole: (l.whole || 0) + 1 } : l)), stock };
+}
+
+// "Code then quantity", like the caisse: how many of the last article are in.
+export function setCount(l, n) {
+  if (Object.values(l.partsGot || {}).some(Boolean)) return null;
+  const quantity = l.extra ? Math.max(n, l.givenWhole || 0) : l.quantity;
+  const whole = Math.max(l.givenWhole || 0, Math.min(n, quantity));
+  const delta = (l.whole || 0) - whole;
+  return { line: { ...l, quantity, whole }, stock: delta && l.productId ? [{ productId: l.productId, delta }] : [] };
+}
+
 export function groupOf(bag, waiting) {
   const s = bagState(bag);
   if (s !== 'open') return s;
+  if (bag.closed) return 'short';
   return waiting.get(bag.id)?.length ? 'wait' : 'todo';
 }
 

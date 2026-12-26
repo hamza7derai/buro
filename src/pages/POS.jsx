@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Search, User, Trash2, Printer, Pause, FileText } from 'lucide-react';
-import { collection, deleteDoc, doc, increment, onSnapshot, query, serverTimestamp, setDoc, where, writeBatch } from 'firebase/firestore';
+import { Search, User, Trash2, Printer, Pause, FileText, Backpack } from 'lucide-react';
+import { collection, deleteDoc, doc, increment, getDoc, onSnapshot, query, serverTimestamp, setDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { usePOSCart, lineKey, signOf } from '../context/POSCartContext';
@@ -13,11 +13,13 @@ import ClientPicker from '../components/caisse/ClientPicker';
 import Sheet from '../components/caisse/Sheet';
 import InvoiceSheet from '../components/invoices/InvoiceSheet';
 import { fieldCls, labelCls } from '../components/caisse/styles';
+import { bagId } from '../lib/bags';
 import { beep } from '../lib/beep';
 import { searchProducts } from '../lib/codes';
 import { DESKS, commitSale, getDesk, nextTicketNumber, saveDesk } from '../lib/desk';
 import { printTickets, saleCopies } from '../lib/printTickets';
 import { formatPrice } from '../lib/pricing';
+import { currentSchoolYear } from '../lib/schoolLists';
 import { isCounted, variantStock } from '../lib/stock';
 import { KIND_LABELS, toStockLines } from '../lib/stockMoves';
 
@@ -179,7 +181,7 @@ export default function POS() {
     setSheet({ product, variants });
   }
 
-  function enterCode(e) {
+  async function enterCode(e) {
     e.preventDefault();
     const q = code.trim();
     if (!q) return;
@@ -197,6 +199,11 @@ export default function POS() {
       setFlash({ key: lastLineRef.current, id: Date.now() });
       setMessage({ text: `${line.name} : ${Number(q)}` });
       return;
+    }
+    // The number of a bag, from the client's ticket
+    if (/^\d{4}$/.test(q)) {
+      const bag = await getDoc(doc(db, 'bags', bagId(currentSchoolYear(), Number(q)))).catch(() => null);
+      if (bag?.exists()) { navigate(`/admin/preparations/${bag.id}`); return; }
     }
     // A name, or the end of a damaged barcode
     if (/[^\d]/.test(q) ? !/\d/.test(q) || searchProducts(q, products).length > 0 : q.length >= 4 && products.some(p => p.barcode?.endsWith(q))) {
@@ -408,6 +415,7 @@ export default function POS() {
           <button onClick={() => setSheet('client')} className="press h-[60px] px-5 rounded-xl border border-[#C9D5E8] bg-white text-[17px] font-extrabold flex items-center gap-2.5 max-w-full">
             <User size={21} className="text-[#0D47A1] shrink-0" /><span className="truncate max-w-[220px]">{selectedClient?.name || 'Client comptoir'}</span>
           </button>
+          <button onClick={() => navigate('/admin/preparations', { state: { new: true } })} className="press h-[60px] px-5 rounded-xl border border-[#C9D5E8] bg-white text-[17px] font-extrabold flex items-center gap-2.5"><Backpack size={21} className="text-[#0D47A1] shrink-0" /> Sac</button>
         </div>
 
         <p role="status" className={`min-h-6 text-[16px] font-extrabold ${message?.error ? 'text-[#B3261E]' : 'text-[#1B6B3A]'}`}>{message?.text}</p>

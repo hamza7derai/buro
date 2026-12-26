@@ -65,19 +65,6 @@ body {
   .list-page img { width: 100%; height: 100%; object-fit: contain; }
 }
 
-/* The same page with the bag's number and details on top */
-@media print {
-  .bag-page { page: facture; width: 210mm; height: 296mm; display: flex; flex-direction: column; break-after: page; padding: 7mm 8mm 5mm; font-family: 'Nunito', 'Noto Sans Arabic', Tahoma, Arial, sans-serif; color: #000; background: #fff; overflow: hidden; }
-  .bag-page:last-child { break-after: auto; }
-  .bag-top { flex: none; display: flex; gap: 6mm; align-items: center; border: 2px solid #000; border-radius: 3mm; padding: 3mm 5mm; font-size: 15px; font-weight: 700; line-height: 1.35; }
-  .bag-top strong { font-size: 62px; line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums; }
-  .bag-top b { font-size: 20px; font-weight: 900; }
-  .bag-page > img { flex: 1; min-height: 0; width: 100%; object-fit: contain; margin-top: 3mm; }
-  .bag-page table { width: 100%; border-collapse: collapse; margin-top: 4mm; font-size: 13px; font-weight: 700; }
-  .bag-page td { border: 1px solid #000; padding: 1mm 2.5mm; height: 6mm; }
-  .bag-page td:first-child, .bag-page td:last-child { width: 12mm; text-align: center; }
-}
-
 /* A4 facture */
 @page facture { size: A4 portrait; margin: 0; }
 @media print {

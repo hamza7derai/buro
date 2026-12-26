@@ -18,7 +18,7 @@ const NAV_ITEMS = [
   { to: '/admin/comptage', icon: ClipboardCheck, label: 'Comptage', access: 'manager' },
   { to: '/admin/produits', icon: Package, label: 'Produits', access: 'manager' },
   { to: '/admin/commandes', icon: ClipboardList, label: 'Commandes' },
-  { to: '/admin/preparations', icon: Backpack, label: 'Préparations' },
+  { to: '/admin/preparations', icon: Backpack, label: 'Sacs' },
   { to: '/admin/achats', icon: Truck, label: 'Achats', access: 'admin' },
   { to: '/admin/clients', icon: Users, label: 'Clients', access: 'manager' },
   { to: '/admin/factures', icon: FileText, label: 'Factures', access: 'manager' },

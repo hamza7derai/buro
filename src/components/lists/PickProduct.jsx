@@ -6,7 +6,7 @@ import { formatPrice } from '../../lib/pricing';
 import { findProducts, suggest } from '../../lib/schoolLists';
 
 // Chooses the product of one line of a list. Opens on the best guesses.
-export default function PickProduct({ line, products, onPick, onClose }) {
+export default function PickProduct({ line, products, onPick, onText, onClose }) {
   const [q, setQ] = useState('');
   const found = useMemo(() => (q.trim() ? findProducts(q, products) : suggest(line?.listText || '', products)), [q, line, products]);
   return (
@@ -22,6 +22,7 @@ export default function PickProduct({ line, products, onPick, onClose }) {
         ))}
         {!found.length && <p className="py-4 text-[16px] font-bold text-[#52617A]">{q ? 'Aucun produit trouvé.' : 'Rien de ressemblant. Cherchez par nom, ou créez le produit dans Produits.'}</p>}
       </div>
+      {onText && q.trim().length > 2 && <button onClick={() => onText(q.trim())} className="press min-h-14 px-4 rounded-2xl border border-[#C9D5E8] text-[16px] font-extrabold">Écrire « <bdi>{q.trim()}</bdi> » sans produit</button>}
     </Sheet>
   );
 }

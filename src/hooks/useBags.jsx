@@ -3,7 +3,7 @@ import { collection, doc, onSnapshot, query, runTransaction, serverTimestamp, wh
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { useProducts } from './useProducts';
-import { bagCode, bagId, bagState, cents, gotOf, fillAll, handoverMoney, scanInto, setsGot, takeOut, toGive } from '../lib/bags';
+import { bagCode, bagId, bagState, cents, gotOf, fillAll, handoverMoney, putExtra, scanInto, setCount, setsGot, takeOut, toGive } from '../lib/bags';
 import { nextTicketNumber } from '../lib/desk';
 
 export function useBags(season) {
@@ -31,20 +31,12 @@ export function useBagActions() {
   const { products, moveStock } = useProducts();
   const by = userData?.displayName || user?.email || '';
 
+  // The number comes from the paper ticket. One already used is refused.
   async function createBag(data) {
     return runTransaction(db, async tx => {
-      const counter = doc(db, 'counters', `bags-${data.season}`);
-      const snap = await tx.get(counter);
-      const number = (snap.exists() ? snap.data().seq : 0) + 1;
-      const ref = doc(db, 'bags', bagId(data.season, number));
-      if ((await tx.get(ref)).exists()) throw new Error('number');
-      const paid = data.advance || 0;
-      const bag = {
-        ...data, number, status: 'open', paid, spent: 0, discount: 0,
-        payments: paid ? [{ amount: paid, at: Date.now(), by, kind: 'advance' }] : [],
-        createdBy: by,
-      };
-      tx.set(counter, { seq: number, updatedAt: serverTimestamp() });
+      const ref = doc(db, 'bags', bagId(data.season, data.number));
+      if ((await tx.get(ref)).exists()) throw new Error('used');
+      const bag = { ...data, status: 'open', closed: false, paid: 0, spent: 0, discount: 0, payments: [], createdBy: by };
       tx.set(ref, { ...bag, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
       return { id: ref.id, ...bag };
     });
@@ -57,7 +49,7 @@ export function useBagActions() {
     if (!snap.exists() || snap.data().status === 'cancelled') throw new Error('gone');
     const bag = { id, ...snap.data() };
     const { data, stock = [], result } = fn(bag);
-    const meta = { refId: id, ref: `Sac ${bagCode(bag.number)}`, note: bag.name };
+    const meta = { refId: id, ref: `Sac ${bagCode(bag.number)}`, note: bag.name || bag.schoolName || '' };
     const out = stock.filter(s => s.delta < 0);
     const back = stock.filter(s => s.delta > 0);
     if (out.length) moveStock(tx, out, { type: 'bag', ...meta });
@@ -79,8 +71,32 @@ export function useBagActions() {
     createBag,
     scan: (id, productId) => change(id, bag => {
       const r = scanInto(bag.lines, productId);
+      const product = products.find(p => p.id === productId);
+      // Without a list, everything scanned belongs in the bag.
+      if (r.error && bag.free) {
+        const e = putExtra(bag.lines, product);
+        return { data: { lines: e.lines }, stock: e.stock, result: { count: 1 } };
+      }
       if (r.error) throw new Error(r.error);
       return { data: { lines: bag.lines.map((x, i) => (i === r.index ? r.line : x)) }, stock: r.stock, result: { index: r.index, count: r.count, line: r.line } };
+    }),
+    addExtra: (id, product) => change(id, bag => {
+      const e = putExtra(bag.lines, product);
+      return { data: { lines: e.lines }, stock: e.stock };
+    }),
+    setCount: (id, productId, n) => change(id, bag => {
+      const at = bag.lines.findLastIndex(l => l.productId === productId);
+      const r = at >= 0 && setCount(bag.lines[at], n);
+      if (!r) throw new Error('nothing');
+      return { data: { lines: bag.lines.map((x, i) => (i === at ? r.line : x)) }, stock: r.stock, result: r.line };
+    }),
+    // The bag is gathered: what is on the paper ticket is typed, the total printed.
+    closeBag: (id, info, advance) => change(id, bag => {
+      const data = {
+        ...info, closed: true,
+        ...(advance > 0 && { paid: cents((bag.paid || 0) + advance), payments: [...(bag.payments || []), { amount: advance, at: Date.now(), by, kind: 'advance' }] }),
+      };
+      return { data, result: { ...bag, ...data } };
     }),
     fillLine: (id, index, key) => onLine(id, index, key, l => fillAll(l, pid => products.find(p => p.id === pid)?.totalStock || 0)),
     emptyLine: (id, index, key) => onLine(id, index, key, takeOut),
@@ -93,7 +109,6 @@ export function useBagActions() {
     }),
     removeLine: (id, index, key) => onLine(id, index, key, l => ({ line: null, stock: takeOut(l)?.stock || [] })),
     addLine: (id, line) => change(id, bag => ({ data: { lines: [...bag.lines, line] } })),
-    editInfo: (id, data) => change(id, () => ({ data })),
     addPayment: (id, amount) => change(id, bag => ({
       data: { paid: cents((bag.paid || 0) + amount), payments: [...(bag.payments || []), { amount, at: Date.now(), by, kind: 'advance' }] },
     })),
@@ -134,7 +149,7 @@ export function useBagActions() {
           };
         });
         const sale = {
-          saleNumber: number, desk, cashierName: by, clientId: null, clientName: bag.name, clientPhone: bag.phone || '', clientICE: '', clientType: 'retail',
+          saleNumber: number, desk, cashierName: by, clientId: null, clientName: bag.name || `Sac ${bagCode(bag.number)}`, clientPhone: bag.phone || '', clientICE: '', clientType: 'retail',
           subtotal: money.now, discountAmount: discount, discountPercent: money.now ? cents(discount / money.now * 100) : 0, total,
           paymentMethod: 'Espèce', paymentStatus: 'paid', paidAmount: total, dueAmount: 0, amountReceived: total, change: 0,
           itemsCount: items.reduce((s, i) => s + i.quantity, 0), status: 'completed', source: 'bag', bagId: id, bagNumber: bag.number,
