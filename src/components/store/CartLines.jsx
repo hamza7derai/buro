@@ -3,6 +3,7 @@ import { useCart } from '../../context/CartContext';
 import { useProducts } from '../../hooks/useProducts';
 import { formatPrice } from '../../lib/pricing';
 import { variantStock } from '../../lib/stock';
+import ListLines from '../ListLines';
 import { Picture, Stepper } from './ui';
 
 export const KIDS = { fille: 'Fille', garcon: 'Garçon' };
@@ -17,12 +18,12 @@ export default function CartLines() {
     const variant = item.variantId && variantBarcodeIndex.find(v => v.id === item.variantId);
     const stock = product ? (variant ? variantStock(product, variant) : product.totalStock ?? 0) : item.stock || 0;
     const short = !list && products.length > 0 && stock < item.qty;
-    const sub = list ? [`${item.lines || item.components.length} articles`, KIDS[item.kid]].filter(Boolean).join(', ') : item.variantLabel;
+    const sub = list ? KIDS[item.kid] : item.variantLabel;
     return (
       <article key={`${item.productId}-${item.variantId}-${i}`} className="py-4 border-b border-bord flex gap-3.5">
         <Picture src={item.image || (list ? `${import.meta.env.BASE_URL}images/liste.webp` : '')} book={!!product?.isManuel} className="w-[84px] h-[84px]" />
         <div className="flex-1 min-w-0 flex flex-col gap-2.5">
-          <div><Link to={list ? `/packs/${item.slug || item.productId}` : `/produit/${product?.path || item.slug || item.productId}`} className="block text-[17px] font-extrabold leading-snug"><bdi>{item.name}</bdi></Link>{sub && <p className="text-[15px] font-semibold text-txt-2"><bdi>{sub}</bdi></p>}{short && <p className="text-[15px] font-extrabold text-danger">{stock > 0 ? `Il en reste ${stock}` : 'Épuisé'}</p>}</div>
+          <div><Link to={list ? `/packs/${item.slug || item.productId}` : `/produit/${product?.path || item.slug || item.productId}`} className="block text-[17px] font-extrabold leading-snug"><bdi>{item.name}</bdi></Link>{sub && <p className="text-[15px] font-semibold text-txt-2"><bdi>{sub}</bdi></p>}{short && <p className="text-[15px] font-extrabold text-danger">{stock > 0 ? `Il en reste ${stock}` : 'Épuisé'}</p>}{list && <ListLines item={item} />}</div>
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             {list ? (item.qty > 1 ? <Stepper small value={item.qty} onChange={n => updateQuantity(i, n)} name={item.name} /> : <button onClick={() => removeFromCart(i)} className="min-h-11 text-[16px] font-extrabold text-danger">Retirer</button>)
               : <div className="flex items-center gap-2"><Stepper small value={item.qty} min={0} max={Math.max(item.qty, stock)} onChange={n => updateQuantity(i, n)} name={item.name} /></div>}

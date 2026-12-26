@@ -4,6 +4,7 @@ import { useMyOrders } from '../../hooks/useMyOrder';
 import { usePage } from '../../hooks/usePage';
 import OrderSteps, { statusText } from '../../components/store/OrderSteps';
 import { h2, lineBtn, note, out, Picture, primary } from '../../components/store/ui';
+import ListLines from '../../components/ListLines';
 import { Skeleton } from '../../components/Skeleton';
 import { buildWhatsAppLink } from '../../lib/contact';
 import { formatPrice } from '../../lib/pricing';
@@ -31,7 +32,7 @@ export default function Order() {
       </div>
       <section>
         <h2 className={`${h2} mb-2`}>Articles</h2>
-        <ul>{(order.items || []).map((i, n) => <li key={n} className="py-3 border-t border-bord flex items-center gap-3"><Picture src={i.image || (i.components ? `${import.meta.env.BASE_URL}images/liste.webp` : '')} className="w-14 h-14" /><span className="flex-1 min-w-0"><span className="block text-[16px] font-extrabold leading-snug"><bdi>{[i.name, i.variantLabel].filter(Boolean).join(', ')}</bdi></span><span className="block text-[15px] font-semibold text-txt-2">{i.components ? `${i.lines || i.components.length} articles${i.quantity > 1 ? `, ${i.quantity} fois` : ''}` : `Quantité ${i.quantity}`}</span></span><span className="text-[17px] font-black whitespace-nowrap">{formatPrice(i.totalPrice)}</span></li>)}</ul>
+        <ul>{(order.items || []).map((i, n) => <li key={n} className="py-3 border-t border-bord flex items-start gap-3"><Picture src={i.image || (i.components ? `${import.meta.env.BASE_URL}images/liste.webp` : '')} className="w-14 h-14" /><span className="flex-1 min-w-0"><span className="block text-[16px] font-extrabold leading-snug"><bdi>{[i.name, i.variantLabel].filter(Boolean).join(', ')}</bdi></span><span className="block text-[15px] font-semibold text-txt-2">{i.components ? (i.quantity > 1 ? `${i.quantity} fois` : '') : `Quantité ${i.quantity}`}</span>{i.components && <ListLines item={i} />}</span><span className="text-[17px] font-black whitespace-nowrap">{formatPrice(i.totalPrice)}</span></li>)}</ul>
         <div className="py-3 border-t border-bord flex justify-between text-[17px] font-bold"><span>{pickup ? 'Retrait au magasin' : `Livraison${order.city ? `, ${order.city}` : ''}`}</span><span>{order.deliveryFee ? formatPrice(order.deliveryFee) : 'Gratuit'}</span></div>
       </section>
     </div>

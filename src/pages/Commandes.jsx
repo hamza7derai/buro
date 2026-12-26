@@ -12,6 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import InvoiceSheet from '../components/invoices/InvoiceSheet';
 import Thumb from '../components/Thumb';
+import ListLines from '../components/ListLines';
 import DeliveryPrices from '../components/DeliveryPrices';
 import TicketReceipt from '../components/TicketReceipt';
 import { printTickets, saleCopies } from '../lib/printTickets';
@@ -78,18 +79,6 @@ function Paginator({ page, totalPages, onChange, count, noun }) {
 }
 
 // What to gather for a list or a pack ordered on the site.
-function ListContents({ item }) {
-  const { products } = useProducts();
-  const lines = [...item.components.map(c => ({ name: c.name || products.find(p => p.id === c.productId)?.name || 'Article supprimé', quantity: c.quantity })), ...(item.typedLines || [])];
-  return (
-    <details className="mt-1.5">
-      <summary className="min-h-11 flex items-center text-[15px] font-extrabold text-[#0D47A1] cursor-pointer">Voir les {lines.length} articles</summary>
-      <ul className="text-[15px] font-semibold text-[#14213D]">{lines.map((l, i) => <li key={i} className="py-1.5 border-t border-gray-100 flex gap-2"><b className="font-black tabular-nums">{l.quantity * (item.quantity || 1)} ×</b><bdi className="flex-1">{l.name}</bdi></li>)}</ul>
-      {item.leftOut?.length > 0 && <p className="pt-2 text-[14px] font-bold text-[#52617A]">Déjà à la maison : <bdi>{item.leftOut.join(', ')}</bdi></p>}
-    </details>
-  );
-}
-
 export default function Commandes() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -623,7 +612,7 @@ Merci! 🙏`;
                     <div className="text-[11px] text-gray-400 mt-0.5">
                       × {item.quantity} · {formatPrice(item.unitPrice)} / unité
                     </div>
-                    {item.components?.length > 0 && <ListContents item={item} />}
+                    {item.components?.length > 0 && <ListLines open item={{ ...item, components: item.components.map(c => ({ ...c, name: c.name || products.find(p => p.id === c.productId)?.name || 'Article supprimé' })) }} />}
                   </div>
                   <span className="text-[13px] font-mono font-semibold text-[#1a1a2e] shrink-0">{formatPrice(item.totalPrice)}</span>
                 </div>

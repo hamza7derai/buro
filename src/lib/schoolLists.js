@@ -119,7 +119,8 @@ const pagesIn = name => flat(name).match(/(\d+)\s?p(?:ages?)?(?![a-z])/)?.[1] ||
 // couleurs), but not the weight of the paper.
 const thing = name => (flat(name).match(/[\p{L}]+/u)?.[0] || '').replace(/[sx]$/, '');
 const sizes = name => (flat(name).replace(/\d+\s?(g|gr|grs|grammes)(?![a-z])/g, ' ').match(/\d+/g) || []).sort().join();
-// What a parent can take in place of an article: the same thing on the same shelf,
+// What a parent can take in place of an article: the same thing on the same shelf
+// (a third level, when the product has one, says what the thing is, not its name),
 // and for a cahier the same pages, format and ruling, as the school asked.
 export function swapOptions(product, products, kid = '') {
   if (!product || product.isManuel || product.isBook) return [];
@@ -127,7 +128,7 @@ export function swapOptions(product, products, kid = '') {
   if (path.length < 2) return [];
   const me = readName(product);
   return products.filter(p => p.id !== product.id && !p.isManuel && !p.hasVariants && p.isVisible !== false && hasPrice(p) && !isSoldOut(p)
-    && !p.isBook && pathOf(p).filter(Boolean).join() === path.join() && thing(p.name) === thing(product.name)
+    && !p.isBook && pathOf(p).filter(Boolean).join() === path.join() && (path.length > 2 || thing(p.name) === thing(product.name))
     && (pagesIn(product.name) ? pagesIn(p.name) === pagesIn(product.name) : sizes(p.name) === sizes(product.name))
     && (r => r.format === me.format && r.ruling === me.ruling)(readName(p)))
     .sort((a, b) => suits(b, kid) - suits(a, kid) || getPrice(a).price - getPrice(b).price).slice(0, 20);
