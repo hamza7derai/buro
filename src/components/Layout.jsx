@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import Sheet from './caisse/Sheet';
 import { useState, useEffect } from 'react';
 import { LayoutDashboard, Package, ClipboardList, Truck, Users, BarChart3, Bell, X, DatabaseBackup, Search, ClipboardCheck, ScanBarcode, Ellipsis, FileText, School, Backpack, Receipt } from 'lucide-react';
 import { db } from '../firebase';
@@ -89,6 +90,7 @@ function LayoutInner() {
   const navItems = NAV_ITEMS.filter(i => !i.access || (i.access === 'admin' ? isAdmin : isManager));
   const location = useLocation();
   const [more, setMore] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [suspendedCount, setSuspendedCount] = useState(0);
   const { pendingCount } = useOrderNotifications();
   const name = userData?.displayName || userData?.email || 'Compte';
@@ -133,10 +135,10 @@ function LayoutInner() {
             <span className="w-9 h-9 shrink-0 rounded-full bg-[#FFC107] text-[#14213D] font-black text-[13px] flex items-center justify-center">{getInitials(name)}</span>
             <span className="hidden lg:block min-w-0">
               <span className="block text-white text-[14px] font-bold truncate">{name}</span>
-              <button onClick={logout} className="text-[13px] font-bold text-[#DCE8FA] underline">Déconnexion</button>
+              <button onClick={() => setLeaving(true)} className="text-[13px] font-bold text-[#DCE8FA] underline">Déconnexion</button>
             </span>
           </div>
-          <button onClick={logout} className="lg:hidden text-[12px] font-bold text-[#DCE8FA] underline">Sortir</button>
+          <button onClick={() => setLeaving(true)} className="lg:hidden text-[12px] font-bold text-[#DCE8FA] underline">Sortir</button>
         </div>
       </aside>
 
@@ -155,9 +157,19 @@ function LayoutInner() {
                 <span className="relative shrink-0"><item.icon size={22} aria-hidden="true" /><Badge count={badge(item)} /></span>{item.label}
               </NavLink>
             ))}
-            <button onClick={logout} className="press h-[60px] rounded-2xl px-4 text-left text-[16px] font-extrabold text-[#B3261E] bg-[#F3F6FB]">Déconnexion</button>
+            <button onClick={() => setLeaving(true)} className="press h-[60px] rounded-2xl px-4 text-left text-[16px] font-extrabold text-[#B3261E] bg-[#F3F6FB]">Déconnexion</button>
           </nav>
         </div>
+      )}
+
+      {leaving && (
+        <Sheet title="Se déconnecter ?" onClose={() => setLeaving(false)}>
+          <p className="text-[17px] font-bold leading-snug text-[#52617A]">{navigator.onLine ? 'Il faudra taper l\'email et le mot de passe pour revenir.' : 'Pas d\'internet : vous ne pourrez pas revenir avant qu\'il soit là.'}</p>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button autoFocus onClick={() => setLeaving(false)} className="press min-h-14 rounded-2xl bg-[#EAF0FA] text-[#0D47A1] text-[17px] font-extrabold">Rester</button>
+            <button onClick={logout} className="press min-h-14 rounded-2xl bg-[#B3261E] text-white text-[17px] font-extrabold">Se déconnecter</button>
+          </div>
+        </Sheet>
       )}
 
       <nav aria-label="Menu principal" className="md:hidden relative z-50 shrink-0 bg-white border-t border-[#E4EAF4] flex pb-[env(safe-area-inset-bottom)]">
