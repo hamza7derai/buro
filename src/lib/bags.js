@@ -1,3 +1,4 @@
+import { getPrice } from './pricing';
 import { flat } from './codes';
 
 // A bag ("préparation") = the list of one child, prepared by the shop.
@@ -25,7 +26,7 @@ export function newLine(product, { quantity = 1, listText = '', name = '', unitP
     name: product?.name || name || listText,
     listText,
     quantity: Number(quantity) || 1,
-    unitPrice: unitPrice ?? product?.basePriceSell ?? 0,
+    unitPrice: unitPrice ?? getPrice(product).price,
     book: product ? !!product.isManuel || flat(shelf).includes('livre') : book,
     parts: product?.setParts || [],
     whole: 0, partsGot: {}, givenWhole: 0, givenSets: 0,
@@ -49,12 +50,12 @@ export const unpricedOf = bag => (bag.lines || []).filter(l => !l.unitPrice && g
 // prices typed by hand for this bag (`priceFixed`).
 export function todayPrices(bag, products) {
   if (!bag?.lines || bag.status === 'cancelled') return bag;
-  const byId = new Map(products.map(p => [p.id, p.basePriceSell]));
+  const byId = new Map(products.map(p => [p.id, getPrice(p)]));
   return {
     ...bag,
     lines: bag.lines.map(l => {
-      const price = byId.get(l.productId);
-      return price && !l.priceFixed && givenOf(l) < l.quantity ? { ...l, unitPrice: price } : l;
+      const now = byId.get(l.productId);
+      return now?.price && !l.priceFixed && givenOf(l) < l.quantity ? { ...l, unitPrice: now.price, oldPrice: now.oldPrice } : l;
     }),
   };
 }

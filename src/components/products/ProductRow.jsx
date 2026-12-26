@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Camera, Check } from 'lucide-react';
-import { formatPrice } from '../../lib/pricing';
+import { formatPrice, getPrice } from '../../lib/pricing';
+import PromoTag from '../PromoTag';
 import { productCodes } from '../../lib/codes';
 import { toNumber } from '../../lib/productSmart';
 import { isCounted, stockLevel } from '../../lib/stock';
@@ -51,6 +52,7 @@ export default function ProductRow({ product, mode, fixed, meta, mixed, cost, su
   const [editing, setEditing] = useState(false);
   const [sending, setSending] = useState(false);
   const level = stockLevel(product);
+  const promo = getPrice(product);
   const price = product.basePriceSell || 0;
   const savePrice = v => { const n = toNumber(v); if (!(n > 0)) return 'Prix ?'; if (n > 99999) return 'Trop grand'; return onPrice(product, n); };
 
@@ -62,6 +64,7 @@ export default function ProductRow({ product, mode, fixed, meta, mixed, cost, su
         <span className="flex-1 min-w-0">
           <span className={`block text-[16px] font-extrabold leading-snug ${product.isVisible === false ? 'text-[#52617A]' : ''}`}><bdi>{product.name}</bdi></span>
           <span className="block text-[14px] font-bold text-[#52617A] leading-snug break-words"><bdi>{meta || productCodes(product)[0]}</bdi>{meta && productCodes(product)[0] && <span className="hidden sm:inline"> · {productCodes(product)[0]}</span>}{product.isVisible === false && ' · caché du site'}</span>
+          {promo.oldPrice && <PromoTag price={promo.price} oldPrice={promo.oldPrice} />}
           {mode === 'loss' && <span className="block text-[14px] font-extrabold text-[#B3261E]">Acheté {formatPrice(cost)}</span>}
           {mode === 'shelf' && !fixed && suggestion && <span className="block text-[15px] font-extrabold text-[#0D47A1]"><bdi>{suggestion}</bdi> ?</span>}
         </span>

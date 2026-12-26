@@ -78,12 +78,21 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
     if (next) { e.preventDefault(); next.focus(); next.select?.(); }
   }
 
-  async function pickImage(e) {
+  // A picture copied from another app or page can be pasted on the sheet.
+  function onPaste(e) {
+    const file = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
+    if (file) { e.preventDefault(); sendImage(file); }
+  }
+
+  function pickImage(e) {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (file) sendImage(file);
+  }
+
+  async function sendImage(file) {
     setBusy('image');
-    try { setImage(await uploadProductImage(idRef.current, await shrinkImage(file))); } catch (err) { console.error(err); toast("La photo n'est pas partie. Réessayez.", 'error'); }
+    try { setImage(await uploadProductImage(idRef.current, await shrinkImage(file))); } catch (err) { console.error(err); toast("La photo n'est pas partie. Essayez en JPG ou PNG.", 'error'); }
     setBusy('');
   }
 
@@ -167,7 +176,7 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
   return (
     <Sheet title={product ? 'Modifier' : 'Nouveau produit'} onClose={onClose} wide>
       {message && <p role="status" className="bg-[#E3F1E7] text-[#1B6B3A] rounded-xl px-4 py-3 text-[16px] font-extrabold"><bdi>{message}</bdi></p>}
-      <form ref={formRef} onSubmit={save} onKeyDown={onKeyDown} className="flex flex-col gap-4">
+      <form ref={formRef} onSubmit={save} onKeyDown={onKeyDown} onPaste={onPaste} className="flex flex-col gap-4">
         <div className="flex gap-3">
           <label className="press relative w-[92px] h-[92px] shrink-0 rounded-2xl bg-[#EAF0FA] text-[#0D47A1] grid place-items-center overflow-hidden cursor-pointer focus-within:ring-2 focus-within:ring-[#0D47A1]">
             {image ? <Thumb src={image} className="w-full h-full" /> : <span className="flex flex-col items-center text-[14px] font-extrabold"><Camera size={26} />Photo</span>}

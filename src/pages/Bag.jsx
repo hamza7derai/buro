@@ -12,11 +12,12 @@ import { DoneDrawing } from '../components/Drawings';
 import PickProduct from '../components/lists/PickProduct';
 import ScanButton from '../components/ScanButton';
 import Thumb from '../components/Thumb';
+import PromoTag from '../components/PromoTag';
 import { useToast } from '../components/Toast';
 import { bagCode, bagState, givenOf, gotOf, handoverMoney, missingOf, missingParts, newLine, toGive, totalOf, unpricedOf, whatsappTo } from '../lib/bags';
 import { beep } from '../lib/beep';
 import { DESKS, getDesk, saveDesk } from '../lib/desk';
-import { formatPrice } from '../lib/pricing';
+import { formatPrice, getPrice } from '../lib/pricing';
 import { printTickets } from '../lib/printTickets';
 import { shortGrade } from '../lib/schoolLists';
 
@@ -40,6 +41,7 @@ function Row({ line, products, locked, busy, onFill, onEmpty, onOpen }) {
         {line.listText && line.listText !== line.name && <span className="block text-[14px] font-bold text-[#52617A] leading-snug"><bdi>{line.listText}</bdi></span>}
         {parts.length > 0 && <span className="block text-[14px] font-extrabold text-[#A33B00]">Manque : <bdi>{parts.join(', ')}</bdi></span>}
         {given && <span className="block text-[14px] font-extrabold text-[#1B6B3A]">Pris par le parent</span>}
+        {line.oldPrice > line.unitPrice && !given && <PromoTag price={line.unitPrice} oldPrice={line.oldPrice} />}
         {!line.unitPrice && !given && <span className="block text-[14px] font-extrabold text-[#A33B00]">Sans prix</span>}
       </button>
       <span className="text-[20px] font-black tabular-nums shrink-0">{line.quantity > 1 ? `${gotOf(line)}/${line.quantity}` : ''}</span>
@@ -313,7 +315,7 @@ export default function Bag() {
 
       {sheet?.close && <CloseBag bag={bag} onClose={close} onSave={async (info, amount) => { const r = await run(() => actions.closeBag(id, info, amount)); if (r) { close(); printTotal(r, nameOf); } }} busy={busy} />}
       {sheet?.edit !== undefined && bag.lines[sheet.edit] && (
-        <EditLine line={bag.lines[sheet.edit]} normal={products.find(p => p.id === bag.lines[sheet.edit].productId)?.basePriceSell || 0} onClose={close}
+        <EditLine line={bag.lines[sheet.edit]} normal={getPrice(products.find(p => p.id === bag.lines[sheet.edit].productId)).price} onClose={close}
           onSave={async d => { if (await run(() => actions.editLine(id, sheet.edit, keyOf(bag.lines[sheet.edit]), { productId: bag.lines[sheet.edit].productId, ...d }))) close(); }}
           onRemove={async () => { if (await run(() => actions.removeLine(id, sheet.edit, keyOf(bag.lines[sheet.edit])))) close(); }}
           onChangeProduct={() => setSheet({ pick: sheet.edit })} />

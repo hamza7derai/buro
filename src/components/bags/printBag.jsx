@@ -5,7 +5,7 @@ import { printNodes } from '../../lib/printTickets';
 import TicketLines from '../TicketLines';
 
 const Pair = ({ a, b, big }) => <div style={{ display: 'flex', justifyContent: 'space-between', ...(big && { fontSize: 19, fontWeight: 900 }) }}><span>{a}</span><span>{b}</span></div>;
-const rowOf = (l, qty, name = l.name) => ({ qty, name, price: l.unitPrice, total: qty * l.unitPrice, unknown: !l.unitPrice });
+const rowOf = (l, qty, name = l.name) => ({ qty, name, label: l.oldPrice > l.unitPrice ? 'PROMO' : '', price: l.unitPrice, total: qty * l.unitPrice, unknown: !l.unitPrice });
 
 // Clipped to the paper list: what is in the bag, the total, what is missing.
 function TotalTicket({ bag, nameOf }) {

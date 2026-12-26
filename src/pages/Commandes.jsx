@@ -298,7 +298,7 @@ Merci! 🙏`;
         const data = d.data();
         return {
           name: data.name, variantLabel: data.variantLabel, image: productImageById.get(data.productId),
-          kindLabel: KIND_LABELS[data.kind] || '',
+          kindLabel: KIND_LABELS[data.kind] || (data.regularPrice ? 'PROMO' : ''),
           qty: data.quantity, unitPrice: data.unitPrice, totalPrice: data.totalPrice,
         };
       }));

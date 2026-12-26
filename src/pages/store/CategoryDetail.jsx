@@ -107,7 +107,9 @@ export default function CategoryDetail() {
     return value === category.id || value === category.name;
   });
 
-  const subcategoryDocs = category?.id ? subCategoriesOf(category.id) : [];
+  // An empty subcategory would only send the client to an empty page.
+  const used = new Set(baseItems.map(subcategoryRaw));
+  const subcategoryDocs = category?.id ? subCategoriesOf(category.id).filter(s => used.has(s.id) || used.has(s.name)) : [];
   const fallbackSubNames = subcategoryDocs.length === 0
     ? [...new Set(baseItems.map(subcategoryRaw).filter(Boolean))].sort()
     : [];

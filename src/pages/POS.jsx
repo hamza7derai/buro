@@ -11,6 +11,7 @@ import BarcodeIcon from '../components/BarcodeIcon';
 import { BooksDrawing } from '../components/Drawings';
 import ClientPicker from '../components/caisse/ClientPicker';
 import Sheet from '../components/caisse/Sheet';
+import PromoTag from '../components/PromoTag';
 import InvoiceSheet from '../components/invoices/InvoiceSheet';
 import { fieldCls, labelCls } from '../components/caisse/styles';
 import { numberKey } from '../lib/bags';
@@ -18,7 +19,7 @@ import { beep } from '../lib/beep';
 import { searchProducts } from '../lib/codes';
 import { DESKS, commitSale, getDesk, nextTicketNumber, saveDesk } from '../lib/desk';
 import { printTickets, saleCopies } from '../lib/printTickets';
-import { formatPrice } from '../lib/pricing';
+import { formatPrice, getPrice } from '../lib/pricing';
 import { currentSchoolYear } from '../lib/schoolLists';
 import { isCounted, variantStock } from '../lib/stock';
 import { KIND_LABELS, toStockLines } from '../lib/stockMoves';
@@ -43,6 +44,8 @@ function DeskChoice({ onPick }) {
   );
 }
 
+const Price = ({ price, oldPrice }) => (oldPrice ? <PromoTag price={price} oldPrice={oldPrice} /> : <span className="text-[17px] font-black tabular-nums shrink-0">{formatPrice(price)}</span>);
+
 function FindProduct({ initial, onPick, onClose }) {
   const { products } = useProducts();
   const [q, setQ] = useState(initial);
@@ -57,7 +60,7 @@ function FindProduct({ initial, onPick, onClose }) {
               <span className="block text-[17px] font-extrabold leading-tight">{p.name}</span>
               <span className="block text-[14px] font-bold text-[#52617A]">{[p.codes?.[0] || p.barcode, isCounted(p) ? `${p.totalStock ?? 0} en stock` : 'à compter'].filter(Boolean).join(' · ')}</span>
             </span>
-            <span className="text-[17px] font-black tabular-nums shrink-0">{formatPrice(p.basePriceSell)}</span>
+            <Price {...getPrice(p)} />
           </button>
         ))}
         {!found.length && <p className="text-[16px] font-bold text-[#52617A] py-4">Aucun article trouvé.</p>}
@@ -74,7 +77,7 @@ function ChooseVariant({ product, variants, onPick, onClose }) {
         {variants?.map(v => (
           <button key={v.id} onClick={() => onPick(v)} className="press shrink-0 min-h-[56px] rounded-xl bg-[#F3F6FB] px-4 py-2 flex items-center gap-4 text-left">
             <span className="flex-1 text-[17px] font-extrabold">{v.label}{product.stockByVariant !== false && isCounted(product) && <span className="block text-[14px] font-bold text-[#52617A]">{variantStock(product, v)} en stock</span>}</span>
-            <span className="text-[17px] font-black tabular-nums">{formatPrice(v.priceSell ?? product.basePriceSell)}</span>
+            <Price {...getPrice(product, v)} />
           </button>
         ))}
       </div>
@@ -140,6 +143,9 @@ export default function POS() {
   const change = cents(received - total);
   const count = cart.reduce((s, i) => s + i.qty, 0);
 
+  const saved = cents(cart.reduce((s, i) => s + (i.oldPrice && signOf(i) > 0 ? (i.oldPrice - i.priceSell) * i.qty : 0), 0));
+  const promos = useMemo(() => products.filter(p => p.isVisible !== false && getPrice(p).oldPrice), [products]);
+
   // ─── Adding items ───
   function add(item) {
     addToCart(item);
@@ -156,13 +162,15 @@ export default function POS() {
   }, [flash]);
 
   function addProduct(product, { variant, lot } = {}) {
+    const now = getPrice(product, variant);
     add({
       productId: product.id,
       variantId: variant?.id || null,
       name: product.name,
       variantLabel: variant?.label || '',
       barcode: lot?.code || variant?.barcode || product.codes?.[0] || product.barcode || '',
-      priceSell: lot?.price ?? variant?.priceSell ?? product.basePriceSell ?? 0,
+      priceSell: lot?.price ?? now.price,
+      oldPrice: lot ? null : now.oldPrice,
       units: lot?.quantity || 1,
       unitLabel: lot?.name || '',
       image: variant?.image || product.mainImage || '',
@@ -176,7 +184,7 @@ export default function POS() {
     if (!product.hasVariants) { addProduct(product); focusCode(); return; }
     let variants = variantBarcodeIndex.filter(v => v.productId === product.id);
     if (!variants.length) variants = await fetchVariants(product.id).catch(() => []);
-    const price = v => v.priceSell ?? product.basePriceSell;
+    const price = v => getPrice(product, v).price;
     if (!variants.length || variants.every(v => price(v) === price(variants[0]))) { addProduct(product); focusCode(); return; }
     setSheet({ product, variants });
   }
@@ -310,6 +318,7 @@ export default function POS() {
         quantity: signOf(i) * i.qty,
         units: i.units || 1,
         unitPrice: i.priceSell,
+        ...(i.oldPrice && { regularPrice: i.oldPrice }), // sold on promotion
         discountPercent: i.remise || 0,
         totalPrice: lineTotal(i),
       }));
@@ -342,7 +351,7 @@ export default function POS() {
         ...sale,
         ticketNumber: number,
         date: new Date(),
-        items: items.map(i => ({ name: i.name, variantLabel: i.variantLabel, kindLabel: KIND_LABELS[i.kind] || '', qty: Math.abs(i.quantity), unitPrice: i.unitPrice, totalPrice: i.totalPrice })),
+        items: items.map(i => ({ name: i.name, variantLabel: i.variantLabel, kindLabel: KIND_LABELS[i.kind] || (i.regularPrice ? 'PROMO' : ''), qty: Math.abs(i.quantity), unitPrice: i.unitPrice, totalPrice: i.totalPrice })),
       };
       setLastSale({ sale: { ...sale, id: saleRef.id }, ticket, change: sale.change, total, due, queued: result === 'queued' });
       setMessage(null);
@@ -364,7 +373,7 @@ export default function POS() {
     const draft = {
       cart: cart.map(i => ({
         productId: i.productId, variantId: i.variantId || null, name: i.name, variantLabel: i.variantLabel || '',
-        barcode: i.barcode || '', priceSell: i.priceSell, qty: i.qty, units: i.units || 1, unitLabel: i.unitLabel || '',
+        barcode: i.barcode || '', priceSell: i.priceSell, oldPrice: i.oldPrice || null, qty: i.qty, units: i.units || 1, unitLabel: i.unitLabel || '',
         kind: i.kind || 'sale', remise: i.remise || 0, image: i.image || '',
       })),
       clientId: selectedClient?.id || null,
@@ -443,8 +452,9 @@ export default function POS() {
                     <tr key={key + (flash?.key === key ? flash.id : '')} data-key={key} className={`border-t border-[#E4EAF4] ${flash?.key === key ? 'line-land' : ''} ${minus ? 'bg-[#FFF6DA]' : ''}`}>
                       <td className="px-5 py-3">
                         <div className="font-extrabold leading-tight">{i.name}{i.variantLabel && ` ${i.variantLabel}`}</div>
+                        {i.oldPrice && <PromoTag price={i.priceSell} oldPrice={i.oldPrice} />}
                         <div className="flex flex-wrap items-center gap-x-3 text-[14px] font-bold text-[#52617A] mt-1">
-                          <span>{[i.barcode, i.unitLabel, formatPrice(i.priceSell)].filter(Boolean).join(' · ')}</span>
+                          <span>{[i.barcode, i.unitLabel, !i.oldPrice && formatPrice(i.priceSell)].filter(Boolean).join(' · ')}</span>
                           <select value={i.kind || 'sale'} onChange={e => { setKind(n, e.target.value); lastLineRef.current = lineKey({ ...i, kind: e.target.value }); focusCode(); }} aria-label={`Type de ligne pour ${i.name}`} className={`h-9 rounded-lg px-2 font-extrabold border ${minus ? 'bg-[#FFC107] border-[#FFC107] text-[#14213D]' : 'bg-white border-[#C9D5E8] text-[#52617A]'}`}>
                             <option value="sale">Vente</option>
                             <option value="return">Retour</option>
@@ -482,6 +492,14 @@ export default function POS() {
               <BooksDrawing />
               <div className="text-[21px] font-black">Prêt pour le prochain client</div>
               <div className="text-[16px] font-semibold text-[#52617A]">Scannez un article pour commencer.</div>
+              {promos.length > 0 && (
+                <div className="w-full max-w-[640px] mt-3">
+                  <h2 className="text-[17px] font-black mb-2">En promotion aujourd'hui</h2>
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    {promos.slice(0, 6).map(p => <button key={p.id} onClick={() => choose(p)} className="press rounded-xl bg-[#F3F6FB] px-4 py-2.5 text-left"><span className="block text-[16px] font-extrabold leading-tight"><bdi>{p.name}</bdi></span><PromoTag {...getPrice(p)} /></button>)}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -492,6 +510,7 @@ export default function POS() {
         <div className="flex justify-between items-center text-[16px] font-bold text-[#52617A]">
           <span>{count} article{count > 1 ? 's' : ''}</span><span className="tabular-nums">{plain(subtotal)}</span>
         </div>
+        {saved > 0 && <div className="flex justify-between items-center text-[16px] font-extrabold text-[#B3261E]"><span>Économie promo</span><span className="tabular-nums">{plain(saved)}</span></div>}
         {isManager && (
           <label className="flex justify-between items-center text-[16px] font-bold text-[#52617A]">
             Remise (DH)

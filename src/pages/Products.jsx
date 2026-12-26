@@ -15,7 +15,10 @@ import { NotFoundDrawing } from '../components/Drawings';
 import SearchField from '../components/SearchField';
 import { useToast } from '../components/Toast';
 import { searchProducts } from '../lib/codes';
-import { formatPrice } from '../lib/pricing';
+import { MANUEL_CLASSES } from '../lib/manuelLevels';
+import { isBookCategoryName } from '../lib/bookMeta';
+import { formatPrice, getPrice } from '../lib/pricing';
+import BrandDropdown from '../components/BrandDropdown';
 import { duplicateGroups, guessProduct, hasNoCode, hasNoShelf, isSoldAtLoss, isUnpriced, pricePlan, shelf as shelfData } from '../lib/productSmart';
 import { shrinkImage } from '../lib/shrinkImage';
 import { uploadProductImage } from '../lib/uploadImage';
@@ -29,12 +32,35 @@ const VIEWS = [
   { v: 'shelf', l: 'Sans catégorie', done: 'Tous vos produits ont une catégorie' },
   { v: 'dup', l: 'Doublons', done: 'Aucun produit en double' },
   { v: 'loss', l: 'Vendus à perte', admin: true, done: "Aucun produit sous son prix d'achat" },
+  { v: 'promo', l: 'En promo', good: true, done: 'Aucune promotion en ce moment' },
 ];
+const onPromo = p => !!getPrice(p).oldPrice;
+const NONE = '-'; // "sans marque", "sans sous-catégorie"
+
+// What each filter reads on a product. Only the ones that make sense for the
+// category are shown, with only the values that exist there.
+const READ = {
+  sub: p => p.categoryPath?.[1] || '',
+  brand: (p, { cat, isBooks }) => (cat === 'manuels' ? p.manuelInfo?.edition : isBooks ? p.bookInfo?.publisher : p.brand) || '',
+  grade: p => p.manuelInfo?.grade || '',
+  subject: p => p.manuelInfo?.subject || '',
+};
+const matches = (p, filters, where, except) => Object.keys(READ).every(k => k === except || !filters[k] || (READ[k](p, where) || NONE) === filters[k]);
+function facetsOf(list, filters, where) {
+  return Object.fromEntries(Object.keys(READ).map(k => {
+    const n = new Map();
+    list.forEach(p => { if (matches(p, filters, where, k)) { const v = READ[k](p, where) || NONE; n.set(v, (n.get(v) || 0) + 1); } });
+    if (filters[k] && !n.has(filters[k])) n.set(filters[k], 0); // never hide the chosen one
+    return [k, n];
+  }));
+}
+const GRADES = Object.values(MANUEL_CLASSES).flat();
 const looksLikeCode = s => /^\S{3,}$/.test(s) && /\d/.test(s);
 const selectCls = 'h-11 min-w-0 rounded-xl bg-white px-3 text-[15px] font-extrabold outline-none focus:ring-2 focus:ring-[#0D47A1]';
 
 // Kept while the page is closed, to come back to the same place.
-let memory = { q: '', view: 'all', cat: '', edition: '', shown: STEP, top: 0 };
+const NO_FILTERS = { sub: '', brand: '', grade: '', subject: '' };
+let memory = { q: '', view: 'all', cat: '', filters: NO_FILTERS, shown: STEP, top: 0 };
 
 export default function Products() {
   const { isAdmin } = useAuth();
@@ -47,16 +73,17 @@ export default function Products() {
   const [q, setQ] = useState(memory.q);
   const [view, setView] = useState(memory.view);
   const [cat, setCat] = useState(memory.cat);
-  const [edition, setEdition] = useState(memory.edition);
+  const [filters, setFilters] = useState(memory.filters);
   const [shown, setShown] = useState(memory.shown);
   const [picked, setPicked] = useState(() => new Set());
   const [sheet, setSheet] = useState(() => (location.state?.newCode ? { add: { code: location.state.newCode }, back: true } : null));
   const [bulkShelf, setBulkShelf] = useState(NO_SHELF);
+  const [bulkBrand, setBulkBrand] = useState('');
   const [busy, setBusy] = useState(false);
   const boxRef = useRef(null);
   const searchRef = useRef(null);
 
-  useEffect(() => { memory = { ...memory, q, view, cat, edition, shown }; }, [q, view, cat, edition, shown]);
+  useEffect(() => { memory = { ...memory, q, view, cat, filters, shown }; }, [q, view, cat, filters, shown]);
   useEffect(() => { if (!loading && memory.top && boxRef.current) boxRef.current.scrollTop = memory.top; }, [loading]);
   useEffect(() => { if (location.state?.newCode) navigate('.', { replace: true, state: null }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -79,19 +106,20 @@ export default function Products() {
     shelf: hasNoShelf,
     loss: p => isAdmin && isSoldAtLoss(p, getCost(p)),
   }), [variantsOf, isAdmin, getCost]);
-  const count = useMemo(() => ({ all: products.length, dup: groups.length, ...Object.fromEntries(Object.entries(lacks).map(([k, f]) => [k, products.filter(f).length])) }), [products, groups, lacks]);
-  const editions = useMemo(() => [...new Set(products.map(p => p.manuelInfo?.edition).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [products]);
+  const count = useMemo(() => ({ all: products.length, dup: groups.length, promo: products.filter(onPromo).length, ...Object.fromEntries(Object.entries(lacks).map(([k, f]) => [k, products.filter(f).length])) }), [products, groups, lacks]);
 
   const variantsReady = variantBarcodeIndex.length > 0;
+  const isBooks = isBookCategoryName(mainCategories.find(c => c.id === cat)?.name);
+  const inView = lacks[view] || (view === 'promo' ? onPromo : null);
+  // Products of the search and category, before the finer filters.
+  const inCat = useMemo(() => searchProducts(q, products).filter(p => (cat === 'manuels' ? p.isManuel : !cat || (!p.isManuel && (p.categoryPath?.[0] === cat || p.categoryId === cat)))), [q, products, cat]);
+  const facets = useMemo(() => facetsOf(inView ? inCat.filter(inView) : inCat, filters, { cat, isBooks }), [inCat, inView, filters, cat, isBooks]);
   // The list is made when the search or the filter changes, not at each save: a
   // row that was just fixed stays in its place, in green.
   const ids = useMemo(() => {
-    const found = searchProducts(q, products).filter(p => {
-      if (cat === 'manuels' ? !p.isManuel : cat && (p.isManuel || (p.categoryPath?.[0] !== cat && p.categoryId !== cat))) return false;
-      return !edition || p.manuelInfo?.edition === edition;
-    });
-    return (lacks[view] ? found.filter(lacks[view]) : found).map(p => p.id);
-  }, [q, view, cat, edition, products.length, costsLoaded, variantsReady]); // eslint-disable-line react-hooks/exhaustive-deps
+    const found = inCat.filter(p => matches(p, filters, { cat, isBooks }));
+    return (inView ? found.filter(inView) : found).map(p => p.id);
+  }, [q, view, cat, filters, products.length, costsLoaded, variantsReady]); // eslint-disable-line react-hooks/exhaustive-deps
   const byId = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
   const list = ids.map(id => byId.get(id)).filter(Boolean);
   const visible = list.slice(0, shown);
@@ -146,6 +174,10 @@ export default function Products() {
     return s.manuel ? [s.grade?.split(' / ')[0], s.subject, s.edition].filter(Boolean).join(' · ') : shelfText({ ...s, subcategoryId: categories.some(c => c.id === s.subcategoryId) ? s.subcategoryId : '' });
   };
   const mixed = p => p.hasVariants && new Set((variantsOf.get(p.id) || []).map(v => v.priceSell || 0)).size > 1;
+  const pick = (key, value) => reset(() => setFilters(f => ({ ...f, [key]: value })));
+  const subName = id => (id === NONE ? 'Sans sous-catégorie' : categories.find(c => c.id === id)?.name || id);
+  const subs = [...facets.sub].filter(([id]) => cat && cat !== 'manuels' && (id !== NONE || facets.sub.size > 1)).sort((a, b) => (a[0] === NONE) - (b[0] === NONE) || b[1] - a[1]);
+  const brandWord = cat === 'manuels' || isBooks ? 'éditeur' : 'marque';
   const current = VIEWS.find(x => x.v === view);
   const opened = sheet?.id && byId.get(sheet.id);
   const closeAdd = () => { const back = sheet?.back; setSheet(null); if (back) navigate(-1); };
@@ -165,16 +197,23 @@ export default function Products() {
 
       <div ref={boxRef} onScroll={e => { memory.top = e.currentTarget.scrollTop; }} className="flex-1 min-h-0 overflow-y-auto">
         <div className={`max-w-[1124px] mx-auto px-3.5 md:px-8 py-3.5 flex flex-col gap-2.5`}>
-          <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="À corriger">
+          <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-3.5 px-3.5 md:mx-0 md:px-0" role="group" aria-label="À corriger">
             {VIEWS.filter(x => (!x.admin || isAdmin) && (x.v === 'all' || x.v === view || count[x.v] > 0)).map(x => (
-              <button key={x.v} aria-pressed={view === x.v} onClick={() => reset(() => setView(x.v))} className={`press h-11 px-4 rounded-full text-[15px] font-extrabold whitespace-nowrap ${view === x.v ? 'bg-[#14213D] text-white' : 'bg-white'}`}>{x.l} <span className={view === x.v || x.v === 'all' ? '' : 'text-[#A33B00]'}>{count[x.v]}</span></button>
+              <button key={x.v} aria-pressed={view === x.v} onClick={() => reset(() => setView(x.v))} className={`press h-11 px-4 rounded-full text-[15px] font-extrabold whitespace-nowrap ${view === x.v ? 'bg-[#14213D] text-white' : 'bg-white'}`}>{x.l} <span className={view === x.v || x.v === 'all' ? '' : x.good ? 'text-[#1B6B3A]' : 'text-[#A33B00]'}>{count[x.v]}</span></button>
             ))}
           </div>
           {view !== 'dup' && (
             <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
-              <select value={cat} onChange={e => reset(() => { setCat(e.target.value); setEdition(''); })} aria-label="Catégorie" className={`${selectCls} flex-1 sm:flex-none`}><option value="">Toutes les catégories</option><option value="manuels">Manuels scolaires</option>{mainCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-              <select value={edition} onChange={e => reset(() => setEdition(e.target.value))} aria-label="Éditeur" className={`${selectCls} flex-1 sm:flex-none`}><option value="">Tous les éditeurs</option>{editions.map(b => <option key={b}>{b}</option>)}</select>
+              <select value={cat} onChange={e => reset(() => { setCat(e.target.value); setFilters(NO_FILTERS); })} aria-label="Catégorie" className={`${selectCls} ${cat === 'manuels' ? '' : 'col-span-2'}`}><option value="">Toutes les catégories</option><option value="manuels">Manuels scolaires</option>{mainCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+              {cat === 'manuels' && <Facet label="Classe" all="Toutes les classes" values={facets.grade} value={filters.grade} onChange={v => pick('grade', v)} order={GRADES} none="Sans classe" />}
+              {cat === 'manuels' && <Facet label="Matière" all="Toutes les matières" values={facets.subject} value={filters.subject} onChange={v => pick('subject', v)} none="Sans matière" />}
+              {(facets.brand.size > 1 || filters.brand) && <Facet label={brandWord === 'marque' ? 'Marque' : 'Éditeur'} all={brandWord === 'marque' ? 'Toutes les marques' : 'Tous les éditeurs'} values={facets.brand} value={filters.brand} onChange={v => pick('brand', v)} none={`Sans ${brandWord}`} className={cat === 'manuels' ? '' : 'col-span-2'} />}
               {list.length > 0 && <label className="min-h-11 flex items-center gap-2.5 px-1 text-[15px] font-extrabold col-span-2 sm:ml-auto"><input type="checkbox" checked={chosen.length === list.length} onChange={e => setPicked(e.target.checked ? new Set(ids) : new Set())} className="w-5 h-5 accent-[#0D47A1]" /> Tout choisir ({list.length})</label>}
+            </div>
+          )}
+          {view !== 'dup' && subs.length > 0 && (
+            <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-3.5 px-3.5 md:mx-0 md:px-0" role="group" aria-label="Sous-catégorie">
+              {subs.map(([id, n]) => <button key={id} aria-pressed={filters.sub === id} onClick={() => pick('sub', filters.sub === id ? '' : id)} className={`press min-h-11 px-4 rounded-xl text-[15px] font-extrabold whitespace-nowrap ${filters.sub === id ? 'bg-[#0D47A1] text-white' : 'bg-[#EAF0FA]'}`}>{subName(id)} <span className={filters.sub === id ? '' : 'text-[#52617A]'}>{n}</span></button>)}
             </div>
           )}
           {mode === 'price' && list.length > 0 && <p className="text-[15px] font-bold text-[#52617A]">Tapez le prix, puis Entrée pour passer au suivant.</p>}
@@ -199,7 +238,7 @@ export default function Products() {
               })}
             </ul>
           ) : (
-            <Empty title={q || cat || edition ? 'Aucun produit trouvé' : current.done || 'Pas encore de produit'}>
+            <Empty title={q || cat || Object.values(filters).some(Boolean) ? 'Aucun produit trouvé' : current.done || 'Pas encore de produit'}>
               {q && <button onClick={() => { const t = q.trim(); setSheet({ add: looksLikeCode(t) ? { code: t } : { name: t } }); }} className="press min-h-14 px-6 rounded-2xl bg-[#FFC107] text-[17px] font-black">Ajouter « <bdi>{q.trim()}</bdi> »</button>}
             </Empty>
           ))}
@@ -213,6 +252,7 @@ export default function Products() {
             <span className="flex-1 min-w-[110px] text-[17px] font-black">{chosen.length} choisi{chosen.length > 1 ? 's' : ''}</span>
             <button onClick={() => setSheet({ price: true })} className="press h-12 px-5 rounded-xl bg-[#FFC107] text-[#14213D] text-[16px] font-black">Prix</button>
             <button onClick={() => { setBulkShelf(NO_SHELF); setSheet({ shelf: true }); }} className="press h-12 px-4 rounded-xl bg-white/15 text-[16px] font-extrabold">Catégorie</button>
+            <button onClick={() => { setBulkBrand(''); setSheet({ brand: true }); }} className="press h-12 px-4 rounded-xl bg-white/15 text-[16px] font-extrabold">Marque</button>
             {chosen.some(p => p.isVisible === false) && <button disabled={busy} onClick={() => many(chosen.filter(p => p.isVisible === false).map(p => ({ id: p.id, data: { isVisible: true } })), 'Visibles sur le site')} className="press h-12 px-4 rounded-xl bg-white/15 text-[16px] font-extrabold">Montrer sur le site</button>}
             {chosen.some(p => p.isVisible !== false) && <button disabled={busy} onClick={() => many(chosen.filter(p => p.isVisible !== false).map(p => ({ id: p.id, data: { isVisible: false } })), 'Cachés du site')} className="press h-12 px-4 rounded-xl bg-white/15 text-[16px] font-extrabold">Cacher du site</button>}
             <button onClick={() => setPicked(new Set())} aria-label="Ne plus rien choisir" className="press w-12 h-12 rounded-xl bg-white/15 grid place-items-center"><X size={22} /></button>
@@ -224,6 +264,12 @@ export default function Products() {
       {opened && <ProductSheet key={opened.id} product={opened} onClose={() => setSheet(null)} onOpen={p => setSheet({ id: p.id })} />}
       {sheet?.series && <SeriesSheet onClose={() => setSheet(null)} onDone={() => setSheet(null)} />}
       {sheet?.price && chosen.length > 0 && <BulkPrice products={chosen} onClose={() => setSheet(null)} onDone={() => { setSheet(null); setPicked(new Set()); }} />}
+      {sheet?.brand && (
+        <Sheet title={`Marque de ${chosen.length} produit${chosen.length > 1 ? 's' : ''}`} onClose={() => setSheet(null)}>
+          <div className="min-h-[260px]"><BrandDropdown value={bulkBrand} onChange={setBulkBrand} placeholder="Chercher ou ajouter une marque" /></div>
+          <button disabled={busy || !bulkBrand} onClick={() => many(chosen.map(p => ({ id: p.id, data: { brand: bulkBrand } })), 'Marque changée')} className="press h-16 shrink-0 rounded-2xl bg-[#FFC107] text-[19px] font-black disabled:opacity-50">Changer</button>
+        </Sheet>
+      )}
       {sheet?.shelf && (
         <Sheet title={`Catégorie de ${chosen.length} produit${chosen.length > 1 ? 's' : ''}`} onClose={() => setSheet(null)} wide>
           <ShelfFields value={bulkShelf} onChange={setBulkShelf} manuels={false} />
@@ -232,6 +278,17 @@ export default function Products() {
         </Sheet>
       )}
     </div>
+  );
+}
+
+function Facet({ label, all, values, value, onChange, none, order, className = '' }) {
+  const rank = v => (v === NONE ? 1e6 : order ? (order.indexOf(v) + 1 || 1e5) : 0);
+  const list = [...values].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]));
+  return (
+    <select value={value} onChange={e => onChange(e.target.value)} aria-label={label} className={`${selectCls} ${value ? '!bg-[#0D47A1] text-white' : ''} ${className}`}>
+      <option value="">{all}</option>
+      {list.map(([v, n]) => <option key={v} value={v}>{v === NONE ? none : v} ({n})</option>)}
+    </select>
   );
 }
 

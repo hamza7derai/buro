@@ -321,13 +321,15 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 ## Products page (`/admin/produits`)
 - `src/lib/productSmart.js` (pure) works everything out: class and subject read in a French or Arabic name, shelf and publisher taken from the closest products, look-alike names, duplicates, what is missing, new prices.
 - One field: a known code opens the product (`ProductSheet`), an unknown one starts a new product. The caisse and the counting page send unknown codes here with `state.newCode`. `ProductForm` stays the full form.
+- Filters follow the category (`READ`, `facetsOf`): subcategories and brand, or class, subject and publisher for manuels, always with only the values that exist and their count.
+- Pictures: `shrinkImage()` before every upload.
 - Lists to fix (`VIEWS`): no price, code, photo, category, duplicates, sold under the buy price. The list is fixed when the filter changes, so a corrected row stays in place, in green.
 - Sell prices are changed only with `savePrices(pricePlan(...))` or the full form: both write `/priceChanges` (never edited) in the same batch. A product with colors is sold at the price of each color, so they change too. Box prices don't.
 - `products.dupOk` = keys of duplicate groups someone said are different articles. A product used in a pack, an open bag or a book set can't be deleted.
 - `code` typed: 8 digits or more goes in `barcode`, otherwise in `codes`. Both work the same everywhere; one is enough.
 - Prices are typed as on a supplier's invoice (`PriceFields`): his price − his discount = buy price (`buyPrice()`), then the sell price, or buy price + %.
 - Two kinds only: product and manuel. Packs have their own page. `sku` and `basePriceWholesale` are old fields: not shown any more; an old `sku` becomes a short code when the full form is saved.
-- `badge` (`nouveau`, `vedette`) shows on the photo on the site; an active promotion shows its % instead. Promotions apply on the site only, not at the caisse.
+- `badge` (`nouveau`, `vedette`) shows on the photo on the site; an active promotion shows its % instead. `getPrice()` gives the price of today everywhere: site, caisse, bags, packs. Use it, never `basePriceSell` alone. A promotion is shown with `PromoTag` (large, red) and `PROMO` on tickets; `saleItems.regularPrice` keeps the normal price.
 
 ## Caisse
 - Each computer has a desk number (1, 2, 3) kept in its browser (`src/lib/desk.js`). It is printed large on its tickets. The seller's name is saved on the sale, never printed.

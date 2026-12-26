@@ -1,4 +1,5 @@
-// Phone photos weigh several megabytes: 1200 px is plenty for the site.
+// Any picture can be sent as it is (phone photo, large PNG made by an AI...): it
+// becomes a JPEG of 1200 px at most, on white, which is plenty for the site.
 export async function shrinkImage(file, max = 1200) {
   try {
     const image = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -13,5 +14,9 @@ export async function shrinkImage(file, max = 1200) {
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.85));
     return blob ? new File([blob], `${file.name.replace(/\.\w+$/, '')}.jpg`, { type: 'image/jpeg' }) : file;
-  } catch { return file; }
+  } catch (err) {
+    // Shown by every browser as it is; anything else (HEIC...) would stay blank.
+    if (/jpe?g|png|webp|gif/.test(file.type)) return file;
+    throw err;
+  }
 }

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { MapPin, Phone, Mail, Clock, MessageCircle, Banknote, ShieldCheck } from 'lucide-react';
 import { buildWhatsAppLink } from '../lib/contact';
+import { useCategories } from '../hooks/useCategories';
 import { DEFAULT_CATEGORIES } from '../lib/categoryIcons';
 
 const STORE_MAP_URL = 'https://maps.app.goo.gl/SHTiuNtk8TmxqNtu5';
@@ -43,6 +44,8 @@ function FacebookIcon({ size = 16 }) {
 }
 
 export default function StoreFooter() {
+  const { mainCategories } = useCategories();
+  const categories = mainCategories.length > 0 ? mainCategories : DEFAULT_CATEGORIES;
   return (
     <footer className="bg-surface-2 border-t border-bord mt-8 pb-20 lg:pb-8">
       <div className="max-w-[1280px] mx-auto px-4 lg:px-8 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
@@ -71,7 +74,7 @@ export default function StoreFooter() {
         {/* Colonne 2 — Catégories */}
         <div className="flex flex-col gap-2.5">
           <h3 className="text-[13px] font-bold text-txt-1 mb-1">Catégories</h3>
-          {DEFAULT_CATEGORIES.map(cat => (
+          {categories.map(cat => (
             <Link key={cat.slug} to={`/categories/${cat.slug}`} className="text-[13px] text-txt-2 hover:text-blue transition-colors w-fit">
               {cat.name}
             </Link>

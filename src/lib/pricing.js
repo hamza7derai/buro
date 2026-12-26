@@ -14,11 +14,15 @@ export function isPromoActive(promo) {
   return true;
 }
 
-// Returns the price to charge/display and the crossed-out old price (or null)
+// The price of today, everywhere (site, caisse, bags, packs), and the crossed-out
+// old price during a promotion (or null). A color sold at another price gets the
+// same percentage off.
 export function getPrice(product, variant = null) {
-  const basePrice = variant?.priceSell ?? product?.basePriceSell ?? 0;
-  if (!variant && isPromoActive(product?.promo) && product.promo.promoPrice < basePrice) {
-    return { price: product.promo.promoPrice, oldPrice: basePrice };
+  const base = product?.basePriceSell ?? 0;
+  const basePrice = variant?.priceSell ?? base;
+  if (isPromoActive(product?.promo) && product.promo.promoPrice < base && basePrice > 0) {
+    const price = basePrice === base ? product.promo.promoPrice : Math.round((basePrice * product.promo.promoPrice / base) * 100) / 100;
+    return { price, oldPrice: basePrice };
   }
   return { price: basePrice, oldPrice: null };
 }

@@ -1,3 +1,4 @@
+import { getPrice } from '../lib/pricing';
 import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, onSnapshot, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -146,8 +147,8 @@ export function useBagActions() {
       const out = next.productId !== l.productId || gotOf(l) > next.quantity ? takeOut(l) : null;
       const base = out?.line || l;
       // A price typed by hand stays; otherwise the line follows the product.
-      const normal = products.find(p => p.id === next.productId)?.basePriceSell;
-      return { line: { ...base, ...next, priceFixed: !!normal && next.unitPrice !== normal }, stock: out?.stock || [] };
+      const normal = getPrice(products.find(p => p.id === next.productId)).price;
+      return { line: { ...base, ...next, priceFixed: !!normal && next.unitPrice !== normal, oldPrice: null }, stock: out?.stock || [] };
     }),
     removeLine: (id, index, key) => onLine(id, index, key, l => ({ line: null, stock: takeOut(l)?.stock || [] })),
     addLine: (id, line) => change(id, bag => ({ data: { lines: [...bag.lines, line] } })),

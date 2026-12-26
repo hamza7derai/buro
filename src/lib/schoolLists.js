@@ -1,3 +1,4 @@
+import { getPrice } from './pricing';
 import { flat, searchProducts } from './codes';
 import { MANUEL_CLASSES } from './manuelLevels';
 
@@ -51,7 +52,7 @@ export function itemOf(product, line = {}) {
     productId: product.id, variantId: null, name: product.name, variantLabel: '',
     image: product.mainImage || '', barcode: product.barcode || '',
     category: product.famille || product.categoryPath?.[0] || '',
-    unitPrice: product.basePriceSell || 0, isRequired: true, isRemovable: false,
+    unitPrice: getPrice(product).price, isRequired: true, isRemovable: false,
     ...line,
   };
 }
@@ -78,7 +79,7 @@ export function withPrices(items, products, variants = []) {
   return items.map(i => {
     const p = i.productId && products.find(x => x.id === i.productId);
     const v = i.variantId && variants.find(x => x.id === i.variantId);
-    const price = i.variantId ? v?.priceSell || (v && p?.basePriceSell) : p?.basePriceSell;
+    const price = p && (!i.variantId || v) ? getPrice(p, v?.priceSell ? v : null).price : 0;
     return price && price !== i.unitPrice ? { ...i, unitPrice: price } : i;
   });
 }
