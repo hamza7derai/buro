@@ -147,22 +147,23 @@ export function ProductsProvider({ children }) {
     return done;
   };
 
-  const savePrices = plans => inBatches(plans.filter(planChanges), p => 2 + 2 * p.colors.length, (batch, plan) => {
-    const { product, before, after, colors } = plan;
+  // `writer` is a batch or a transaction.
+  const writePrices = (writer, { product, before, after, colors }) => {
     const prices = colors.map(c => c.after);
-    batch.update(doc(db, 'products', product.id), {
+    writer.update(doc(db, 'products', product.id), {
       basePriceSell: after,
       ...(colors.length && { variantMinPrice: Math.min(...prices), variantPricesVary: Math.min(...prices) !== Math.max(...prices) }),
       ...(product.bulkOffers?.length && { bulkOffers: product.bulkOffers.map(l => ({ ...l, savingsPercent: after > 0 ? Math.max(0, Math.round((1 - (l.unitPrice || 0) / after) * 100)) : 0 })) }),
       updatedAt: serverTimestamp(),
     });
-    notePrice(batch, product, before, after);
+    notePrice(writer, product, before, after);
     colors.forEach(c => {
       if (c.before === c.after) return;
-      batch.update(doc(db, 'products', product.id, 'variants', c.id), { priceSell: c.after, updatedAt: serverTimestamp() });
-      notePrice(batch, product, c.before, c.after, c.label || '');
+      writer.update(doc(db, 'products', product.id, 'variants', c.id), { priceSell: c.after, updatedAt: serverTimestamp() });
+      notePrice(writer, product, c.before, c.after, c.label || '');
     });
-  });
+  };
+  const savePrices = plans => inBatches(plans.filter(planChanges), p => 2 + 2 * p.colors.length, writePrices);
 
   const updateMany = changes => inBatches(changes, () => 1, (batch, { id, data }) =>
     batch.update(doc(db, 'products', id), { ...data, updatedAt: serverTimestamp() }));
@@ -300,8 +301,8 @@ export function ProductsProvider({ children }) {
   const value = {
     products, searchableItems, loading, updateProduct,
     moveStock, countProduct, findCode, addCode,
-    getCost, getSupplierPrice, costsLoaded, deleteProduct,
-    createProductFull, updateProductFull, saveVariants, savePrices, updateMany, createProducts,
+    getCost, getSupplierPrice, costs, costsLoaded, deleteProduct,
+    createProductFull, updateProductFull, saveVariants, savePrices, writePrices, updateMany, createProducts,
     fetchVariants, variantBarcodeIndex, variantsByProduct,
   };
 

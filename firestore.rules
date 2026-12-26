@@ -171,6 +171,11 @@ service cloud.firestore {
     match /purchaseOrders/{docId} {
       allow read, write: if isAdmin();
     }
+    // Goods received (or sent back). Once in stock, one is cancelled, never deleted.
+    match /arrivals/{docId} {
+      allow read, create, update: if isAdmin();
+      allow delete: if isAdmin() && resource.data.status == 'draft';
+    }
     match /purchaseOrders/{docId}/items/{itemId} {
       allow read, write: if isAdmin();
     }

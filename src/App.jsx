@@ -21,7 +21,10 @@ const SchoolLists = lazy(() => import('./pages/SchoolLists'));
 const SchoolList = lazy(() => import('./pages/SchoolList'));
 const Invoices = lazy(() => import('./pages/Invoices'));
 const Commandes = lazy(() => import('./pages/Commandes'));
-const PurchaseOrders = lazy(() => import('./pages/PurchaseOrders'));
+const Purchases = lazy(() => import('./pages/Purchases'));
+const Arrival = lazy(() => import('./pages/Arrival'));
+const ArrivalCount = lazy(() => import('./pages/ArrivalCount'));
+const Supplier = lazy(() => import('./pages/Supplier'));
 const PurchaseOrderForm = lazy(() => import('./pages/PurchaseOrderForm'));
 const Analytics = lazy(() => import('./pages/Analytics'));
 const Stock = lazy(() => import('./pages/Stock'));
@@ -141,8 +144,11 @@ export default function App() {
             <Route path="listes/:id" element={<SchoolList />} />
             <Route path="factures" element={<Only><Invoices /></Only>} />
             <Route path="commandes" element={<Commandes />} />
-            <Route path="achats" element={<Only admin><PurchaseOrders /></Only>} />
+            <Route path="achats" element={<Only admin><Purchases /></Only>} />
             <Route path="achats/nouveau" element={<Only admin><PurchaseOrderForm /></Only>} />
+            <Route path="achats/arrivage/:id" element={<Only admin><Arrival /></Only>} />
+            <Route path="achats/arrivage/:id/pointage" element={<Only admin><ArrivalCount /></Only>} />
+            <Route path="achats/fournisseurs/:id" element={<Only admin><Supplier /></Only>} />
             <Route path="achats/:id" element={<Only admin><PurchaseOrderForm /></Only>} />
             <Route path="analytics" element={<Only admin><Analytics /></Only>} />
             <Route path="sauvegarde" element={<Only admin><Backup /></Only>} />

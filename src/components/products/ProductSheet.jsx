@@ -19,6 +19,7 @@ import Thumb from '../Thumb';
 import { useToast } from '../Toast';
 import PriceFields from './PriceFields';
 import PriceHistory from './PriceHistory';
+import SupplierPrices from '../purchases/SupplierPrices';
 import ShelfFields from './ShelfFields';
 import { NO_SHELF, shelfOfProduct, useShelfText } from '../../hooks/useShelfText';
 
@@ -225,6 +226,7 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
           {busy === 'save' ? 'Un instant...' : twin && sure ? 'Enregistrer quand même' : product ? 'Enregistrer' : `Ajouter${!p && name.trim() ? ' sans prix' : ''}`}
         </button>
       </form>
+      {product && isAdmin && <SupplierPrices product={product} />}
       <section>
         <h3 className="text-[17px] font-black mb-1">Plus de détails</h3>
         {[

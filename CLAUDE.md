@@ -179,9 +179,12 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/admin/listes/:id` | One list and its pack (private) |
 | `/admin/factures` | Factures (private) |
 | `/admin/analytics` | Analytics (private) |
-| `/admin/achats` | Purchase orders (private) |
-| `/admin/achats/nouveau` | Purchase order — new (private) |
-| `/admin/achats/:id` | Purchase order — edit (private) |
+| `/admin/achats` | Achats: drafts, claims, orders, suppliers, arrivals (private, admin) |
+| `/admin/achats/arrivage/:id` | One arrival or return: draft, then finished (private, admin) |
+| `/admin/achats/arrivage/:id/pointage` | Counting it with a phone (private, admin) |
+| `/admin/achats/fournisseurs/:id` | One supplier: his articles, prices, bons (private, admin) |
+| `/admin/achats/nouveau` | Order to a supplier: new (private, admin) |
+| `/admin/achats/:id` | Order to a supplier (private, admin) |
 
 All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and require Firebase Auth; unauthenticated visitors are redirected to `/admin/login`. The `/` storefront routes are fully public. Route paths are defined in `src/App.jsx`; the POS sidebar (`src/components/Layout.jsx`) links to `/admin/*`, the storefront layout (`src/components/StoreLayout.jsx`) links to the root paths.
 
@@ -281,13 +284,13 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 ## Stock Management
 - **One total quantity per product** (shop and depots together). No quantity per depot.
 - Every change goes through `src/lib/stockMoves.js` (`moveStock`, `countProduct` from `useProducts`). It adds or subtracts on the server with `increment()`. **Never write `totalStock` or a variant's `stock` from a value read earlier.**
-- Every change adds a line to `/stockMovements` (type: sale, return, order, order_cancel, receive, count, correction, loss). It is never edited or deleted.
+- Every change adds a line to `/stockMovements` (type: sale, return, order, order_cancel, receive, receive_cancel, supplier_return, count, correction, loss). It is never edited or deleted.
 - `countedAt` missing = never counted: shown "?" / "à compter". Such products can still be sold. A negative total means the count was wrong: "à vérifier".
 - `stockByVariant: false` = colors sharing one code, counted as one total. Use `variantStock()` to know if a color is available.
 - A POS sale is one batch: sale, items, stock and client are saved together.
 - An online order takes stock when it is accepted (`stockTaken`), and gives it back when cancelled or deleted. Packs carry their `components`.
 - Codes: `barcode`, `codes[]` (short codes like `cca5`), `bulkOffers[].code` (boxes, `quantity` units each), variant barcodes. Look them up with `findCode()`.
-- Supplier orders: `quantityReceived` adds up over deliveries. Status goes envoyée → partielle → reçue, or clôturée (no stock change).
+- Supplier orders are received by an arrival (see Achats): `quantityReceived` adds up over deliveries. Status goes envoyée → partielle → reçue, or clôturée (no stock change).
 - `isOutOfStock` is an old field: ignore it.
 
 ## Categories
@@ -348,6 +351,16 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - `planBags()` shares the stock by number: which bags still wait, which arrived book goes where, what to order. `products.hardToFind` warns the parent when ordering.
 - Helpers fill and hand over bags; only a manager cancels one.
 
+## Achats
+- `/arrivals/{id}`: one bon de livraison (`kind: 'in'`) or a return to the supplier (`'return'`). `draft` (saved while typing) → `done` → `cancelled`. Admin only; only a draft can be deleted.
+- Line: `qty`, `listPrice`, `discount` as on the paper; `sell` only when typed. `counts.{line key}` = what the phone counted (`got`, `ok`, `barcode`), written one field at a time so computer and phone can work together. Stock gets `got`, the bon's total uses `qty`.
+- `finish()` in `useArrivalActions` does everything in one transaction: stock, buy prices, new products (hidden until they have a photo), sell prices (`writePrices`), the linked order. Missing pieces = `claim: 'open'` → `received` or `dropped`.
+- `/productCosts/{id}.offers.{supplierId}` = last price of each supplier (`listPrice`, `discount`, `cost`, `code` = his own code). `suppliers.owns` = his publishers, brands or series: the best price is his. `src/lib/purchases.js` (pure): `bestSupplier`, `betterThan`, `ownerOf`, `linkLine`, `sellOf`.
+- Books: the price on the paper is the printed one, so it becomes the sell price; the old one is shown and one tap keeps it. Other articles keep their sell price.
+- `src/lib/readBon.js` reads a computer-made PDF (quantity × price − discount = total finds the columns) or a prepared file: `{ younasser: 'arrivage', supplier, number, date, total, lines: [{ code, name, qty, price, discount }] }`. A scan can't be read.
+- A name that is only close must be confirmed (`check`); a line without a product stops the arrival.
+- Payments to suppliers are not handled yet: waiting for the owner.
+
 ## Factures
 - One document per facture in `/invoices/{year}-{seq}`, number `FA000023/26`. `createInvoice` saves number, facture and bons in one transaction: no gap, no duplicate. The counter is `/counters/invoices-{year}` and restarts each year; its first value is typed once, to continue the old system.
 - Never edited or deleted, only cancelled (admin). The number stays used and its bons can get a new facture. A sale with a facture can't be refunded or deleted before that. The date is always the day it is made.
@@ -358,7 +371,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 ## Back Office Design
 - Blue `#0D47A1`, yellow `#FFC107` (main action, dark text on it), ink `#14213D`, grey text `#52617A`, ground `#F3F6FB`. Font Nunito, heavy weights, large numbers.
 - Computer: blue side menu. Phone: bottom tabs. Touch targets at least 44px. Short animations only (`press`, `item-rise`, `sheet-up` in `src/index.css`).
-- Done so far: menu, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, receiving an order, clients, lists, bags, factures, products. Other pages get it when they are rebuilt.
+- Done so far: menu, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, achats, clients, lists, bags, factures, products. Other pages get it when they are rebuilt.
 
 ## Key Technical Notes
 - Tailwind v4: colors defined in `@theme` block in `src/index.css`

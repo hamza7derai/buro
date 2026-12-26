@@ -1,417 +1,187 @@
-import { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { collection, doc, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { ArrowLeft, X } from 'lucide-react';
 import { db } from '../firebase';
-import { doc, collection, Timestamp, serverTimestamp } from 'firebase/firestore';
-import { useProducts } from '../hooks/useProducts';
-import { useSuppliers } from '../hooks/useSuppliers';
-import { usePurchaseOrders } from '../hooks/usePurchaseOrders';
-import { useAuth } from '../context/AuthContext';
+import AddArticle from '../components/purchases/AddArticle';
+import { money } from '../components/purchases/ArrivalRow';
+import Num from '../components/purchases/Num';
+import SupplierSheet from '../components/purchases/SupplierSheet';
+import { fieldCls, labelCls } from '../components/caisse/styles';
 import { useToast } from '../components/Toast';
+import { useAuth } from '../context/AuthContext';
+import { newArrivalId } from '../hooks/useArrivals';
+import { useProducts } from '../hooks/useProducts';
+import { usePurchaseOrders } from '../hooks/usePurchaseOrders';
+import { useSuppliers } from '../hooks/useSuppliers';
+import { bestSupplier, betterThan } from '../lib/purchases';
 import { printPurchaseOrder } from '../lib/purchaseOrderPdf';
 import { poStatusMeta } from '../lib/purchaseOrderStatus';
-import ReceiveOrder from '../components/ReceiveOrder';
-import { Section, Field, inputCls } from '../components/FormUI';
-import Thumb from '../components/Thumb';
-import BarcodeIcon from '../components/BarcodeIcon';
-import { Search, X, Plus, PackageCheck } from 'lucide-react';
 
-function todayStr() {
-  return new Date().toISOString().slice(0, 10);
+const isoDay = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const itemOf = p => ({ productId: p.id, name: p.name, barcode: p.barcode || '', currentStock: p.totalStock ?? 0, quantityOrdered: 1, isNewProduct: false });
+
+function OrderForm({ order }) {
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const { userData } = useAuth();
+  const { products, costs } = useProducts();
+  const { suppliers } = useSuppliers();
+  const { generateOrderNumber, createPurchaseOrder, updatePurchaseOrder, deletePurchaseOrder, closePurchaseOrder } = usePurchaseOrders();
+  const idRef = useRef(order?.id || doc(collection(db, 'purchaseOrders')).id);
+  const [supplierId, setSupplierId] = useState(order?.supplierId || state?.supplierId || '');
+  const [newName, setNewName] = useState('');
+  const [date, setDate] = useState(() => isoDay(order?.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000) : new Date()));
+  const [items, setItems] = useState(() => (order?.items || state?.items || []).map(i => ({ ...i })));
+  const [notes, setNotes] = useState(order?.notes || '');
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const searchRef = useRef(null);
+
+  const supplier = suppliers.find(x => x.id === supplierId) || null;
+  const status = order?.status || 'brouillon';
+  const meta = poStatusMeta(status);
+  const canReceive = ['envoyée', 'partielle'].includes(status);
+  const setItem = (n, data) => setItems(list => list.map((x, i) => (i === n ? { ...x, ...data } : x)));
+
+  const rows = items.map(item => {
+    const product = products.find(p => p.id === item.productId);
+    const own = product && costs[product.id];
+    const best = product && bestSupplier(product, own, suppliers);
+    return { item, product, best, better: supplier && product ? betterThan(product, own, suppliers, supplier.id) : null, cost: own?.offers?.[supplierId]?.cost || 0 };
+  });
+  // Without a supplier yet: who should get what.
+  const groups = new Map();
+  if (!order) rows.forEach(({ item, best }) => { const k = best?.supplier.id || ''; groups.set(k, { name: best?.supplier.name || '', items: [...(groups.get(k)?.items || []), item] }); });
+  const known = [...groups].filter(([k]) => k);
+  const estimate = supplier && rows.length > 0 && rows.every(r => r.cost > 0) ? rows.reduce((n, r) => n + r.cost * (r.item.quantityOrdered || 0), 0) : 0;
+
+  function add({ product, qty }) {
+    const n = items.findIndex(i => i.productId === product.id);
+    if (n >= 0) toast('Déjà dans la commande'); else setItems(list => [...list, { ...itemOf(product), quantityOrdered: qty || 1 }]);
+    const at = n >= 0 ? n : items.length;
+    setTimeout(() => document.querySelectorAll('[data-qty]')[at]?.focus(), 0);
+  }
+  const addText = text => { const isCode = /^\d{6,}$/.test(text); setItems(list => [...list, { productId: null, name: isCode ? '' : text, barcode: isCode ? text : '', currentStock: null, quantityOrdered: 1, isNewProduct: true }]); };
+
+  const payload = (list, sup, nextStatus, number) => ({
+    orderNumber: number, supplierId: sup?.id || null, supplierName: sup?.name || '', status: nextStatus, notes: notes.trim(),
+    items: list.map(it => ({ productId: it.productId || null, name: it.name.trim(), barcode: it.barcode?.trim() || '', currentStock: it.productId ? it.currentStock ?? 0 : null, quantityOrdered: Number(it.quantityOrdered) || 0, isNewProduct: !it.productId, ...(it.quantityReceived && { quantityReceived: it.quantityReceived }) })),
+    createdAt: Timestamp.fromDate(new Date(`${date}T00:00:00`)), createdBy: userData?.email || userData?.displayName || '',
+  });
+  const problem = !items.length ? 'Ajoutez au moins un article' : items.some(i => !i.name.trim()) ? 'Écrivez le nom de chaque article' : items.some(i => !(i.quantityOrdered > 0)) ? 'Une quantité manque' : '';
+
+  async function run(fn) {
+    if (busy) return;
+    if (problem) { toast(problem, 'error'); return; }
+    setBusy(true);
+    try { await fn(); } catch (err) { console.error(err); toast('Pas enregistré. Réessayez.', 'error'); }
+    setBusy(false);
+  }
+  const write = data => (order ? updatePurchaseOrder(idRef.current, data) : createPurchaseOrder(idRef.current, data));
+  const save = () => run(async () => { await write(payload(items, supplier, status, order?.orderNumber || generateOrderNumber())); toast('Commande enregistrée'); navigate('/admin/achats'); });
+  function print() {
+    if (!problem && !supplier) { toast("Choisissez le fournisseur avant d'envoyer", 'error'); return; }
+    run(async () => {
+      const first = status === 'brouillon';
+      const data = { ...payload(items, supplier, first ? 'envoyée' : status, order?.orderNumber || generateOrderNumber()), ...(first && { sentAt: serverTimestamp() }) };
+      await write(data);
+      printPurchaseOrder({ ...data, id: idRef.current }, supplier);
+      if (!order) navigate(`/admin/achats/${idRef.current}`, { replace: true });
+    });
+  }
+  const split = () => run(async () => {
+    const list = [...groups];
+    for (let i = 0; i < list.length; i += 1) {
+      const [id, g] = list[i];
+      await createPurchaseOrder(doc(collection(db, 'purchaseOrders')).id, payload(g.items, suppliers.find(x => x.id === id), 'brouillon', generateOrderNumber(i)));
+    }
+    toast(`${list.length} commandes préparées`);
+    navigate('/admin/achats');
+  });
+  async function close() {
+    if (!window.confirm('Clôturer ce bon ? Le stock ne changera pas.')) return;
+    try { await closePurchaseOrder(idRef.current); toast('Bon clôturé, stock inchangé'); } catch (err) { console.error(err); toast('Pas enregistré. Réessayez.', 'error'); }
+  }
+  async function remove() {
+    if (!window.confirm('Supprimer cette commande ?')) return;
+    try { await deletePurchaseOrder(idRef.current); navigate('/admin/achats'); } catch (err) { console.error(err); toast('Pas supprimé. Réessayez.', 'error'); }
+  }
+
+  return (
+    <div className="h-full flex flex-col bg-[#F3F6FB] text-[#14213D]">
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <header className="bg-[#0D47A1] text-white px-4 md:px-8 py-4">
+          <div className="max-w-[836px] mx-auto flex flex-wrap items-center gap-2">
+            <Link to="/admin/achats" aria-label="Retour aux achats" className="press w-11 h-11 -ml-2 grid place-items-center"><ArrowLeft size={24} /></Link>
+            <h1 className="flex-1 min-w-[200px] text-[24px] font-black leading-tight">{order ? 'Commande' : 'Nouvelle commande'}{order && <span className="block text-[15px] font-bold text-[#DCE8FA]">{order.orderNumber} · {meta.label}</span>}</h1>
+            {canReceive && <button onClick={() => navigate(`/admin/achats/arrivage/${newArrivalId()}`, { state: { isNew: true, orderId: order.id } })} className="press h-12 px-5 rounded-xl bg-[#FFC107] text-[#14213D] text-[16px] font-black">Recevoir la commande</button>}
+          </div>
+        </header>
+        <main className="max-w-[900px] mx-auto px-3.5 md:px-8 py-5 flex flex-col gap-4">
+          <section className="grid sm:grid-cols-[2fr_1fr] gap-3">
+            <label className={labelCls}>Fournisseur
+              <select aria-label="Fournisseur" value={supplierId} onChange={e => (e.target.value === '+' ? setAdding(true) : setSupplierId(e.target.value))} className={fieldCls}>
+                <option value="">Choisir</option>
+                {newName && !supplier && supplierId && <option value={supplierId}>{newName}</option>}
+                {suppliers.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                <option value="+">+ Nouveau fournisseur</option>
+              </select>
+            </label>
+            <label className={labelCls}>Date<input type="date" value={date} onChange={e => setDate(e.target.value)} className={fieldCls} /></label>
+          </section>
+          {!supplierId && known.length > 0 && (
+            <section className="bg-[#DCE8FA] rounded-2xl p-4 flex flex-col gap-3">
+              <h2 className="text-[17px] font-black">Au meilleur prix</h2>
+              <ul className="text-[16px] font-bold">{[...groups].map(([k, g]) => <li key={k} className="flex justify-between gap-3 py-0.5"><bdi>{g.name || 'Pas encore de fournisseur connu'}</bdi><span className="shrink-0">{g.items.length} article{g.items.length > 1 ? 's' : ''}</span></li>)}</ul>
+              {groups.size > 1 ? <button disabled={busy} onClick={split} className="press self-start min-h-12 px-5 rounded-xl bg-[#0D47A1] text-white text-[16px] font-extrabold">Faire une commande par fournisseur</button>
+                : <button onClick={() => setSupplierId(known[0][0])} className="press self-start min-h-12 px-5 rounded-xl bg-[#0D47A1] text-white text-[16px] font-extrabold">Commander chez <bdi>{known[0][1].name}</bdi></button>}
+            </section>
+          )}
+          <div className="sticky top-2 z-20"><AddArticle supplierId={supplierId} onAdd={add} onNew={addText} inputRef={searchRef} /></div>
+          {rows.length > 0 && (
+            <section className="bg-white rounded-2xl divide-y divide-[#E4EAF4] overflow-hidden">
+              {rows.map(({ item, product, better, best, cost }, n) => (
+                <div key={item.productId || n} className="px-4 md:px-5 py-2.5 flex items-center gap-3">
+                  <div className="flex-1 min-w-0">
+                    {item.productId ? <div className="text-[17px] font-extrabold leading-tight"><bdi>{item.name}</bdi></div>
+                      : <input dir="auto" value={item.name} onChange={e => setItem(n, { name: e.target.value })} placeholder="Nom de l'article" aria-label="Nom de l'article" className={`${fieldCls} !h-11 !text-[17px]`} />}
+                    <div className="text-[15px] font-bold text-[#52617A]">{[product ? `stock ${product.totalStock ?? 0}` : item.barcode, cost > 0 && `${money(cost)} DH`, item.quantityReceived > 0 && `reçu ${item.quantityReceived}`].filter(Boolean).join(' · ')}</div>
+                    {(better || (!supplierId && best)) && (() => { const b = better || best; return <div className={`text-[15px] font-extrabold ${better ? 'text-[#A33B00]' : 'text-[#0D47A1]'}`}>{b.cost > 0 ? <>{better ? 'Moins cher' : 'Le moins cher'} chez <bdi>{b.supplier.name}</bdi> : {money(b.cost)}</> : <>C'est un article de <bdi>{b.supplier.name}</bdi></>}</div>; })()}
+                  </div>
+                  <Num data-qty whole label={`Quantité, ${item.name}`} value={item.quantityOrdered} onChange={quantityOrdered => setItem(n, { quantityOrdered })} onKeyDown={e => e.key === 'Enter' && searchRef.current?.focus()} className="!w-[82px] !h-12 !text-center !text-[20px] !font-black shrink-0" />
+                  <button onClick={() => setItems(list => list.filter((_, i) => i !== n))} aria-label={`Retirer ${item.name}`} className="press w-11 h-11 shrink-0 rounded-xl text-[#52617A] grid place-items-center"><X size={20} /></button>
+                </div>
+              ))}
+            </section>
+          )}
+          <label className={labelCls}>Note pour le fournisseur<textarea dir="auto" rows={2} value={notes} onChange={e => setNotes(e.target.value)} className={`${fieldCls} !h-auto py-3`} /></label>
+          <div className="flex flex-wrap gap-x-5">
+            {canReceive && <button onClick={close} className="press min-h-11 text-[16px] font-extrabold underline">Clôturer sans stock</button>}
+            {order && !order.items?.some(i => i.quantityReceived > 0) && <button onClick={remove} className="press min-h-11 text-[16px] font-extrabold text-[#B3261E] underline">Supprimer la commande</button>}
+          </div>
+        </main>
+      </div>
+      <footer className="shrink-0 bg-white border-t border-[#C9D5E8] px-4 md:px-8 py-3">
+        <div className="max-w-[836px] mx-auto flex flex-wrap items-center gap-2.5">
+          <div className="basis-full sm:basis-auto sm:flex-1 text-[17px] font-extrabold">{items.length} article{items.length > 1 ? 's' : ''}{estimate > 0 && `, environ ${money(estimate)} DH`}</div>
+          <button disabled={busy} onClick={save} className="press flex-1 sm:flex-none h-14 px-5 rounded-2xl border border-[#C9D5E8] text-[16px] font-extrabold disabled:opacity-50">Enregistrer</button>
+          <button disabled={busy} onClick={print} className="press flex-1 sm:flex-none h-14 px-7 rounded-2xl bg-[#FFC107] text-[17px] font-black disabled:opacity-50">Imprimer</button>
+        </div>
+      </footer>
+      {adding && <SupplierSheet onClose={() => setAdding(false)} onSaved={x => { setSupplierId(x.id); setNewName(x.name); }} />}
+    </div>
+  );
 }
 
 export default function PurchaseOrderForm() {
   const { id } = useParams();
-  const isEditing = Boolean(id);
+  const { orders, loading } = usePurchaseOrders();
+  const order = id ? orders.find(o => o.id === id) : null;
   const navigate = useNavigate();
-  const toast = useToast();
-  const { userData } = useAuth();
-  const { products } = useProducts();
-  const { suppliers, addSupplier } = useSuppliers();
-  const { orders, loading: ordersLoading, generateOrderNumber, createPurchaseOrder, updatePurchaseOrder, receivePurchaseOrder, closePurchaseOrder } = usePurchaseOrders();
-
-  const orderIdRef = useRef(id || doc(collection(db, 'purchaseOrders')).id);
-  const orderId = orderIdRef.current;
-  const order = isEditing ? orders.find(o => o.id === id) : null;
-  const initializedRef = useRef(false);
-
-  const [orderNumber, setOrderNumber] = useState('');
-  const [date, setDate] = useState(todayStr());
-  const [supplierId, setSupplierId] = useState('');
-  const [showNewSupplier, setShowNewSupplier] = useState(false);
-  const [newSupplier, setNewSupplier] = useState({ name: '', phone: '', email: '' });
-
-  const location = useLocation();
-  const [items, setItems] = useState(() => (id ? [] : location.state?.items || []));
-  const [search, setSearch] = useState('');
-  const [notes, setNotes] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  const [showReceive, setShowReceive] = useState(false);
-
-  // Generate the order number once for a brand-new order
-  useEffect(() => {
-    if (isEditing || ordersLoading) return;
-    setOrderNumber(prev => prev || generateOrderNumber());
-  }, [isEditing, ordersLoading]);
-
-  // Load an existing order's fields once it arrives from the real-time list
-  useEffect(() => {
-    if (!isEditing || initializedRef.current || !order) return;
-    initializedRef.current = true;
-    setOrderNumber(order.orderNumber || '');
-    setSupplierId(order.supplierId || '');
-    setItems((order.items || []).map(it => ({ ...it })));
-    setNotes(order.notes || '');
-    if (order.createdAt?.seconds) setDate(new Date(order.createdAt.seconds * 1000).toISOString().slice(0, 10));
-  }, [order, isEditing]);
-
-  useEffect(() => {
-    if (isEditing && !ordersLoading && !order) {
-      toast('Bon de commande introuvable', 'error');
-      navigate('/admin/achats');
-    }
-  }, [isEditing, ordersLoading, order]);
-
-  if (isEditing && ordersLoading) {
-    return <div className="h-full flex items-center justify-center bg-[#f5f6fa] text-gray-400">Chargement...</div>;
-  }
-
-  const existingProductIds = new Set(items.filter(it => it.productId).map(it => it.productId));
-  const searchMatches = search.trim()
-    ? products.filter(p =>
-        !existingProductIds.has(p.id) &&
-        (p.name.toLowerCase().includes(search.toLowerCase()) || p.barcode?.toLowerCase().includes(search.toLowerCase()))
-      ).slice(0, 6)
-    : [];
-
-  function addProductItem(p) {
-    setItems(prev => [...prev, {
-      productId: p.id,
-      name: p.name,
-      barcode: p.barcode || '',
-      currentStock: p.totalStock ?? 0,
-      quantityOrdered: 1,
-      isNewProduct: false,
-    }]);
-    setSearch('');
-  }
-
-  function addManualItem() {
-    setItems(prev => [...prev, {
-      productId: null,
-      name: '',
-      barcode: '',
-      currentStock: null,
-      quantityOrdered: 1,
-      isNewProduct: true,
-    }]);
-  }
-
-  function updateItem(index, field, value) {
-    setItems(prev => prev.map((it, i) => i === index ? { ...it, [field]: value } : it));
-  }
-
-  function removeItem(index) {
-    setItems(prev => prev.filter((_, i) => i !== index));
-  }
-
-  async function createSupplierInline() {
-    if (!newSupplier.name.trim()) { toast('Nom du fournisseur requis', 'error'); return; }
-    try {
-      const supId = await addSupplier(newSupplier);
-      setSupplierId(supId);
-      setShowNewSupplier(false);
-      setNewSupplier({ name: '', phone: '', email: '' });
-      toast('Fournisseur ajouté');
-    } catch (err) {
-      console.error(err);
-      toast('Erreur lors de la création du fournisseur', 'error');
-    }
-  }
-
-  function validate() {
-    if (!items.length) { toast('Ajoutez au moins un article', 'error'); return false; }
-    if (items.some(it => !it.name?.trim())) { toast('Renseignez le nom de chaque article', 'error'); return false; }
-    return true;
-  }
-
-  function buildItemsPayload() {
-    return items.map(it => ({
-      productId: it.productId || null,
-      name: it.name.trim(),
-      barcode: it.barcode?.trim() || '',
-      currentStock: it.productId ? (it.currentStock ?? 0) : null,
-      quantityOrdered: Number(it.quantityOrdered) || 0,
-      isNewProduct: !it.productId,
-      ...(it.quantityReceived && { quantityReceived: it.quantityReceived }),
-    }));
-  }
-
-  function buildPayload(status) {
-    const supplier = suppliers.find(s => s.id === supplierId);
-    const itemsPayload = buildItemsPayload();
-    return {
-      orderNumber,
-      supplierId: supplierId || null,
-      supplierName: supplier?.name || '',
-      status,
-      items: itemsPayload,
-      notes: notes.trim(),
-      createdAt: Timestamp.fromDate(new Date(`${date}T00:00:00`)),
-      createdBy: userData?.email || userData?.displayName || '',
-    };
-  }
-
-  async function handleSaveDraft() {
-    if (!validate()) return;
-    setSaving(true);
-    try {
-      const status = isEditing ? (order?.status || 'brouillon') : 'brouillon';
-      const payload = buildPayload(status);
-      if (isEditing) await updatePurchaseOrder(orderId, payload);
-      else await createPurchaseOrder(orderId, payload);
-      toast('Brouillon enregistré');
-      navigate('/admin/achats');
-    } catch (err) {
-      console.error(err);
-      toast("Erreur lors de l'enregistrement", 'error');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleGeneratePdf() {
-    if (!validate()) return;
-    if (!supplierId) { toast('Choisissez le fournisseur avant d\'envoyer', 'error'); return; }
-    setSaving(true);
-    try {
-      const isFirstSend = !isEditing || order?.status === 'brouillon';
-      const status = isFirstSend ? 'envoyée' : (order?.status || 'envoyée');
-      const payload = buildPayload(status);
-      if (isFirstSend) payload.sentAt = serverTimestamp();
-
-      if (isEditing) await updatePurchaseOrder(orderId, payload);
-      else await createPurchaseOrder(orderId, payload);
-
-      const supplier = suppliers.find(s => s.id === supplierId);
-      printPurchaseOrder({ ...payload, orderNumber, id: orderId }, supplier);
-
-      toast('Bon de commande généré');
-      if (!isEditing) navigate(`/admin/achats/${orderId}`);
-    } catch (err) {
-      console.error(err);
-      toast('Erreur lors de la génération du PDF', 'error');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleClose() {
-    if (!window.confirm('Clôturer ce bon ? Le stock ne changera pas.')) return;
-    try {
-      await closePurchaseOrder(orderId);
-      toast('Bon clôturé, stock inchangé');
-    } catch (err) {
-      console.error(err);
-      toast('Erreur lors de la clôture', 'error');
-    }
-  }
-
-  const canReceive = order?.status === 'envoyée' || order?.status === 'partielle';
-  const meta = order ? poStatusMeta(order.status) : null;
-
-  return (
-    <div className="h-full w-full flex flex-col bg-[#f5f6fa]">
-      <div className="flex-1 overflow-y-auto">
-        <div className="max-w-3xl mx-auto p-5 flex flex-col gap-4">
-          <div className="shrink-0 flex flex-wrap items-center gap-3">
-            <h1 className="text-xl font-bold text-[#1a1a2e]">{isEditing ? 'Bon de commande' : 'Nouveau bon de commande'}</h1>
-            {meta && <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${meta.cls}`}>{meta.label}</span>}
-            {canReceive && (
-              <button onClick={handleClose} className="ml-auto px-3 py-2 rounded-lg text-[13px] font-semibold text-gray-600 hover:bg-gray-200">
-                Clôturer sans stock
-              </button>
-            )}
-            {canReceive && (
-              <button
-                onClick={() => setShowReceive(true)}
-                className="px-4 py-2 rounded-lg bg-[#22c55e] hover:brightness-110 text-white font-semibold text-[13px] transition-all flex items-center gap-2 shrink-0"
-              >
-                <PackageCheck size={15} /> Réceptionner la commande
-              </button>
-            )}
-          </div>
-
-          {/* TOP — Informations de la commande */}
-          <Section title="Informations de la commande">
-            <div className="flex gap-4">
-              <Field label="N° de commande">
-                <input value={orderNumber} readOnly className={`${inputCls} font-mono bg-gray-100 cursor-not-allowed`} />
-              </Field>
-              <Field label="Date">
-                <input type="date" value={date} onChange={e => setDate(e.target.value)} className={inputCls} />
-              </Field>
-            </div>
-            <Field label="Fournisseur">
-              <select
-                value={supplierId}
-                onChange={e => {
-                  if (e.target.value === '__new__') { setShowNewSupplier(true); return; }
-                  setSupplierId(e.target.value);
-                }}
-                className={inputCls}
-              >
-                <option value="">Sélectionner un fournisseur...</option>
-                {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                <option value="__new__">+ Nouveau fournisseur</option>
-              </select>
-              {showNewSupplier && (
-                <div className="mt-2 flex flex-col gap-2 bg-gray-50 border border-gray-200 rounded-lg p-3">
-                  <input value={newSupplier.name} onChange={e => setNewSupplier(s => ({ ...s, name: e.target.value }))} placeholder="Nom du fournisseur" className={inputCls} autoFocus />
-                  <div className="flex gap-2">
-                    <input value={newSupplier.phone} onChange={e => setNewSupplier(s => ({ ...s, phone: e.target.value }))} placeholder="Téléphone" className={`${inputCls} flex-1`} />
-                    <input value={newSupplier.email} onChange={e => setNewSupplier(s => ({ ...s, email: e.target.value }))} placeholder="Email" className={`${inputCls} flex-1`} />
-                  </div>
-                  <div className="flex gap-2 justify-end">
-                    <button type="button" onClick={() => { setShowNewSupplier(false); setNewSupplier({ name: '', phone: '', email: '' }); }} className="px-3 py-2 text-[12px] font-medium text-gray-500 hover:text-[#1a1a2e]">Annuler</button>
-                    <button type="button" onClick={createSupplierInline} className="px-3 py-2 rounded-lg bg-[#22c55e] text-white text-[12px] font-semibold">Enregistrer</button>
-                  </div>
-                </div>
-              )}
-            </Field>
-          </Section>
-
-          {/* MIDDLE — Articles à commander */}
-          <Section title="Articles à commander">
-            <Field label="Rechercher un produit existant">
-              <div className="relative">
-                <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5">
-                  <Search size={15} className="text-gray-400" />
-                  <input
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                    placeholder="Rechercher un produit existant..."
-                    className="flex-1 bg-transparent text-[14px] text-[#1a1a2e] outline-none placeholder:text-gray-400"
-                  />
-                </div>
-                {searchMatches.length > 0 && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl z-10 max-h-[260px] overflow-y-auto">
-                    {searchMatches.map(p => {
-                      const stock = p.totalStock ?? 0;
-                      const min = p.lowStockThreshold ?? 3;
-                      const stockCls = stock <= 0 ? 'bg-[#ef4444]/15 text-[#ef4444]' : stock <= min ? 'bg-[#F5A623]/15 text-[#F5A623]' : 'bg-[#22c55e]/15 text-[#22c55e]';
-                      return (
-                        <div key={p.id} onClick={() => addProductItem(p)} className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-gray-50 border-b border-gray-100 last:border-b-0">
-                          <Thumb src={p.mainImage} className="w-9 h-9" />
-                          <div className="flex-1 min-w-0">
-                            <div className="text-[13px] text-[#1a1a2e] font-medium truncate">{p.name}</div>
-                            <div className="flex items-center gap-1 text-[11px] text-gray-400 font-mono">
-                              <BarcodeIcon className="w-3.5 h-3" /> {p.barcode || '—'}
-                            </div>
-                          </div>
-                          <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${stockCls}`}>{stock} en stock</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </Field>
-
-            {items.length === 0 ? (
-              <p className="text-[13px] text-gray-400 text-center py-6">Aucun article. Recherchez un produit ci-dessus pour commencer.</p>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {items.map((it, index) => {
-                  const product = it.productId ? products.find(p => p.id === it.productId) : null;
-                  return (
-                    <div key={index} className="flex items-center gap-3 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5">
-                      <Thumb src={product?.mainImage} className="w-10 h-10" />
-                      <div className="flex-1 min-w-0 flex flex-col gap-1">
-                        {it.isNewProduct ? (
-                          <input value={it.name} onChange={e => updateItem(index, 'name', e.target.value)} placeholder="Nom de l'article" className={`${inputCls} py-1.5 text-[13px]`} />
-                        ) : (
-                          <span className="text-[13px] font-medium text-[#1a1a2e] truncate">{it.name}</span>
-                        )}
-                        {it.isNewProduct ? (
-                          <input value={it.barcode} onChange={e => updateItem(index, 'barcode', e.target.value)} placeholder="Code barre (optionnel)" className={`${inputCls} py-1 text-[12px] font-mono`} />
-                        ) : it.barcode ? (
-                          <div className="flex items-center gap-1 text-[11px] text-gray-400 font-mono">
-                            <BarcodeIcon className="w-3.5 h-3" /> {it.barcode}
-                          </div>
-                        ) : null}
-                      </div>
-
-                      {!it.isNewProduct && (
-                        <div className="text-center shrink-0 w-16">
-                          <div className="text-[10px] text-gray-400 uppercase tracking-wider">Stock</div>
-                          <div className={`text-[13px] font-mono font-semibold ${(it.currentStock ?? 0) <= 0 ? 'text-[#ef4444]' : 'text-[#1a1a2e]'}`}>{it.currentStock ?? 0}</div>
-                        </div>
-                      )}
-
-                      <div className="shrink-0 w-20">
-                        <div className="text-[10px] text-gray-400 uppercase tracking-wider mb-0.5">Quantité</div>
-                        <input
-                          type="number"
-                          min={1}
-                          value={it.quantityOrdered}
-                          onChange={e => updateItem(index, 'quantityOrdered', parseInt(e.target.value) || 0)}
-                          className="w-full bg-white border border-gray-200 rounded-lg px-2 py-1.5 font-mono text-[12px] text-center text-[#1a1a2e] outline-none focus:border-[#F5A623]"
-                        />
-                      </div>
-
-                      <button onClick={() => removeItem(index)} className="text-gray-400 hover:text-[#ef4444] shrink-0"><X size={15} /></button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <button type="button" onClick={addManualItem} className="flex items-center gap-1 text-[12px] font-semibold text-[#2563eb] hover:underline self-start">
-              <Plus size={12} /> Ajouter un article manuellement
-            </button>
-          </Section>
-
-          {/* Notes */}
-          <Section title="Notes">
-            <Field label="Notes ou instructions pour le fournisseur">
-              <textarea
-                value={notes}
-                onChange={e => setNotes(e.target.value)}
-                className={`${inputCls} resize-none !h-24 py-3`}
-                placeholder="Instructions particulières, conditions de livraison..."
-              />
-            </Field>
-          </Section>
-        </div>
-      </div>
-
-      {/* Bottom bar */}
-      <div className="shrink-0 bg-white border-t border-gray-200 px-6 py-4 flex items-center justify-between gap-4">
-        <button onClick={() => navigate('/admin/achats')} className="px-5 py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[14px] hover:bg-gray-50 transition-colors">
-          Annuler
-        </button>
-        <span className="text-[13px] text-gray-500 font-medium">
-          {items.length} article{items.length !== 1 ? 's' : ''}
-        </span>
-        <div className="flex gap-3">
-          <button onClick={handleSaveDraft} disabled={saving} className="px-5 py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[14px] hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
-            Enregistrer brouillon
-          </button>
-          <button onClick={handleGeneratePdf} disabled={saving} className="px-6 py-2.5 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-semibold text-[14px] transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
-            {saving ? 'Génération...' : 'Générer PDF'}
-          </button>
-        </div>
-      </div>
-
-      {showReceive && (
-        <ReceiveOrder
-          order={{ id: orderId, orderNumber, supplierName: order?.supplierName || '', items: order.items }}
-          onReceive={receivePurchaseOrder}
-          onDone={savedItems => { setItems(savedItems); setShowReceive(false); }}
-          onClose={() => setShowReceive(false)}
-        />
-      )}
-    </div>
-  );
+  const missing = !!id && !loading && !order;
+  useEffect(() => { if (missing) navigate('/admin/achats', { replace: true }); }, [missing]);
+  if (loading || missing) return <div className="h-full grid place-items-center bg-[#F3F6FB] text-[17px] font-bold text-[#52617A]">Chargement...</div>;
+  return <OrderForm key={id || 'new'} order={order} />;
 }
