@@ -72,6 +72,7 @@ export function usePacks() {
         unitPrice: item.unitPrice || 0,
         isRequired: item.isRequired !== false,
         isRemovable: item.isRemovable === true,
+        lock: item.lock ?? null, // true or false when someone chose, see isLocked()
         order: index,
         listText: item.listText || '', // the line as written by the school
         check: item.check === true, // product guessed, not confirmed yet

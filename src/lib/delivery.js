@@ -1,20 +1,18 @@
-// Simple cutoff-based delivery estimate — no courier/route calculation.
-const CUTOFF_HOUR = 15;
+// Prices kept in /settings/delivery, changed in Commandes. `cities`: the delivery
+// company for the rest of Morocco is on. The client pays the whole price.
+export const DELIVERY = { home: 15, cities: false, city: 35, far: 45 };
+export const HOME_CITY = 'Marrakech';
+export const CITIES = ['Agadir', 'Casablanca', 'El Jadida', 'Essaouira', 'Fès', 'Kénitra', 'Meknès', 'Mohammedia', 'Rabat', 'Safi', 'Salé', 'Tanger', 'Témara', 'Tétouan'];
+export const OTHER = 'Autre ville';
 
-function isBeforeCutoff() {
-  return new Date().getHours() < CUTOFF_HOUR;
+export function deliveryFee(prices, method, city) {
+  if (method === 'pickup') return 0;
+  if (city === HOME_CITY) return prices.home;
+  return CITIES.includes(city) ? prices.city : prices.far;
 }
 
-export function getDeliveryCardLabel() {
-  return isBeforeCutoff() ? "🛵 Livré aujourd'hui" : '🛵 Livré demain';
-}
-
-export function getDeliveryDetailMessage() {
-  return isBeforeCutoff()
-    ? "🛵 Commandez avant 15h, livré aujourd'hui à Marrakech"
-    : '🛵 Commandez maintenant, livré demain';
-}
-
-export function getDeliveryEstimateWord() {
-  return isBeforeCutoff() ? "aujourd'hui" : 'demain';
+// 06 12 34 56 78, +212 6 12..., 00212612... → 0612345678. Empty when it is wrong.
+export function cleanPhone(text) {
+  const n = String(text || '').replace(/\D/g, '').replace(/^(00)?212/, '0').replace(/^00/, '0');
+  return /^0[5-8]\d{8}$/.test(n) ? n : '';
 }

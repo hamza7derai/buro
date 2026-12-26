@@ -28,6 +28,7 @@ export default function StoreLayout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [searching, setSearching] = useState(false);
+  const [page, setPage] = useState(null); // { title, bar, search }, set by usePage
   const category = pathname.match(/^\/categories\/([^/]+)/)?.[1];
   const inside = category ? tree.find(c => (c.slug || c.id) === category)?.name || 'Catégories' : '';
   const home = pathname === '/';
@@ -45,8 +46,9 @@ export default function StoreLayout() {
         <div className="lg:hidden h-[60px] flex items-center px-2">
           {category
             ? <><button onClick={() => navigate('/categories')} aria-label="Toutes les catégories" className="press w-11 h-11 grid place-items-center text-white"><ArrowLeft size={26} /></button><span className="flex-1 min-w-0 truncate text-[18px] font-extrabold text-white">{inside}</span></>
+            : page?.title ? <><button onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/'))} aria-label="Retour" className="press w-11 h-11 shrink-0 grid place-items-center text-white"><ArrowLeft size={26} /></button><h1 className="flex-1 min-w-0 text-[20px] font-black text-white leading-[1.1] line-clamp-2"><bdi>{page.title}</bdi></h1></>
             : <>{deep && <button onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/'))} aria-label="Retour" className="press w-11 h-11 grid place-items-center text-white"><ArrowLeft size={26} /></button>}<Logo className="flex-1 px-2 text-[27px]" /></>}
-          {!home && <button onClick={() => setSearching(true)} aria-label="Rechercher" className="press w-11 h-11 grid place-items-center text-white"><Search size={25} strokeWidth={2.3} /></button>}
+          {!home && page?.search !== false && <button onClick={() => setSearching(true)} aria-label="Rechercher" className="press w-11 h-11 grid place-items-center text-white"><Search size={25} strokeWidth={2.3} /></button>}
           <Link to="/panier" aria-label={`Panier, ${cartCount} article${cartCount > 1 ? 's' : ''}`} className="press relative w-11 h-11 grid place-items-center text-white"><ShoppingCart size={26} /><Count n={cartCount} /></Link>
         </div>
         {/* Computer */}
@@ -67,10 +69,10 @@ export default function StoreLayout() {
         </div>
       </nav>
 
-      <main className="flex-1 w-full max-w-[1248px] mx-auto lg:px-6"><Outlet context={{ openSearch: () => setSearching(true) }} /></main>
-      <StoreFooter />
+      <main className="flex-1 w-full max-w-[1248px] mx-auto lg:px-6"><Outlet context={{ openSearch: () => setSearching(true), setPage }} /></main>
+      <div className={page?.bar ? 'hidden lg:block' : ''}><StoreFooter /></div>
 
-      <nav aria-label="Menu" className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-bord grid grid-cols-5 px-1 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))]">
+      <nav aria-label="Menu" hidden={!!page?.bar} className="lg:hidden [&[hidden]]:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-bord grid grid-cols-5 px-1 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))]">
         {TABS.map(t => (
           <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `press min-h-[52px] flex flex-col items-center justify-center gap-0.5 text-[12px] ${isActive ? 'text-blue font-black' : 'text-txt-2 font-bold'}`}>
             {({ isActive }) => <><span className="relative"><t.icon size={24} strokeWidth={isActive ? 2.6 : 2} />{t.to === '/profil' && favCount > 0 && <span className="absolute -top-1 -right-1.5 w-2.5 h-2.5 rounded-full bg-[#FFC107]" />}</span>{t.label}</>}

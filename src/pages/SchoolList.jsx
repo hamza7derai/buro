@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { collection, getDocs, orderBy, query } from 'firebase/firestore';
-import { ArrowLeft, Check, Plus, Printer, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, Lock, LockOpen, Plus, Printer, Trash2 } from 'lucide-react';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { usePacks } from '../hooks/usePacks';
@@ -11,12 +11,12 @@ import { useToast } from '../components/Toast';
 import PickProduct from '../components/lists/PickProduct';
 import { printList } from '../components/lists/printList';
 import { formatPrice } from '../lib/pricing';
-import { itemOf, mergeLines, packTotals, shortGrade, withPrices } from '../lib/schoolLists';
+import { isLocked, itemOf, mergeLines, packTotals, shortGrade, withPrices } from '../lib/schoolLists';
 
 const noProduct = i => !i.productId && !i.unitPrice; // an old typed line with a price is fine
 const ready = i => !noProduct(i) && !i.check;
 
-function Line({ item, canEdit, onChange, onPick, onRemove }) {
+function Line({ item, locked, canEdit, onChange, onPick, onRemove }) {
   const missing = noProduct(item);
   return (
     <li className={`bg-white rounded-2xl p-3 flex items-center gap-3 ${missing || item.check ? 'ring-2 ring-[#FFC107]' : ''}`}>
@@ -29,6 +29,7 @@ function Line({ item, canEdit, onChange, onPick, onRemove }) {
       {canEdit && item.check && !missing && <button onClick={() => onChange({ check: false })} aria-label={`${item.name} est correct`} className="press w-11 h-11 shrink-0 rounded-xl bg-[#FFC107] grid place-items-center"><Check size={22} /></button>}
       {canEdit ? (
         <>
+          <button onClick={() => onChange({ lock: !locked })} aria-pressed={locked} aria-label={locked ? `${item.listText || item.name} : obligatoire` : `${item.listText || item.name} : au choix du parent`} title={locked ? 'Obligatoire sur le site' : 'Le parent peut le décocher'} className={`press w-11 h-11 shrink-0 rounded-xl grid place-items-center ${locked ? 'bg-[#14213D] text-white' : 'bg-[#EAF0FA] text-[#0D47A1]'}`}>{locked ? <Lock size={19} /> : <LockOpen size={19} />}</button>
           <input inputMode="numeric" value={item.quantity} aria-label={`Quantité de ${item.listText || item.name}`} onFocus={e => e.target.select()} onChange={e => { const v = parseInt(e.target.value.replace(/\D/g, ''), 10); onChange({ quantity: v > 0 ? Math.min(v, 999) : '' }); }} className="w-14 h-11 shrink-0 rounded-xl border border-[#C9D5E8] text-center text-[18px] font-extrabold tabular-nums outline-none focus:border-[#0D47A1]" />
           <button onClick={onRemove} aria-label={`Supprimer ${item.listText || item.name}`} className="press w-9 h-11 shrink-0 grid place-items-center text-[#52617A]"><Trash2 size={19} /></button>
         </>
@@ -125,8 +126,9 @@ export default function SchoolList() {
           {isAdmin && items.length > 0 && <p className="mb-2.5 text-[16px] font-extrabold">{todo ? <span className="text-[#A33B00]">{todo} ligne{todo > 1 ? 's' : ''} à vérifier, en jaune</span> : <span className="text-[#1B6B3A]">Toutes les lignes ont leur produit</span>}</p>}
           {isAdmin && unpriced > 0 && <p className="mb-2.5 bg-[#FFF1C2] rounded-xl px-4 py-3 text-[15px] font-extrabold">{unpriced} article{unpriced > 1 ? 's' : ''} sans prix : le total est trop bas. Mettez le prix dans Produits, il s'ajoute ici tout seul.</p>}
           {!items.length && <p className="bg-white rounded-2xl p-6 text-center text-[16px] font-bold text-[#52617A]">Pas encore d'articles.</p>}
+          {isAdmin && items.length > 0 && <p className="mb-2.5 text-[15px] font-bold text-[#52617A]">Cadenas fermé : obligatoire. Ouvert : le parent peut le décocher ou le changer sur le site.</p>}
           <ul className="flex flex-col gap-2">
-            {items.map((i, n) => <Line key={i.id || `${n}-${i.listText}`} item={i} canEdit={isAdmin} onChange={d => change(n, d)} onPick={() => setPicking(n)} onRemove={() => set(items.filter((_, x) => x !== n))} />)}
+            {items.map((i, n) => <Line key={i.id || `${n}-${i.listText}`} item={i} locked={isLocked(i, products.find(p => p.id === i.productId))} canEdit={isAdmin} onChange={d => change(n, d)} onPick={() => setPicking(n)} onRemove={() => set(items.filter((_, x) => x !== n))} />)}
           </ul>
           {isAdmin && <button onClick={() => setPicking('new')} className="press mt-2.5 w-full h-14 rounded-2xl border-2 border-dashed border-[#0D47A1] text-[#0D47A1] text-[17px] font-extrabold flex items-center justify-center gap-2"><Plus size={21} /> Ajouter un article</button>}
         </section>

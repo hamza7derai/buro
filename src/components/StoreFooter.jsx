@@ -1,3 +1,4 @@
+import { useDelivery } from '../hooks/useDelivery';
 import { Clock, Mail, MapPin, Phone, Truck } from 'lucide-react';
 import { STORE_ADDRESS, STORE_HOURS, STORE_MAP_URL, buildWhatsAppLink } from '../lib/contact';
 
@@ -35,6 +36,7 @@ const line = 'flex items-start gap-2.5 min-h-8 text-[16px] font-semibold leading
 const button = 'press flex-1 lg:flex-none h-[50px] px-6 rounded-[13px] flex items-center justify-center text-[16px] font-extrabold whitespace-nowrap';
 
 export default function StoreFooter() {
+  const { cities } = useDelivery();
   return (
     <footer className="bg-surface-2 mt-10 pb-[84px] lg:pb-0">
       <div className="max-w-[1248px] mx-auto px-5 lg:px-6 py-8 lg:py-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-7">
@@ -46,7 +48,7 @@ export default function StoreFooter() {
         <div className="flex flex-col gap-1.5 text-txt-2">
           <span className={line}><MapPin size={20} className="shrink-0 text-blue" /> {STORE_ADDRESS}</span>
           <span className={line}><Clock size={20} className="shrink-0 text-blue" /> {STORE_HOURS}</span>
-          <span className={line}><Truck size={20} className="shrink-0 text-blue" /> Livraison à Marrakech, paiement à la livraison</span>
+          <span className={line}><Truck size={20} className="shrink-0 text-blue" /> Livraison {cities ? 'partout au Maroc' : 'à Marrakech'}, paiement à la livraison</span>
           <a href="tel:+212706447525" className={line}><Phone size={20} className="shrink-0 text-blue" /> 07 06 44 75 25</a>
           <a href="mailto:contact@younasser.ma" className={line}><Mail size={20} className="shrink-0 text-blue" /> contact@younasser.ma</a>
         </div>

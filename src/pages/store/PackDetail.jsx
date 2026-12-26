@@ -1,17 +1,20 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ShoppingCart, Gift, Lock, Check } from 'lucide-react';
-import { db } from '../../firebase';
+import { Check, Lock } from 'lucide-react';
 import { doc, getDoc, onSnapshot, collection, query, orderBy, where, limit } from 'firebase/firestore';
-import { useProducts } from '../../hooks/useProducts';
-import { useCategories } from '../../hooks/useCategories';
+import { db } from '../../firebase';
 import { useCart } from '../../context/CartContext';
-import { useToast } from '../../components/Toast';
-import { formatPrice } from '../../lib/pricing';
-import { packTotals, withPrices } from '../../lib/schoolLists';
-import ProductCard from '../../components/store/ProductCard';
-import CachedImage from '../../components/CachedImage';
-import PageTransition from '../../components/PageTransition';
+import { usePage } from '../../hooks/usePage';
+import { useProducts } from '../../hooks/useProducts';
+import { useShopTree } from '../../hooks/useShopTree';
+import { bar, h1, h2, lineBtn, note, out, Picture, primary } from '../../components/store/ui';
+import Sheet from '../../components/caisse/Sheet';
+import { Skeleton } from '../../components/Skeleton';
+import { formatPrice, getPrice } from '../../lib/pricing';
+import { bagOffers, isLocked, packTotals, shortGrade, swapOptions, withPrices } from '../../lib/schoolLists';
+import { linkTo, pathOf } from '../../lib/shop';
+
+const cents = n => Math.round(n * 100) / 100;
 
 function usePackDetail(slugOrId) {
   const [pack, setPack] = useState(null);
@@ -80,193 +83,138 @@ function usePackDetail(slugOrId) {
   return { pack, items, loading, notFound };
 }
 
+const Price = ({ value, off }) => <span className={`text-[17px] font-black whitespace-nowrap ${off ? 'line-through' : ''}`}>{value > 0 ? formatPrice(value) : <span className="text-[14px] font-extrabold text-txt-2">En boutique</span>}</span>;
+const Words = ({ item, off }) => <span className="flex-1 min-w-0"><span className={`block text-[17px] font-extrabold leading-snug ${off ? 'line-through' : ''}`}><bdi>{[item.name || item.listText, item.variantLabel].filter(Boolean).join(' ')}</bdi></span>{item.quantity > 1 && <span className="block text-[15px] font-semibold text-txt-2">{item.quantity} pièces</span>}</span>;
+
 export default function PackDetail() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const toast = useToast();
-  const { pack: stored, items: storedItems, loading, notFound } = usePackDetail(slug);
-  const { products: allProducts, variantBarcodeIndex } = useProducts();
-  const items = useMemo(() => withPrices(storedItems, allProducts, variantBarcodeIndex), [storedItems, allProducts, variantBarcodeIndex]);
-  const pack = useMemo(() => stored && (items.length ? { ...stored, ...packTotals(items, stored) } : stored), [stored, items]);
-  const { getCategoryName } = useCategories();
+  const { pack, items: stored, loading, notFound } = usePackDetail(slug);
+  const { products, variantBarcodeIndex } = useProducts();
+  const { tree } = useShopTree();
   const { addToCart } = useCart();
+  const [out_, setOut] = useState({}); // item id → left out
+  const [swaps, setSwaps] = useState({}); // item id → product id
+  const [kid, setKid] = useState('');
+  const [bagIn, setBagIn] = useState(false);
+  const [swapping, setSwapping] = useState(null);
 
-  const [checked, setChecked] = useState({});
+  const title = pack ? [shortGrade(pack.grade), pack.schoolName].filter(Boolean).join(', ') || pack.name : '';
+  const heading = pack?.schoolId ? title : pack?.name || '';
+  usePage(heading || 'Liste scolaire', { bar: !!pack });
+  const byId = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
 
-  useEffect(() => {
-    const initial = {};
-    items.forEach(item => { initial[item.id] = true; });
-    setChecked(initial);
-  }, [storedItems]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Prices of today, and the article the parent took in place of another.
+  const items = useMemo(() => withPrices(stored, products, variantBarcodeIndex).map(i => {
+    const asked = byId.get(i.productId);
+    const taken = byId.get(swaps[i.id]);
+    const locked = isLocked(i, asked);
+    return { ...i, locked, options: locked ? [] : swapOptions(asked, products, kid), ...(taken && !locked && { asked: i.name, productId: taken.id, variantId: null, variantLabel: '', name: taken.name, image: taken.mainImage || '', unitPrice: getPrice(taken).price }), image: (taken && !locked ? taken.mainImage : i.image || asked?.mainImage) || '', book: !!asked?.isManuel || i.category === 'Manuels scolaires' };
+  }), [stored, products, variantBarcodeIndex, byId, swaps, kid]);
 
-  const groups = useMemo(() => {
-    const order = [];
-    const byCategory = new Map();
-    items.forEach(item => {
-      const cat = item.category || 'Autres';
-      if (!byCategory.has(cat)) {
-        byCategory.set(cat, []);
-        order.push(cat);
-      }
-      byCategory.get(cat).push(item);
-    });
-    return order.map(cat => ({ category: cat, entries: byCategory.get(cat) }));
-  }, [items]);
-
-  const selectedCount = items.reduce((sum, item) => sum + (checked[item.id] !== false ? (item.quantity || 1) : 0), 0);
-  const selectedTotal = items.reduce((sum, item) => sum + (checked[item.id] !== false ? (item.quantity || 1) * (item.unitPrice || 0) : 0), 0);
-
-  function toggleItem(item) {
-    if (item.isRemovable !== true) return;
-    setChecked(prev => ({ ...prev, [item.id]: !(prev[item.id] !== false) }));
+  if (loading) return <div className="px-4 lg:px-0 pt-6 flex flex-col gap-4">{[1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-[74px]" />)}</div>;
+  if (notFound || !pack || pack.status === 'draft') {
+    return <div className="px-4 py-16 flex flex-col items-center gap-5 text-center"><p className="text-[24px] font-black">Cette liste n'est pas en ligne</p><Link to="/packs" className={primary}>Voir les écoles</Link></div>;
   }
 
-  function handleAddToCart() {
-    if (selectedCount === 0) {
-      toast('Sélectionnez au moins un article', 'error');
-      return;
-    }
+  const totals = packTotals(withPrices(stored, products, variantBarcodeIndex), pack);
+  const ratio = totals.totalItemsPrice > 0 ? Math.min(1, totals.packPrice / totals.totalItemsPrice) : 1; // discount of the pack
+  const kept = items.filter(i => i.locked || !out_[i.id]);
+  const full = cents(kept.reduce((s, i) => s + (i.quantity || 1) * (i.unitPrice || 0), 0));
+  const offers = bagOffers(pack, products, kid);
+  const bag = offers[0];
+  const withBag = bagIn && bag && !bag.hasVariants;
+  const listPrice = cents(full * ratio);
+  const total = listPrice + (withBag ? getPrice(bag).price : 0);
+  const count = kept.length + (withBag ? 1 : 0);
+  const books = items.filter(i => i.book);
+  const supplies = items.filter(i => !i.book);
+  const bagHome = bag && (([main, sub]) => { const c = tree.find(x => x.id === main || x.name === main); const s = c?.children.find(x => x.id === sub || x.name === sub); return c ? linkTo(c, s) : '/recherche?q=sac'; })(pathOf(bag));
+  const swapItem = items.find(i => i.id === swapping);
+  const askedProduct = swapItem && byId.get(stored.find(i => i.id === swapping)?.productId);
+
+  function add() {
+    if (!kept.length) return;
+    const linked = kept.filter(i => i.productId);
+    const typed = kept.filter(i => !i.productId);
     addToCart(
-      { id: pack.id, slug: pack.slug, name: pack.name, mainImage: pack.mainImage },
-      null, 1, selectedTotal,
-      items.filter(i => checked[i.id] !== false && i.productId)
-        .map(i => ({ productId: i.productId, variantId: i.variantId || null, quantity: i.quantity || 1, unitPrice: i.unitPrice || 0 })),
-      items.filter(i => checked[i.id] !== false && !i.productId).reduce((s, i) => s + (i.quantity || 1) * (i.unitPrice || 0), 0)
+      { id: pack.id, slug: pack.slug, name: pack.schoolId ? `Liste ${heading}` : pack.name, mainImage: pack.mainImage }, null, 1, listPrice,
+      linked.map(i => ({ productId: i.productId, variantId: i.variantId || null, quantity: i.quantity || 1, unitPrice: i.unitPrice || 0, name: [i.name, i.variantLabel].filter(Boolean).join(' ') })),
+      typed.reduce((s, i) => s + (i.quantity || 1) * (i.unitPrice || 0), 0),
+      { kid, ratio, lines: kept.length, typedLines: typed.map(i => ({ name: i.name || i.listText, quantity: i.quantity || 1 })), leftOut: items.filter(i => !i.locked && out_[i.id]).map(i => i.name || i.listText) },
     );
-    toast('Pack ajouté au panier', 'success');
+    if (withBag) addToCart(bag);
+    navigate('/panier');
   }
 
-  if (loading) {
-    return <PageTransition className="px-4 py-20 text-center text-[13px] text-txt-3">Chargement...</PageTransition>;
-  }
-
-  if (notFound || !pack) {
-    return (
-      <PageTransition className="flex flex-col items-center justify-center gap-3 px-4 py-20 text-center">
-        <Gift size={40} className="text-txt-3" />
-        <h1 className="text-lg font-bold text-txt-1">Pack introuvable</h1>
-        <Link to="/packs" className="mt-2 bg-blue text-white text-[13px] font-semibold px-5 py-2.5 rounded-xl hover:opacity-90 transition-opacity">
-          Retour aux packs
-        </Link>
-      </PageTransition>
-    );
-  }
-
-  const upsellProducts = (pack.upsellProductIds || [])
-    .map(pid => allProducts.find(p => p.id === pid))
-    .filter(Boolean);
+  const row = item => {
+    const off = !item.locked && !!out_[item.id];
+    const picture = <Picture src={item.image} book={item.book} className={`w-[52px] h-[58px] ${off ? 'opacity-50' : ''}`} />;
+    const price = <Price value={(item.quantity || 1) * (item.unitPrice || 0)} off={off} />;
+    return item.locked
+      ? <li key={item.id} className="min-h-[78px] py-2.5 border-t border-bord flex items-center gap-3"><span className="w-[30px] shrink-0 grid place-items-center text-txt-2" title="Obligatoire"><Lock size={22} /><span className="sr-only">Obligatoire</span></span>{picture}<Words item={item} />{price}</li>
+      : (
+        <li key={item.id} className="border-t border-bord flex items-center gap-2">
+          <button aria-pressed={!off} onClick={() => setOut(o => ({ ...o, [item.id]: !off }))} className="flex-1 min-w-0 min-h-[82px] py-2.5 flex items-center gap-3 text-left">
+            <span className={`w-[30px] h-[30px] shrink-0 rounded-[9px] border-2 grid place-items-center text-white ${off ? 'border-[#8A9BB5]' : 'bg-[#0D47A1] border-[#0D47A1]'}`}>{!off && <Check size={20} strokeWidth={3.5} />}</span>
+            {picture}<Words item={item} off={off} />
+          </button>
+          <span className="shrink-0 flex flex-col items-end">{price}{item.options.length > 0 && !off && <button onClick={() => setSwapping(item.id)} aria-label={`Changer ${item.name}`} className="h-11 pl-2.5 text-[16px] font-extrabold text-blue underline underline-offset-4">Changer</button>}</span>
+        </li>
+      );
+  };
+  const totalLine = <><span className="text-[16px] font-bold text-txt-2">{count} article{count > 1 ? 's' : ''}</span><span aria-live="polite" className="text-[28px] lg:text-[38px] font-black leading-tight tracking-tight whitespace-nowrap">{ratio < 1 && listPrice < full && <s className="mr-2 text-[17px] font-bold text-txt-2">{formatPrice(full + total - listPrice)}</s>}{formatPrice(total)}</span></>;
 
   return (
-    <PageTransition className="flex flex-col gap-6 pb-28 lg:pb-6">
-      {/* Mobile sub-header */}
-      <div className="lg:hidden flex items-center justify-between px-4 pt-2">
-        <button onClick={() => navigate(-1)} className="w-9 h-9 rounded-full bg-surface-1 border border-bord flex items-center justify-center text-txt-1">
-          <ArrowLeft size={18} />
-        </button>
-        <Link to="/panier" className="relative w-9 h-9 rounded-full bg-surface-1 border border-bord flex items-center justify-center text-navy">
-          <ShoppingCart size={18} />
-        </Link>
-      </div>
-
-      <div className="px-4 lg:px-0 lg:grid lg:grid-cols-2 lg:gap-10">
-        <div className="aspect-[4/3] lg:aspect-square rounded-2xl bg-surface-2 border border-bord overflow-hidden flex items-center justify-center">
-          {pack.mainImage ? (
-            <CachedImage src={pack.mainImage} alt={pack.name} className="w-full h-full object-cover" />
-          ) : <span className="text-6xl">🎁</span>}
-        </div>
-
-        <div className="flex flex-col gap-3 mt-4 lg:mt-0">
-          <h1 className="text-xl lg:text-2xl font-bold text-txt-1">{pack.name}</h1>
-          {pack.description && <p className="text-[13px] text-txt-2 leading-relaxed">{pack.description}</p>}
-
-          <div className="flex items-center gap-3 mt-1">
-            <span className="font-mono font-bold text-navy text-2xl">{formatPrice(pack.packPrice)}</span>
-            {pack.totalItemsPrice > pack.packPrice && (
-              <span className="font-mono text-txt-3 line-through text-[14px]">{formatPrice(pack.totalItemsPrice)}</span>
+    <>
+      <div className="px-4 lg:px-0 pt-4 lg:pt-8 pb-5 lg:pb-0">
+        <div className="lg:flex lg:items-end lg:justify-between lg:gap-6"><h1 className={h1}><bdi>{heading}</bdi></h1></div>
+        {items.some(i => !i.locked) && <p className="lg:mt-1.5 text-[17px] lg:text-[18px] font-bold">Décochez les fournitures que vous avez déjà.</p>}
+        {pack.listImage && <a href={pack.listImage} {...out} className="min-h-11 inline-flex items-center text-[16px] font-extrabold text-blue underline underline-offset-4">Voir la feuille de l'école</a>}
+        <div className="mt-4 lg:mt-6 grid lg:grid-cols-[1fr_320px] gap-7 lg:gap-11 items-start">
+          <div className="min-w-0 grid xl:grid-cols-2 gap-7 xl:gap-9 items-start">
+            {books.length > 0 && <section><h2 className={`${h2} mb-2`}>Livres</h2><ul>{books.map(row)}</ul><p className={`${note} mt-2`}>On couvre les livres gratuitement au magasin, après le paiement.</p></section>}
+            {supplies.length > 0 && (
+              <section>
+                <h2 className={`${h2} mb-2`}>Fournitures</h2>
+                <div className="pb-3.5"><p className="mb-2 text-[16px] font-bold text-txt-2">C'est pour</p><div role="group" aria-label="C'est pour" className="flex gap-2.5">{[['fille', 'Une fille'], ['garcon', 'Un garçon']].map(([k, l]) => <button key={k} aria-pressed={kid === k} onClick={() => setKid(kid === k ? '' : k)} className={`press flex-1 h-[50px] rounded-[15px] border-2 text-[17px] font-extrabold ${kid === k ? 'bg-[#14213D] border-[#14213D] text-white' : 'border-[#C9D5E8]'}`}>{l}</button>)}</div></div>
+                <ul>{supplies.map(row)}</ul>
+              </section>
             )}
           </div>
-          {pack.listImage && <a href={pack.listImage} target="_blank" rel="noopener noreferrer" className="self-start min-h-11 inline-flex items-center text-[14px] font-bold text-blue underline">Voir la liste de l'école</a>}
-          <span className="text-[12px] text-txt-3">{pack.itemsCount || items.length} article{(pack.itemsCount || items.length) !== 1 ? 's' : ''}</span>
-        </div>
-      </div>
-
-      {/* Items list */}
-      <div className="px-4 lg:px-0 flex flex-col gap-5">
-        <h2 className="text-[14px] font-bold text-txt-1">Contenu du pack</h2>
-        {groups.map(group => (
-          <div key={group.category}>
-            <div className="text-[11px] font-semibold text-txt-3 uppercase tracking-wider mb-2">{getCategoryName(group.category)}</div>
-            <div className="flex flex-col gap-2">
-              {group.entries.map(item => {
-                const isChecked = checked[item.id] !== false;
-                const required = item.isRequired === true;
-                const removable = item.isRemovable === true;
-                return (
-                  <div
-                    key={item.id}
-                    onClick={() => toggleItem(item)}
-                    className={`flex items-center gap-3 bg-surface-1 border border-bord rounded-2xl p-3 transition-opacity ${
-                      !isChecked ? 'opacity-50' : ''
-                    } ${removable ? 'cursor-pointer' : ''}`}
-                  >
-                    <span className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
-                      isChecked ? 'bg-blue border-blue' : 'border-bord'
-                    }`}>
-                      {required ? (
-                        <Lock size={10} className="text-white" />
-                      ) : removable && isChecked ? (
-                        <Check size={12} className="text-white" />
-                      ) : null}
-                    </span>
-                    <div className="w-12 h-12 rounded-xl bg-surface-2 border border-bord overflow-hidden shrink-0">
-                      {item.image && <CachedImage src={item.image} className="w-full h-full object-cover" />}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-[13px] font-medium text-txt-1 truncate">{item.name}</div>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        {item.variantLabel && <span className="text-[11px] text-txt-2">{item.variantLabel}</span>}
-                        <span className="text-[11px] text-txt-3">Qté {item.quantity || 1}</span>
-                        {required ? (
-                          <span className="text-[10px] font-medium text-blue bg-blue-light px-1.5 py-0.5 rounded-full">Obligatoire</span>
-                        ) : (
-                          <span className="text-[10px] font-medium text-txt-2 bg-surface-2 px-1.5 py-0.5 rounded-full">Optionnel</span>
-                        )}
-                      </div>
-                    </div>
-                    <span className="font-mono text-[13px] font-semibold text-navy shrink-0">{formatPrice((item.quantity || 1) * (item.unitPrice || 0))}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Suggested upsell */}
-      {upsellProducts.length > 0 && (
-        <div className="px-4 lg:px-0 flex flex-col gap-3">
-          <h2 className="text-[14px] font-bold text-txt-1">Articles suggérés</h2>
-          <div className="flex gap-3 overflow-x-auto pb-1 lg:grid lg:grid-cols-3 lg:gap-4 lg:overflow-visible">
-            {upsellProducts.map(p => <ProductCard key={p.id} product={p} className="w-[180px] shrink-0 lg:w-full" />)}
+          <div className="flex flex-col gap-5 lg:sticky lg:top-24">
+            <aside className="hidden lg:flex flex-col gap-3 bg-blue-light rounded-[22px] p-6">{totalLine}<button disabled={!kept.length} onClick={add} className={`${primary} mt-1`}>Ajouter au panier</button></aside>
+            {bag && (
+              <section className="rounded-[22px] border-2 border-[#FFC107] p-[18px] flex flex-col gap-3.5">
+                <h2 className={h2}>Et un cartable ?</h2>
+                <Link to={`/produit/${bag.path || bag.slug || bag.id}`} className="flex items-center gap-3.5"><Picture src={bag.mainImage} className="w-[104px] h-[104px]" /><span className="flex-1 min-w-0"><span className="block text-[17px] font-extrabold leading-snug"><bdi>{bag.name}</bdi></span>{getPrice(bag).oldPrice > 0 && <s className="block mt-1 text-[15px] font-semibold text-txt-2">{formatPrice(getPrice(bag).oldPrice)}</s>}<span className="block text-[23px] font-black leading-tight">{formatPrice(getPrice(bag).price || bag.variantMinPrice)}</span></span></Link>
+                <div className="flex flex-wrap gap-2.5">
+                  {bag.hasVariants ? <Link to={`/produit/${bag.path || bag.slug || bag.id}`} className={`${primary} !min-h-[50px] !text-[17px] flex-1 basis-[120px]`}>Choisir</Link>
+                    : <button aria-pressed={bagIn} onClick={() => setBagIn(b => !b)} className={`${primary} !min-h-[50px] !text-[17px] flex-1 basis-[120px] ${bagIn ? '!bg-success !text-white' : ''}`}>{bagIn ? <><Check size={21} strokeWidth={3} /> Ajouté</> : 'Ajouter'}</button>}
+                  {offers.length > 1 && <Link to={bagHome} className={`${lineBtn} flex-1 basis-[120px] !px-2`}>Voir les autres</Link>}
+                </div>
+              </section>
+            )}
           </div>
         </div>
+      </div>
+      <div className={`${bar} lg:hidden flex flex-col gap-2.5`}><div className="flex items-end justify-between gap-3">{totalLine}</div><button disabled={!kept.length} onClick={add} className={primary}>Ajouter au panier</button></div>
+
+      {swapItem && (
+        <Sheet title="Choisir un autre article" onClose={() => setSwapping(null)}>
+          {swapItem.listText && <p className="-mt-2 text-[16px] font-bold text-txt-2">Demandé par l'école : <bdi>{swapItem.listText}</bdi></p>}
+          {[askedProduct, ...swapItem.options].filter(Boolean).map(p => {
+            const on = swapItem.productId === p.id;
+            return (
+              <button key={p.id} aria-pressed={on} onClick={() => { setSwaps(s => ({ ...s, [swapping]: p.id === askedProduct.id ? undefined : p.id })); setSwapping(null); }} className={`press w-full min-h-[104px] p-2.5 pr-4 rounded-[18px] border-2 flex items-center gap-3.5 text-left ${on ? 'border-blue bg-blue-light' : 'border-[#C9D5E8]'}`}>
+                <Picture src={p.mainImage} className="w-20 h-20" />
+                <span className="flex-1 min-w-0 text-[17px] font-extrabold leading-snug"><bdi>{p.name}</bdi></span>
+                <span className="text-right shrink-0"><Price value={(swapItem.quantity || 1) * getPrice(p).price} />{swapItem.quantity > 1 && <span className="block text-[14px] font-bold text-txt-2">les {swapItem.quantity}</span>}</span>
+              </button>
+            );
+          })}
+        </Sheet>
       )}
-
-      {/* Sticky bottom bar (mobile) / summary card (desktop) */}
-      <div className="fixed lg:static bottom-0 left-0 right-0 bg-surface-1 border-t border-bord lg:border lg:rounded-2xl lg:mx-0 px-4 py-3 flex items-center justify-between gap-4 z-20">
-        <div>
-          <div className="text-[11px] text-txt-2">{selectedCount} article{selectedCount !== 1 ? 's' : ''} sélectionné{selectedCount !== 1 ? 's' : ''}</div>
-          <div className="font-mono font-bold text-navy text-[16px]">{formatPrice(selectedTotal)}</div>
-        </div>
-        <button
-          type="button"
-          onClick={handleAddToCart}
-          disabled={selectedCount === 0}
-          className="flex items-center gap-2 bg-blue text-white font-semibold text-[14px] px-5 py-3 rounded-xl disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 active:scale-95 transition-all"
-        >
-          <ShoppingCart size={16} /> Ajouter au panier
-        </button>
-      </div>
-    </PageTransition>
+    </>
   );
 }

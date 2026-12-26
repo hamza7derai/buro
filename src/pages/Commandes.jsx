@@ -12,6 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import InvoiceSheet from '../components/invoices/InvoiceSheet';
 import Thumb from '../components/Thumb';
+import DeliveryPrices from '../components/DeliveryPrices';
 import TicketReceipt from '../components/TicketReceipt';
 import { printTickets, saleCopies } from '../lib/printTickets';
 import { signOf } from '../context/POSCartContext';
@@ -76,6 +77,19 @@ function Paginator({ page, totalPages, onChange, count, noun }) {
   );
 }
 
+// What to gather for a list or a pack ordered on the site.
+function ListContents({ item }) {
+  const { products } = useProducts();
+  const lines = [...item.components.map(c => ({ name: c.name || products.find(p => p.id === c.productId)?.name || 'Article supprimé', quantity: c.quantity })), ...(item.typedLines || [])];
+  return (
+    <details className="mt-1.5">
+      <summary className="min-h-11 flex items-center text-[15px] font-extrabold text-[#0D47A1] cursor-pointer">Voir les {lines.length} articles</summary>
+      <ul className="text-[15px] font-semibold text-[#14213D]">{lines.map((l, i) => <li key={i} className="py-1.5 border-t border-gray-100 flex gap-2"><b className="font-black tabular-nums">{l.quantity * (item.quantity || 1)} ×</b><bdi className="flex-1">{l.name}</bdi></li>)}</ul>
+      {item.leftOut?.length > 0 && <p className="pt-2 text-[14px] font-bold text-[#52617A]">Déjà à la maison : <bdi>{item.leftOut.join(', ')}</bdi></p>}
+    </details>
+  );
+}
+
 export default function Commandes() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -85,6 +99,7 @@ export default function Commandes() {
   const { clients } = useClients();
   const productImageById = new Map(products.map(p => [p.id, p.mainImage]));
 
+  const [pricing, setPricing] = useState(false);
   const [tab, setTab] = useState(!isManager || searchParams.get('tab') === 'ventes' ? 'ventes' : 'commandes');
 
   const [orders, setOrders] = useState([]);
@@ -214,7 +229,7 @@ export default function Commandes() {
       ? `https://www.google.com/maps?q=${order.gpsCoords.lat},${order.gpsCoords.lng}`
       : 'Non partagé';
 
-    const adresse = order.addressNote || (order.gpsCoords ? 'Voir position GPS' : 'Non précisée');
+    const adresse = [order.city, order.addressNote].filter(Boolean).join(', ') || (order.gpsCoords ? 'Voir position GPS' : 'Non précisée');
     const total = ((order.total || 0).toFixed(2)).replace('.', ',');
     const livraison = ((order.deliveryFee || 0).toFixed(2)).replace('.', ',');
 
@@ -246,7 +261,7 @@ Merci! 🙏`;
       date: order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000) : new Date(),
       clientName: order.clientName,
       clientPhone: order.clientPhone,
-      clientAddress: order.deliveryAddress,
+      clientAddress: [order.city, order.addressNote].filter(Boolean).join(', ') || order.deliveryAddress,
       items: (order.items || []).map(i => ({
         name: i.name, variantLabel: i.variantLabel, qty: i.quantity, unitPrice: i.unitPrice, totalPrice: i.totalPrice,
       })),
@@ -380,8 +395,7 @@ Merci! 🙏`;
 
         {/* Header */}
         <div className="shrink-0">
-          <h1 className="text-xl font-bold text-[#1a1a2e]">Commandes</h1>
-          <p className="text-[13px] text-gray-400">Gérez les commandes de votre site web.</p>
+          <div className="flex items-center justify-between gap-3"><h1 className="text-xl font-bold text-[#1a1a2e]">Commandes</h1>{isAdmin && <button onClick={() => setPricing(true)} className="press min-h-11 px-4 rounded-xl bg-[#E3EBF7] text-[#0D47A1] text-[16px] font-extrabold flex items-center gap-2"><Truck size={19} /> Prix de livraison</button>}</div>
         </div>
 
         {/* Stat cards */}
@@ -562,6 +576,7 @@ Merci! 🙏`;
                 }
               </span>
 
+              {selectedOrder.city && <div className="text-[15px] font-bold text-[#1a1a2e]"><bdi>{selectedOrder.city}</bdi></div>}
               {/* Address complement */}
               {selectedOrder.addressNote && (
                 <div className="text-[13px] text-gray-600 leading-snug">{selectedOrder.addressNote}</div>
@@ -608,6 +623,7 @@ Merci! 🙏`;
                     <div className="text-[11px] text-gray-400 mt-0.5">
                       × {item.quantity} · {formatPrice(item.unitPrice)} / unité
                     </div>
+                    {item.components?.length > 0 && <ListContents item={item} />}
                   </div>
                   <span className="text-[13px] font-mono font-semibold text-[#1a1a2e] shrink-0">{formatPrice(item.totalPrice)}</span>
                 </div>
@@ -835,6 +851,7 @@ Merci! 🙏`;
           </div>
         </div>
       )}
+      {pricing && <DeliveryPrices onClose={() => setPricing(false)} />}
     </div>
   );
 }

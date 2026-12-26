@@ -11,7 +11,7 @@ import { doc, getDoc, collection, getDocs, query, orderBy } from 'firebase/fires
 import { Search, GripVertical, X, Plus, Check } from 'lucide-react';
 import { MANUEL_NIVEAUX, MANUEL_CLASSES } from '../lib/manuelLevels';
 import { Section, Field, Pill, Dropzone, ProductPicker, inputCls } from '../components/FormUI';
-import { withPrices } from '../lib/schoolLists';
+import { withPrices, isLocked } from '../lib/schoolLists';
 import Thumb from '../components/Thumb';
 import BarcodeIcon from '../components/BarcodeIcon';
 import { formatPrice } from '../lib/pricing';
@@ -513,8 +513,10 @@ export default function PackBuilder() {
                           )}
                           <span className="w-20 text-right font-mono text-[13px] font-semibold text-[#1a1a2e] shrink-0">{formatPrice(item.quantity * item.unitPrice)}</span>
                           <div className="flex gap-1 shrink-0">
-                            <Pill active={item.isRequired} onClick={() => { updateItem(index, 'isRequired', true); updateItem(index, 'isRemovable', false); }}>Obligatoire</Pill>
-                            <Pill active={!item.isRequired} onClick={() => { updateItem(index, 'isRequired', false); updateItem(index, 'isRemovable', true); }}>Optionnel</Pill>
+                            {(locked => <>
+                              <Pill active={locked} onClick={() => updateItem(index, 'lock', true)}>Obligatoire</Pill>
+                              <Pill active={!locked} onClick={() => updateItem(index, 'lock', false)}>Au choix</Pill>
+                            </>)(isLocked(item, products.find(p => p.id === item.productId)))}
                           </div>
                           <button onClick={() => removeItem(index)} className="text-gray-400 hover:text-[#ef4444] shrink-0"><X size={15} /></button>
                         </div>

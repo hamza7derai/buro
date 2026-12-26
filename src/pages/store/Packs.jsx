@@ -1,309 +1,65 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { Search, Heart, Check, ChevronDown, MessageCircle, Box, Package } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { Camera, ChevronRight, Search } from 'lucide-react';
 import { usePacks } from '../../hooks/usePacks';
+import { usePage } from '../../hooks/usePage';
 import { useSchools } from '../../hooks/useSchools';
-import { useCart } from '../../context/CartContext';
-import { useToast } from '../../components/Toast';
-import { SkeletonRow, FadeIn } from '../../components/SkeletonCard';
-import { useMinLoadingTime } from '../../hooks/useMinLoadingTime';
-import PageTransition from '../../components/PageTransition';
-import { formatPrice } from '../../lib/pricing';
+import { h1, h2, out } from '../../components/store/ui';
+import { Skeleton } from '../../components/Skeleton';
+import { flat } from '../../lib/codes';
 import { buildWhatsAppLink } from '../../lib/contact';
-import { MANUEL_NIVEAUX, MANUEL_CLASSES } from '../../lib/manuelLevels';
-import { schoolInitials, schoolAvatarColor, schoolImage } from '../../lib/schoolAvatar';
-import CachedImage from '../../components/CachedImage';
+import { formatPrice } from '../../lib/pricing';
+import { gradeOrder, shortGrade } from '../../lib/schoolLists';
 
-const PAGE_SIZE = 8;
+const linkOf = p => `/packs/${p.slug || p.id}`;
 
-const PACKS_FILTERS_KEY = 'younasser_packs_filters';
-
-function readSavedPacksFilters() {
-  try {
-    const raw = sessionStorage.getItem(PACKS_FILTERS_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function discountPct(pack) {
-  const total = pack.totalItemsPrice || 0;
-  const price = pack.packPrice || 0;
-  return total > 0 ? Math.round((1 - price / total) * 100) : 0;
-}
-
-function CheckLine({ label }) {
-  return (
-    <div className="flex items-center gap-1.5">
-      <Check size={12} className="text-success shrink-0" />
-      <span className="text-[11px] text-txt-2">{label}</span>
-    </div>
-  );
-}
-
-function SchoolCard({ school, levelsCount, packs }) {
-  const image = schoolImage(school, packs);
-  return (
-    <Link to={`/packs/ecole/${school.id}`} className="bg-white rounded-xl shadow-sm p-3.5 flex items-center gap-3 hover:shadow-md transition-shadow">
-      <div
-        className="w-12 h-12 rounded-xl shrink-0 overflow-hidden flex items-center justify-center text-white font-bold text-[13px]"
-        style={{ backgroundColor: schoolAvatarColor(school.name) }}
-      >
-        {image ? (
-          <CachedImage src={image} alt={school.name} className="w-full h-full object-cover" />
-        ) : (
-          schoolInitials(school.name)
-        )}
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="text-[13px] font-bold text-txt-1 truncate">{school.name}</div>
-        {school.district && <div className="text-[11px] text-txt-3 truncate">{school.district}</div>}
-        <span className="inline-block mt-1 text-[10px] font-semibold text-blue bg-blue-light rounded-full px-2 py-0.5">
-          {levelsCount} niveau{levelsCount !== 1 ? 'x' : ''}
-        </span>
-      </div>
-    </Link>
-  );
-}
-
-function PackCard({ pack }) {
-  const { addToCart } = useCart();
-  const toast = useToast();
-  const [fav, setFav] = useState(false);
-  const pct = discountPct(pack);
-  const classBadge = pack.grade || pack.level;
-
-  function handleAdd(e) {
-    e.preventDefault();
-    addToCart(
-      { id: pack.id, slug: pack.slug, name: pack.name, mainImage: pack.mainImage },
-      null, 1, pack.packPrice
-    );
-    toast('Pack ajouté au panier', 'success');
-  }
-
-  return (
-    <Link to={`/packs/${pack.slug || pack.id}`} className="relative bg-white rounded-xl shadow-sm overflow-hidden flex flex-col items-center gap-2.5 p-4 hover:shadow-md transition-shadow">
-      {pct > 0 && (
-        <span className="absolute top-3 left-3 bg-danger text-white text-[11px] font-bold px-2 py-0.5 rounded-full">-{pct}%</span>
-      )}
-      <button
-        type="button"
-        onClick={e => { e.preventDefault(); setFav(f => !f); }}
-        className="absolute top-3 right-3 w-7 h-7 rounded-full bg-white/90 flex items-center justify-center shadow"
-      >
-        <Heart size={14} className={fav ? 'fill-danger text-danger' : 'text-txt-3'} />
-      </button>
-
-      <div className="w-full aspect-[4/5] rounded-xl bg-white overflow-hidden mt-2 flex items-center justify-center p-4">
-        {pack.mainImage ? (
-          <CachedImage src={pack.mainImage} alt={pack.name} className="w-full h-full object-contain" />
-        ) : (
-          <Package size={32} className="text-gray-400" />
-        )}
-      </div>
-
-      <h3 className="text-[14px] font-bold text-txt-1 text-center leading-snug line-clamp-2">{pack.name}</h3>
-
-      <div className="flex items-center gap-2">
-        {classBadge && (
-          <span className="text-[11px] font-semibold text-blue bg-blue-light rounded-full px-2 py-0.5">{classBadge}</span>
-        )}
-        <span className="flex items-center gap-1 text-[11px] text-txt-3">
-          <Box size={12} className="shrink-0" /> {pack.itemsCount || 0} article{pack.itemsCount !== 1 ? 's' : ''}
-        </span>
-        {pack.soldCount > 0 && (
-          <span className="text-[11px] font-semibold text-danger bg-danger/10 rounded-full px-2 py-0.5">🔥 {pack.soldCount} vendus</span>
-        )}
-      </div>
-
-      <div className="flex flex-col gap-1 self-start w-full pl-1">
-        <CheckLine label="Conforme aux listes scolaires" />
-        <CheckLine label="Produits de qualité" />
-      </div>
-
-      <div className="flex items-center gap-2 mt-1">
-        <span className="font-mono font-bold text-navy text-[17px]">{formatPrice(pack.packPrice)}</span>
-        {pack.totalItemsPrice > pack.packPrice && (
-          <span className="font-mono text-[12px] text-txt-3 line-through">{formatPrice(pack.totalItemsPrice)}</span>
-        )}
-      </div>
-
-      <button
-        type="button"
-        onClick={handleAdd}
-        className="mt-1 w-full bg-blue text-white text-[13px] font-semibold py-2.5 rounded-xl hover:opacity-90 active:scale-95 transition-all"
-      >
-        Ajouter au panier
-      </button>
-    </Link>
-  );
-}
-
+// The school, then the class. /packs/ecole/:schoolId opens one school.
 export default function Packs() {
+  usePage('Votre liste scolaire');
+  const { schoolId } = useParams();
   const { packs, loading } = usePacks();
-  const { schools, loading: schoolsLoading } = useSchools();
-  const showSkeleton = useMinLoadingTime(loading);
-  const savedFilters = readSavedPacksFilters();
+  const { schools, loading: loadingSchools } = useSchools();
+  const [opened, setOpened] = useState(schoolId || null); // null: the only school opens by itself
+  const [q, setQ] = useState('');
 
-  const [schoolSearch, setSchoolSearch] = useState('');
-  const [search, setSearch] = useState(() => savedFilters?.search || '');
-  const [level, setLevel] = useState(() => savedFilters?.level || '');
-  const [classe, setClasse] = useState(() => savedFilters?.classe || '');
-  const [sort, setSort] = useState(() => savedFilters?.sort || 'pertinence');
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-
-  useEffect(() => {
-    sessionStorage.setItem(PACKS_FILTERS_KEY, JSON.stringify({ search, level, classe, sort }));
-  }, [search, level, classe, sort]);
-
-  const activePacks = packs.filter(p => p.status !== 'draft');
-
+  const live = useMemo(() => packs.filter(p => p.status !== 'draft'), [packs]);
   // A school shows once it has a list to open.
-  const readySchools = schools.filter(s => activePacks.some(p => p.schoolId === s.id));
-  const filteredSchools = readySchools.filter(s =>
-    !schoolSearch.trim() || s.name.toLowerCase().includes(schoolSearch.trim().toLowerCase())
-  );
-
-  const genericPacks = activePacks.filter(p => !p.schoolId);
-  const filtered = genericPacks.filter(p => {
-    if (level && p.level !== level) return false;
-    if (classe && p.grade !== classe) return false;
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      if (!p.name.toLowerCase().includes(q)) return false;
-    }
-    return true;
-  });
-
-  const sorted = [...filtered];
-  if (sort === 'asc') sorted.sort((a, b) => (a.packPrice || 0) - (b.packPrice || 0));
-  else if (sort === 'desc') sorted.sort((a, b) => (b.packPrice || 0) - (a.packPrice || 0));
-
-  useEffect(() => { setVisibleCount(PAGE_SIZE); }, [search, level, classe, sort]);
-
-  const visible = sorted.slice(0, visibleCount);
-  const whatsappHelpHref = buildWhatsAppLink('Bonjour, je ne trouve pas la liste de mon école, pouvez-vous m\'aider?');
+  const ready = useMemo(() => schools.map(s => ({ ...s, lists: live.filter(p => p.schoolId === s.id).sort((a, b) => gradeOrder(a.grade) - gradeOrder(b.grade)) })).filter(s => s.lists.length).sort((a, b) => a.name.localeCompare(b.name)), [schools, live]);
+  const shown = ready.filter(s => flat(`${s.name} ${s.district || ''}`).includes(flat(q).trim()));
+  const general = live.filter(p => !p.schoolId).sort((a, b) => gradeOrder(a.grade) - gradeOrder(b.grade));
+  const current = opened ?? (shown.length === 1 ? shown[0].id : '');
 
   return (
-    <PageTransition className="flex flex-col gap-8 px-4 lg:px-0 py-4">
-      {/* School Finder */}
-      <section className="flex flex-col gap-4">
-        <div className="text-center lg:text-left">
-          <h1 className="text-xl font-bold text-txt-1">Trouvez la liste de votre école</h1>
-          <p className="text-[13px] text-txt-2 mt-0.5">Sélectionnez l'école de votre enfant pour voir la liste complète des fournitures.</p>
+    <div className="px-4 lg:px-0 pt-5 lg:pt-8 flex flex-col gap-7">
+      <h1 className={h1}>Votre liste scolaire</h1>
+      <div className="grid lg:grid-cols-[1.5fr_1fr] gap-7 lg:gap-12 items-start">
+        <section className="flex flex-col gap-2.5">
+          <h2 className="mb-1 text-[22px] lg:text-[26px] font-black leading-tight">Quelle est votre école ?</h2>
+          {ready.length > 5 && <label className="mb-1 h-[52px] px-4 rounded-[14px] border-2 border-[#C9D5E8] focus-within:border-blue flex items-center gap-2.5"><Search size={22} className="text-blue shrink-0" /><input type="search" value={q} onChange={e => { setQ(e.target.value); setOpened(null); }} placeholder="Nom de l'école" aria-label="Nom de l'école" autoComplete="off" className="flex-1 min-w-0 bg-transparent text-[17px] font-semibold placeholder:text-txt-2" style={{ outline: 'none' }} /></label>}
+          {(loading || loadingSchools) && [1, 2, 3].map(i => <Skeleton key={i} className="h-[74px] !rounded-[20px]" />)}
+          {shown.map(s => {
+            const open = s.id === current;
+            return (
+              <div key={s.id} className={`rounded-[20px] border-2 ${open ? 'bg-blue-light border-[#EAF2FD]' : 'border-[#C9D5E8]'}`}>
+                <button aria-expanded={open} onClick={() => setOpened(open ? '' : s.id)} className="w-full min-h-[72px] px-4 py-2.5 flex items-center gap-3 text-left">
+                  <span className="flex-1 min-w-0"><span className="block text-[19px] font-black leading-tight"><bdi>{s.name}</bdi></span><span className="block text-[15px] font-semibold text-txt-2"><bdi>{[s.district, `${s.lists.length} liste${s.lists.length > 1 ? 's' : ''}`].filter(Boolean).join(', ')}</bdi></span></span>
+                  <ChevronRight size={24} strokeWidth={2.6} className={`shrink-0 text-blue transition-transform ${open ? 'rotate-90' : ''}`} />
+                </button>
+                {open && <div className="px-3.5 pb-4 grid grid-cols-3 gap-2">{s.lists.map(p => <Link key={p.id} to={linkOf(p)} className="press min-h-[66px] px-1 py-1.5 rounded-2xl bg-[#FFC107] flex flex-col items-center justify-center text-center"><span className="text-[18px] font-black leading-tight">{shortGrade(p.grade) || p.name}</span>{p.packPrice > 0 && <span className="text-[14px] font-bold whitespace-nowrap">{formatPrice(p.packPrice)}</span>}</Link>)}</div>}
+              </div>
+            );
+          })}
+          {!loading && !loadingSchools && !shown.length && <p className="py-3 text-[17px] font-bold text-txt-2">{q ? 'Aucune école avec ce nom.' : 'Les listes des écoles arrivent bientôt.'}</p>}
+        </section>
+        <div className="flex flex-col gap-7">
+          <section className="relative overflow-hidden min-h-[196px] rounded-[20px] bg-[#FFC107] px-[18px] py-5 flex flex-col items-start justify-between gap-4">
+            <img src={`${import.meta.env.BASE_URL}images/liste.webp`} alt="" className="absolute -right-3.5 -bottom-2.5 w-[150px] h-[150px] object-contain" />
+            <div className="relative"><h2 className="text-[22px] font-black leading-tight">Votre école n'est pas là ?</h2><p className="mt-1.5 w-[205px] text-[16px] font-bold leading-snug">Envoyez la photo de votre liste. On vous répond avec le prix.</p></div>
+            <a href={buildWhatsAppLink("Bonjour, voici la liste de l'école de mon enfant. Pouvez-vous me donner le prix ?")} {...out} className="press relative min-h-12 px-4 rounded-2xl bg-[#14213D] text-white text-[16px] font-extrabold flex items-center gap-2.5"><Camera size={22} /> Envoyer ma liste</a>
+          </section>
+          {general.length > 0 && <section><h2 className={`${h2} mb-1.5`}>Fournitures sans liste d'école</h2>{general.map(p => <Link key={p.id} to={linkOf(p)} className="min-h-16 py-2 border-t border-bord flex items-center gap-3"><span className="flex-1 min-w-0 text-[17px] font-extrabold leading-snug"><bdi>{p.name}</bdi></span>{p.packPrice > 0 && <span className="text-[18px] font-black whitespace-nowrap">{formatPrice(p.packPrice)}</span>}<ChevronRight size={20} className="shrink-0 text-blue" /></Link>)}</section>}
         </div>
-
-        <div className="flex items-center gap-2 bg-surface-1 border border-bord rounded-full px-4 py-2.5">
-          <Search size={16} className="text-txt-3 shrink-0" />
-          <input
-            value={schoolSearch}
-            onChange={e => setSchoolSearch(e.target.value)}
-            placeholder="Rechercher une école..."
-            className="flex-1 bg-transparent outline-none text-[13px] text-txt-1 placeholder:text-txt-3"
-          />
-        </div>
-
-        {schoolsLoading || loading ? (
-          <SkeletonRow />
-        ) : readySchools.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 bg-surface-1 border border-bord rounded-2xl px-4 py-8 text-center">
-            <p className="text-[13px] text-txt-2">Nous ajoutons les écoles bientôt. Envoyez-nous votre liste!</p>
-            <a
-              href={whatsappHelpHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-[12px] font-semibold text-white bg-[#25D366] rounded-full px-4 py-2"
-            >
-              <MessageCircle size={14} /> Contactez-nous sur WhatsApp
-            </a>
-          </div>
-        ) : filteredSchools.length === 0 ? (
-          <p className="text-[13px] text-txt-3">Aucune école trouvée pour "{schoolSearch}".</p>
-        ) : (
-          <FadeIn className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-            {filteredSchools.map(school => (
-              <SchoolCard
-                key={school.id}
-                school={school}
-                levelsCount={activePacks.filter(p => p.schoolId === school.id).length}
-                packs={activePacks}
-              />
-            ))}
-          </FadeIn>
-        )}
-      </section>
-
-      {/* Divider */}
-      <div className="flex flex-col gap-1 border-t border-bord pt-6 text-center lg:text-left">
-        <h2 className="text-lg font-bold text-txt-1">Packs prêts à commander</h2>
-        <p className="text-[13px] text-txt-2">Pas encore votre école? Découvrez nos packs par niveau.</p>
       </div>
-
-      <div className="flex items-center gap-2 bg-surface-1 border border-bord rounded-full px-4 py-2.5">
-        <Search size={16} className="text-txt-3 shrink-0" />
-        <input
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="Rechercher un pack..."
-          className="flex-1 bg-transparent outline-none text-[13px] text-txt-1 placeholder:text-txt-3"
-        />
-      </div>
-
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-        <select
-          value={level}
-          onChange={e => { setLevel(e.target.value); setClasse(''); }}
-          className="bg-surface-1 border border-bord rounded-xl px-3 py-2 text-[12px] text-txt-1 outline-none"
-        >
-          <option value="">Niveau</option>
-          {MANUEL_NIVEAUX.map(n => <option key={n} value={n}>{n}</option>)}
-        </select>
-        <select
-          value={classe}
-          onChange={e => setClasse(e.target.value)}
-          disabled={!level}
-          className="bg-surface-1 border border-bord rounded-xl px-3 py-2 text-[12px] text-txt-1 outline-none disabled:opacity-50"
-        >
-          <option value="">Classe</option>
-          {(MANUEL_CLASSES[level] || []).map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
-      </div>
-
-      <div className="flex items-center justify-between">
-        <span className="text-[13px] font-semibold text-txt-1">Résultats ({sorted.length} pack{sorted.length !== 1 ? 's' : ''})</span>
-        <select
-          value={sort}
-          onChange={e => setSort(e.target.value)}
-          className="bg-surface-1 border border-bord rounded-lg px-2.5 py-1.5 text-[12px] text-txt-1 outline-none"
-        >
-          <option value="pertinence">Trier par : Pertinence</option>
-          <option value="asc">Prix croissant</option>
-          <option value="desc">Prix décroissant</option>
-        </select>
-      </div>
-
-      {showSkeleton ? (
-        <SkeletonRow />
-      ) : sorted.length === 0 ? (
-        <p className="text-[13px] text-txt-3">Aucun pack trouvé pour ces critères.</p>
-      ) : (
-        <>
-          <FadeIn className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {visible.map(pack => <PackCard key={pack.id} pack={pack} />)}
-          </FadeIn>
-          {visibleCount < sorted.length && (
-            <button
-              type="button"
-              onClick={() => setVisibleCount(c => c + PAGE_SIZE)}
-              className="mx-auto flex items-center gap-1.5 text-[13px] font-semibold text-blue border border-bord bg-surface-1 rounded-full px-5 py-2.5 hover:bg-surface-2 transition-colors"
-            >
-              Voir plus de packs <ChevronDown size={15} />
-            </button>
-          )}
-        </>
-      )}
-    </PageTransition>
+    </div>
   );
 }

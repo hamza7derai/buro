@@ -154,11 +154,12 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/recherche?q=` | Storefront search results |
 | `/promotions` | Storefront promotions of today |
 | `/manuels` | Storefront Manuels scolaires (`?niveau=Primaire` opens one level) |
-| `/packs` | Storefront Packs scolaires |
+| `/packs` | Storefront school lists: school, then class (`/packs/ecole/:id` opens one school) |
 | `/packs/:id` | Storefront Pack detail |
 | `/panier` | Storefront Cart |
 | `/checkout` | Storefront Checkout |
-| `/profil` | Storefront Profile |
+| `/commande/:id` | Storefront: thank you page, then follow the order |
+| `/profil` | Storefront Mon espace: orders of this phone, favorites, address |
 | `/admin/login` | Login (public, redirects to `/admin` on success) |
 | `/admin` | Dashboard (private) |
 | `/admin/pos` | POS sale screen (private) |
@@ -240,44 +241,18 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 #### Categories (`/categories`, `/categories/:slug?sub=&type=`)
 - See "Categories" below. Everything chosen (sub, type, format, filters, sort) is in the address.
 
-#### Product Detail (`/produit/:slug`)
-- Image carousel with thumbnails
-- Name, rating, reference, stock badge
-- Price with old price + discount badge
-- Variant selectors (color swatches, size buttons)
-- Quantity selector + "Ajouter au panier"
-- "Acheter en gros" pack options (10/20/50) with unit savings
-- Related products
-- "Souvent achetés ensemble" bundle
+#### The other pages
+- `usePage(title, { bar, search })` puts the title in the blue bar of a phone. `bar: true`: the page has its own button at the bottom, the tabs are hidden. Shared pieces in `src/components/store/ui.jsx`.
+- Manuels: level, class, then books by subject; only levels and classes that have books. Opens on the last class.
+- School list (`PackDetail`): `isLocked()` = books locked, supplies free, unless `packItems.lock` says otherwise (padlock in `/admin/listes/:id`, or the pack builder). A free article can be unticked or swapped (`swapOptions()`: same shelf, and same pages, size and ruling). "Fille / garçon" puts products tagged `fille` or `garçon` first. `bagOffers()`: `upsellProductIds`, else the school bags.
+- In the cart a list is one line with `components` (each with its name), `typedLines`, `leftOut`, `kid`, `ratio` (discount of the pack). The order keeps them, and Commandes shows them.
+- Books are covered for free at the shop only, after payment. Say it only for lists and pickup.
+- Checkout is one page, cash only, no promo code. The shop calls every client to confirm.
 
-#### Manuels Scolaires (`/manuels`)
-- Search + filters (Niveau, Matière, Éditeur)
-- "Manuel introuvable?" banner → WhatsApp
-- Quick access: level chips
-- Results: book cover, title, metadata, rating, price, stock, add button
-
-#### Packs Scolaires (`/packs`)
-- Level filter pills
-- Trust badges
-- Pack cards: image, badge, name, item count, original/discounted price
-- Pack detail: item list grouped by category, removable items, upsells, live price recalculation
-
-#### School Entry (`/ecoles`)
-- Select school → select grade → see official list
-- Items with checkboxes, "Requis"/"Recommandé" tags
-- Upsell section
-- "Commander la liste" button
-
-#### Cart (`/panier`)
-- Item list with images, variant info, quantity, prices
-- Discount code
-- Order summary
-- "Commander" button
-
-#### Checkout (`/checkout`)
-- Step progress: Informations → Livraison → Paiement
-- Customer form, delivery options, payment methods
-- Order summary, confirm button
+## Delivery and client orders
+- `/settings/delivery` (public read, admin write, "Prix de livraison" in Commandes): `home` (Marrakech), `cities` on or off, `city`, `far`. Lists and packs are delivered in Marrakech only. The client pays the whole price.
+- No client account. A phone keeps the ids of its orders (`src/lib/myOrders.js`) and reads each one by id; the rules allow `get`, never `list`, to the public. Never go back to finding orders by phone number.
+- `cleanPhone()` checks and normalizes a Moroccan number.
 
 ---
 

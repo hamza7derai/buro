@@ -79,7 +79,9 @@ service cloud.firestore {
     match /orders/{docId} {
       allow create: if request.resource.data.status == 'pending'
                     && request.resource.data.source == 'store';
-      allow read, update: if isManager();
+      // A client follows an order with its id, kept on the phone that made it.
+      allow get: if true;
+      allow list, update: if isManager();
       allow delete: if isAdmin();
     }
     match /orders/{docId}/orderItems/{itemId} {
@@ -189,6 +191,11 @@ service cloud.firestore {
     match /settings/brands {
       allow read: if true;
       allow write: if isManager();
+    }
+    // Delivery prices are shown when ordering on the site.
+    match /settings/delivery {
+      allow read: if true;
+      allow write: if isAdmin();
     }
     match /settings/bookGenres {
       allow write: if isManager();

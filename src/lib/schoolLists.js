@@ -1,5 +1,6 @@
 import { getPrice } from './pricing';
 import { flat, searchProducts } from './codes';
+import { hasPrice, isSoldOut, pathOf, readName } from './shop';
 import { MANUEL_CLASSES } from './manuelLevels';
 
 export const GRADES = Object.values(MANUEL_CLASSES).flat();
@@ -97,4 +98,39 @@ export function packNames(grade, schoolName, id) {
     ? name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '')
     : id;
   return { name, slug };
+}
+
+// ─── On the site ───
+// Books can't be left out of a list, supplies can: that is the rule until someone
+// chooses for one article (`lock`). Before, everything was locked by default, so
+// only an old "optionnel" says something.
+export function isLocked(item, product) {
+  if (item.lock === true || item.lock === false) return item.lock;
+  return item.isRemovable !== true && (product ? !!product.isManuel : item.category === 'Manuels scolaires');
+}
+
+const KID = { fille: ['fille', 'filles'], garcon: ['garcon', 'garcons'] };
+const taggedFor = (p, kid) => (p.tags || []).some(t => KID[kid]?.includes(flat(t).trim()));
+export const suits = (p, kid) => (!kid ? 0 : taggedFor(p, kid) ? 1 : taggedFor(p, kid === 'fille' ? 'garcon' : 'fille') ? -1 : 0);
+
+const pagesIn = name => flat(name).match(/(\d+)\s?p(?:ages?)?(?![a-z])/)?.[1] || '';
+// What a parent can take in place of an article: same shelf, and for a cahier the
+// same pages, size and ruling, as the school asked.
+export function swapOptions(product, products, kid = '') {
+  if (!product || product.isManuel) return [];
+  const path = pathOf(product).filter(Boolean);
+  if (path.length < 2) return [];
+  const me = readName(product);
+  return products.filter(p => p.id !== product.id && !p.isManuel && !p.hasVariants && p.isVisible !== false && hasPrice(p) && !isSoldOut(p)
+    && pathOf(p).filter(Boolean).join() === path.join() && pagesIn(p.name) === pagesIn(product.name)
+    && (r => r.format === me.format && r.ruling === me.ruling)(readName(p)))
+    .sort((a, b) => suits(b, kid) - suits(a, kid) || getPrice(a).price - getPrice(b).price).slice(0, 20);
+}
+
+// The bags offered at the end of a list.
+export function bagOffers(pack, products, kid = '') {
+  const chosen = (pack.upsellProductIds || []).map(id => products.find(p => p.id === id)).filter(Boolean);
+  const list = chosen.length ? chosen : products.filter(p => !p.isManuel && /(^|\s)(sac|cartable)s?(\s|$)/.test(flat(p.name)) && !/poubelle|plastique|cadeau|courses/.test(flat(p.name)));
+  const off = p => (getPrice(p).oldPrice ? 1 : 0);
+  return list.filter(p => p.isVisible !== false && hasPrice(p) && !isSoldOut(p)).sort((a, b) => suits(b, kid) - suits(a, kid) || off(b) - off(a) || (b.totalSold || 0) - (a.totalSold || 0));
 }

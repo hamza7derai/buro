@@ -1,334 +1,113 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, MessageCircle, Bell, Plus, List, LayoutGrid, Heart, ChevronLeft, ChevronRight, Package } from 'lucide-react';
-import { useProducts } from '../../hooks/useProducts';
+import { Search } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
-import { useToast } from '../../components/Toast';
+import { usePage } from '../../hooks/usePage';
+import { useProducts } from '../../hooks/useProducts';
+import { AddButton, blueBtn, h1, h2, out, Picture } from '../../components/store/ui';
 import { Skeleton } from '../../components/Skeleton';
-import { SkeletonRow, FadeIn } from '../../components/SkeletonCard';
-import { useMinLoadingTime } from '../../hooks/useMinLoadingTime';
-import PageTransition from '../../components/PageTransition';
-import { getPrice, formatPrice } from '../../lib/pricing';
-import { MANUEL_NIVEAUX, MANUEL_CLASSES, MANUEL_MATIERES } from '../../lib/manuelLevels';
 import { buildWhatsAppLink } from '../../lib/contact';
-import { getStockState, STOCK_LABELS } from '../../lib/stock';
-import CachedImage from '../../components/CachedImage';
+import { MANUEL_CLASSES, MANUEL_MATIERES, MANUEL_NIVEAUX } from '../../lib/manuelLevels';
+import { formatPrice, getPrice } from '../../lib/pricing';
+import { shortGrade } from '../../lib/schoolLists';
+import { hasPrice, isSoldOut, searchShop, sortForShop } from '../../lib/shop';
 
-const PAGE_SIZE = 12;
+const REST = 'Autres';
+const KEY = 'younasser_classe';
+const remembered = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch { return {}; } };
 
-const MANUELS_FILTERS_KEY = 'younasser_manuels_filters';
-
-function readSavedManuelsFilters() {
-  try {
-    const raw = sessionStorage.getItem(MANUELS_FILTERS_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function stockInfo(product) {
-  const stock = product.totalStock ?? 0;
-  const state = getStockState(stock, product.lowStockThreshold ?? 3);
-  const cls = state === 'ok' ? 'bg-success/10 text-success' : state === 'low' ? 'bg-warn/15 text-warn' : 'bg-danger/10 text-danger';
-  return { label: STOCK_LABELS[state], cls, isRupture: state === 'out' };
-}
-
-function ManuelCard({ product, layout, onAdd, onNotify }) {
+function Book({ product }) {
+  const { addToCart } = useCart();
   const { price, oldPrice } = getPrice(product);
-  const stock = stockInfo(product);
-  const [fav, setFav] = useState(false);
-  const meta = [product.manuelInfo?.subject, product.manuelInfo?.grade, product.manuelInfo?.edition]
-    .filter(Boolean).join(' · ');
-
-  const cover = (
-    <div className={`relative ${layout === 'row' ? 'w-16 h-20 rounded-lg bg-white overflow-hidden shrink-0 p-1' : 'aspect-square bg-white rounded-t-xl overflow-hidden'}`}>
-      {product.mainImage
-        ? <CachedImage src={product.mainImage} className="w-full h-full object-contain" />
-        : <div className="w-full h-full flex items-center justify-center"><Package size={22} className="text-gray-400" /></div>}
-      {layout !== 'row' && (
-        <button
-          type="button"
-          onClick={e => { e.preventDefault(); setFav(f => !f); }}
-          className="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/90 flex items-center justify-center shadow"
-        >
-          <Heart size={14} className={fav ? 'fill-danger text-danger' : 'text-txt-3'} />
-        </button>
-      )}
-    </div>
-  );
-
-  const info = (
-    <>
-      <span className="text-[13px] font-medium text-txt-1 line-clamp-2 leading-snug">{product.name}</span>
-      {meta && <span className="text-[11px] text-txt-2">{meta}</span>}
-      <span className={`self-start text-[10px] font-medium px-2 py-0.5 rounded-full ${stock.cls}`}>{stock.label}</span>
-    </>
-  );
-
-  const action = stock.isRupture ? (
-    <button
-      type="button"
-      onClick={e => { e.preventDefault(); onNotify(product); }}
-      className="w-8 h-8 rounded-full bg-surface-2 border border-bord text-txt-2 flex items-center justify-center shrink-0"
-    >
-      <Bell size={14} />
-    </button>
-  ) : (
-    <button
-      type="button"
-      onClick={e => { e.preventDefault(); onAdd(product); }}
-      className="w-8 h-8 rounded-full bg-blue text-white flex items-center justify-center shrink-0 hover:opacity-90 active:scale-95 transition-all"
-    >
-      <Plus size={16} />
-    </button>
-  );
-
-  const price_ = (
-    <div>
-      <div className="font-mono font-bold text-blue text-[14px]">{formatPrice(price)}</div>
-      {oldPrice && <div className="font-mono text-[10px] text-txt-3 line-through">{formatPrice(oldPrice)}</div>}
-    </div>
-  );
-
-  if (layout === 'row') {
-    return (
-      <Link to={`/produit/${product.path || product.slug || product.id}`} className="flex gap-3 bg-white rounded-xl p-3 shadow-sm hover:shadow-md transition-shadow">
-        {cover}
-        <div className="flex-1 min-w-0 flex flex-col gap-1">{info}</div>
-        <div className="flex flex-col items-end justify-between shrink-0 text-right">
-          {price_}
-          {action}
-        </div>
-      </Link>
-    );
-  }
-
+  const sub = [product.manuelInfo?.edition || product.brand, product.manuelInfo?.year].filter(Boolean).join(', ');
+  const to = `/produit/${product.path || product.slug || product.id}`;
   return (
-    <Link to={`/produit/${product.path || product.slug || product.id}`} className="bg-white rounded-xl overflow-hidden flex flex-col shadow-sm hover:shadow-md transition-shadow">
-      {cover}
-      <div className="p-3 flex flex-col gap-1 flex-1">
-        {info}
-        <div className="flex items-center justify-between mt-auto pt-1.5">
-          {price_}
-          {action}
-        </div>
-      </div>
-    </Link>
+    <article className="py-3 border-t border-bord flex items-center gap-3.5">
+      <Link to={to} className="flex-1 min-w-0 flex items-center gap-3.5">
+        <Picture src={product.mainImage} book className="w-[62px] h-[82px] lg:w-[70px] lg:h-[92px]" />
+        <span className="flex-1 min-w-0">
+          <span className="block text-[17px] font-extrabold leading-snug"><bdi>{product.name}</bdi></span>
+          {sub && <span className="block text-[15px] font-semibold text-txt-2"><bdi>{sub}</bdi></span>}
+          {hasPrice(product) ? <span className="block mt-0.5 text-[19px] font-black">{formatPrice(price)}{oldPrice > 0 && <s className="ml-2 text-[15px] font-semibold text-txt-2">{formatPrice(oldPrice)}</s>}</span> : <span className="block mt-0.5 text-[15px] font-extrabold text-txt-2">Prix en boutique</span>}
+        </span>
+      </Link>
+      {isSoldOut(product) ? <span className="text-[15px] font-extrabold text-danger">Épuisé</span> : hasPrice(product) && !product.hasVariants && <AddButton name={product.name} onAdd={() => addToCart(product)} />}
+    </article>
   );
 }
+
+const Books = ({ list }) => list.map(p => <Book key={p.id} product={p} />);
 
 export default function Manuels() {
+  usePage('Manuels scolaires', { search: false });
   const { products, loading } = useProducts();
-  const { addToCart } = useCart();
-  const toast = useToast();
-  const showSkeleton = useMinLoadingTime(loading);
+  const [params, setParams] = useSearchParams();
+  const q = params.get('q') || '';
 
-  // Opened from the home page on one level.
-  const [params] = useSearchParams();
-  const asked = params.get('niveau');
-  const savedFilters = MANUEL_NIVEAUX.includes(asked) && asked !== readSavedManuelsFilters()?.niveau ? { niveau: asked } : readSavedManuelsFilters();
+  // Only levels and classes that have books.
+  const levels = useMemo(() => {
+    const m = new Map();
+    products.filter(p => p.isManuel && p.isVisible !== false).forEach(p => {
+      const level = MANUEL_NIVEAUX.includes(p.manuelInfo?.level) ? p.manuelInfo.level : REST;
+      const grade = p.manuelInfo?.grade || REST;
+      if (!m.has(level)) m.set(level, new Map());
+      m.get(level).set(grade, [...(m.get(level).get(grade) || []), p]);
+    });
+    const order = l => (list => x => { const i = list.indexOf(x); return x === REST ? 99 : i < 0 ? 50 : i; })(MANUEL_CLASSES[l] || []);
+    return [...MANUEL_NIVEAUX, REST].filter(l => m.has(l)).map(l => ({ name: l, grades: [...m.get(l)].map(([name, books]) => ({ name, books })).sort((a, b) => order(l)(a.name) - order(l)(b.name) || a.name.localeCompare(b.name)) }));
+  }, [products]);
 
-  const [search, setSearch] = useState(() => savedFilters?.search || '');
-  const [niveau, setNiveau] = useState(() => savedFilters?.niveau || '');
-  const [classe, setClasse] = useState(() => savedFilters?.classe || '');
-  const [matiere, setMatiere] = useState(() => savedFilters?.matiere || '');
-  const [sort, setSort] = useState(() => savedFilters?.sort || 'pertinence');
-  const [viewMode, setViewMode] = useState('grid');
-  const [page, setPage] = useState(1);
+  const last = remembered();
+  const level = levels.find(l => l.name === params.get('niveau')) || levels.find(l => l.name === last.niveau) || levels.find(l => l.name === 'Primaire') || levels[0];
+  const grade = level && (level.grades.find(g => g.name === params.get('classe')) || level.grades.find(g => g.name === last.classe) || level.grades[0]);
+  useEffect(() => { if (grade) sessionStorage.setItem(KEY, JSON.stringify({ niveau: level.name, classe: grade.name })); }, [level?.name, grade?.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    sessionStorage.setItem(MANUELS_FILTERS_KEY, JSON.stringify({ search, niveau, classe, matiere, sort }));
-  }, [search, niveau, classe, matiere, sort]);
+  const found = useMemo(() => (q.trim() ? searchShop(q, products.filter(p => p.isManuel), () => '').slice(0, 60) : null), [q, products]);
+  const groups = useMemo(() => {
+    const m = new Map();
+    sortForShop(grade?.books || []).forEach(p => { const s = p.manuelInfo?.subject || REST; m.set(s, [...(m.get(s) || []), p]); });
+    const at = s => { const i = MANUEL_MATIERES.indexOf(s); return s === REST ? 99 : i < 0 ? 50 : i; };
+    return [...m].sort((a, b) => at(a[0]) - at(b[0]));
+  }, [grade]);
+  const go = next => setParams(next, { replace: true, preventScrollReset: true });
 
-  const manuels = products.filter(p => p.isManuel && p.isVisible !== false);
-
-  const filtered = manuels.filter(p => {
-    if (niveau && p.manuelInfo?.level !== niveau) return false;
-    if (classe) {
-      if (niveau === 'Supérieur') {
-        if (!p.manuelInfo?.grade?.toLowerCase().includes(classe.trim().toLowerCase())) return false;
-      } else if (p.manuelInfo?.grade !== classe) return false;
-    }
-    if (matiere && p.manuelInfo?.subject !== matiere) return false;
-    if (search.trim() && !p.name.toLowerCase().includes(search.trim().toLowerCase())) return false;
-    return true;
-  });
-
-  const sorted = [...filtered];
-  if (sort === 'asc') sorted.sort((a, b) => getPrice(a).price - getPrice(b).price);
-  else if (sort === 'desc') sorted.sort((a, b) => getPrice(b).price - getPrice(a).price);
-
-  useEffect(() => { setPage(1); }, [search, niveau, classe, matiere, sort]);
-
-  const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
-  const paged = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-  function resetFilters() {
-    setSearch(''); setNiveau(''); setClasse(''); setMatiere(''); setSort('pertinence');
-  }
-
-  function handleAdd(product) {
-    addToCart(product, null, 1);
-    toast('Manuel ajouté au panier', 'success');
-  }
-  function handleNotify() {
-    toast('Vous serez notifié(e) lorsque ce manuel sera disponible', 'info');
-  }
-
-  const whatsappHref = buildWhatsAppLink('Bonjour, je recherche le manuel : ');
-
+  const search = (
+    <label className="h-[52px] px-4 rounded-[14px] bg-white lg:border-2 lg:border-[#C9D5E8] lg:focus-within:border-blue flex items-center gap-2.5">
+      <Search size={22} strokeWidth={2.4} className="text-blue shrink-0" />
+      <input type="search" value={q} onChange={e => go(e.target.value ? { q: e.target.value } : {})} placeholder="Titre du livre" aria-label="Titre du livre" autoComplete="off" className="flex-1 min-w-0 bg-transparent text-[17px] font-semibold text-txt-1 placeholder:text-txt-2" style={{ outline: 'none' }} />
+    </label>
+  );
   return (
-    <PageTransition className="flex flex-col gap-5 px-4 lg:px-0 py-4">
-      <div>
-        <h1 className="text-xl font-bold text-txt-1">Manuels scolaires</h1>
-        <p className="text-[13px] text-txt-2 mt-0.5">Trouvez rapidement votre manuel.</p>
-      </div>
-
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-        <div className="flex-1 flex items-center gap-2 bg-surface-1 border border-bord rounded-full px-4 py-2.5">
-          <Search size={16} className="text-txt-3 shrink-0" />
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Rechercher un manuel (ex: Transmath, Physique...)"
-            className="flex-1 bg-transparent outline-none text-[13px] text-txt-1 placeholder:text-txt-3"
-          />
-        </div>
-        <a
-          href={whatsappHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center justify-center gap-1.5 text-[12px] font-medium text-blue bg-blue-light border border-blue/20 rounded-full px-3.5 py-2 shrink-0 whitespace-nowrap"
-        >
-          <MessageCircle size={14} /> Vous cherchez un manuel spécifique?
-        </a>
-      </div>
-
-      <div className="flex items-center gap-2">
-        <select
-          value={niveau}
-          onChange={e => { setNiveau(e.target.value); setClasse(''); }}
-          className="flex-1 min-w-0 bg-surface-1 border border-bord rounded-xl px-2 py-2 text-sm text-txt-1 outline-none"
-        >
-          <option value="">Niveau</option>
-          {MANUEL_NIVEAUX.map(n => <option key={n} value={n}>{n}</option>)}
-        </select>
-        {niveau === 'Supérieur' ? (
-          <input
-            value={classe}
-            onChange={e => setClasse(e.target.value)}
-            placeholder="Classe"
-            className="flex-1 min-w-0 bg-surface-1 border border-bord rounded-xl px-2 py-2 text-sm text-txt-1 outline-none placeholder:text-txt-3"
-          />
-        ) : (
-          <select
-            value={classe}
-            onChange={e => setClasse(e.target.value)}
-            disabled={!niveau}
-            className="flex-1 min-w-0 bg-surface-1 border border-bord rounded-xl px-2 py-2 text-sm text-txt-1 outline-none disabled:opacity-50"
-          >
-            <option value="">Classe</option>
-            {(MANUEL_CLASSES[niveau] || []).map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
-        )}
-        <select
-          value={matiere}
-          onChange={e => setMatiere(e.target.value)}
-          className="flex-1 min-w-0 bg-surface-1 border border-bord rounded-xl px-2 py-2 text-sm text-txt-1 outline-none"
-        >
-          <option value="">Matière</option>
-          {MANUEL_MATIERES.map(m => <option key={m} value={m}>{m}</option>)}
-        </select>
-        <button
-          type="button"
-          onClick={resetFilters}
-          className="text-[13px] font-medium text-blue shrink-0 whitespace-nowrap"
-        >
-          Réinitialiser
-        </button>
-      </div>
-
-      <div className="flex items-center justify-between">
-        <span className="text-[13px] font-semibold text-txt-1">Résultats ({sorted.length})</span>
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 bg-surface-1 border border-bord rounded-lg p-1">
-            <button
-              type="button"
-              onClick={() => setViewMode('grid')}
-              className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${viewMode === 'grid' ? 'bg-blue text-white' : 'text-txt-2'}`}
-            >
-              <LayoutGrid size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('list')}
-              className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${viewMode === 'list' ? 'bg-blue text-white' : 'text-txt-2'}`}
-            >
-              <List size={14} />
-            </button>
-          </div>
-          <select
-            value={sort}
-            onChange={e => setSort(e.target.value)}
-            className="bg-surface-1 border border-bord rounded-lg px-2.5 py-1.5 text-[12px] text-txt-1 outline-none"
-          >
-            <option value="pertinence">Pertinence</option>
-            <option value="asc">Prix croissant</option>
-            <option value="desc">Prix décroissant</option>
-          </select>
-        </div>
-      </div>
-
-      {showSkeleton ? (
-        viewMode === 'list' ? (
-          <div className="flex flex-col gap-3">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="flex gap-3 bg-white rounded-xl shadow-sm p-3">
-                <Skeleton className="w-16 h-20 rounded-lg shrink-0" />
-                <div className="flex-1 flex flex-col gap-2 py-1">
-                  <Skeleton className="h-3.5 w-full" />
-                  <Skeleton className="h-3 w-1/2" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <SkeletonRow />
-        )
-      ) : sorted.length === 0 ? (
-        <p className="text-[13px] text-txt-3">Aucun manuel trouvé pour ces critères.</p>
-      ) : (
-        <>
-          <FadeIn className={viewMode === 'grid' ? 'grid grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5' : 'flex flex-col gap-3'}>
-            {paged.map(p => (
-              <ManuelCard key={p.id} product={p} layout={viewMode === 'grid' ? 'grid' : 'row'} onAdd={handleAdd} onNotify={handleNotify} />
-            ))}
-          </FadeIn>
-
-          {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setPage(p => Math.max(1, p - 1))}
-                disabled={page === 1}
-                className="w-8 h-8 rounded-full border border-bord bg-surface-1 flex items-center justify-center text-txt-2 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <ChevronLeft size={15} />
-              </button>
-              <span className="text-[12px] text-txt-2 font-medium">Page {page} / {totalPages}</span>
-              <button
-                type="button"
-                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-                className="w-8 h-8 rounded-full border border-bord bg-surface-1 flex items-center justify-center text-txt-2 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <ChevronRight size={15} />
-              </button>
-            </div>
+    <>
+      <div className="lg:hidden bg-[#0D47A1] px-4 pb-4 rounded-b-[22px]">{search}</div>
+      <div className="px-4 lg:px-0 pt-[18px] lg:pt-8 grid lg:grid-cols-[320px_1fr] gap-7 lg:gap-14 items-start">
+        <div className="flex flex-col gap-6">
+          <h1 className={h1}>Manuels</h1>
+          <div className="hidden lg:block">{search}</div>
+          {!found && level && (
+            <section aria-label="Classe" className="flex flex-col gap-3">
+              {levels.length > 1 && <div role="group" aria-label="Niveau" className="flex flex-wrap gap-2">{levels.map(l => <button key={l.name} aria-pressed={l === level} onClick={() => go({ niveau: l.name })} className={`press h-[46px] px-4 rounded-full border-2 text-[16px] font-extrabold ${l === level ? 'bg-[#14213D] border-[#14213D] text-white' : 'border-[#C9D5E8]'}`}>{l.name}</button>)}</div>}
+              <div role="group" aria-label="Classe" className="grid grid-cols-3 gap-2">{level.grades.map(g => <button key={g.name} aria-pressed={g === grade} onClick={() => go({ niveau: level.name, classe: g.name })} className={`press min-h-[58px] px-1.5 rounded-2xl text-[18px] font-black leading-tight ${g === grade ? 'bg-[#FFC107]' : 'bg-blue-light'}`}>{shortGrade(g.name)}</button>)}</div>
+            </section>
           )}
-        </>
-      )}
-    </PageTransition>
+          <Missing className="hidden lg:flex" q={q} />
+        </div>
+        <div className="min-w-0">
+          {loading ? <div className="flex flex-col gap-4">{[1, 2, 3, 4].map(i => <Skeleton key={i} className="h-24" />)}</div>
+            : found ? <section><h2 className={`${h2} mb-2`}>{found.length ? `${found.length} livre${found.length > 1 ? 's' : ''}` : 'Aucun livre avec ce titre'}</h2><div className="lg:columns-2 lg:gap-10"><Books list={found} /></div></section>
+              : <div className="lg:columns-2 lg:gap-10">{groups.map(([name, list]) => <section key={name} className="pb-7 lg:break-inside-avoid-column"><h2 className={`${h2} mb-2`}>{name}</h2><Books list={list} /></section>)}</div>}
+          <Missing className="lg:hidden mt-2 flex" q={q} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Missing({ className, q }) {
+  return (
+    <section className={`${className} bg-surface-2 rounded-[20px] p-[18px] flex-col gap-3`}>
+      <div><h2 className={h2}>Un livre manque ?</h2><p className="mt-1 text-[16px] font-semibold text-txt-2">Envoyez son nom ou une photo. On vous dit si on peut le trouver.</p></div>
+      <a href={buildWhatsAppLink(`Bonjour, je cherche ce livre : ${q}`)} {...out} className={blueBtn}>Envoyer sur WhatsApp</a>
+    </section>
   );
 }
