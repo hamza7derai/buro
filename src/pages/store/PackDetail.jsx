@@ -105,12 +105,15 @@ export default function PackDetail() {
   const byId = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
 
   // Prices of today, and the article the parent took in place of another.
-  const items = useMemo(() => withPrices(stored, products, variantBarcodeIndex).map(i => {
+  const items = useMemo(() => {
+    const inList = new Set(stored.map(i => i.productId)); // not offered in place of another
+    return withPrices(stored, products, variantBarcodeIndex).map(i => {
     const asked = byId.get(i.productId);
     const taken = byId.get(swaps[i.id]);
     const locked = isLocked(i, asked);
-    return { ...i, locked, options: locked ? [] : swapOptions(asked, products, kid), ...(taken && !locked && { asked: [i.name, i.variantLabel].filter(Boolean).join(' '), productId: taken.id, variantId: null, variantLabel: '', name: taken.name, image: taken.mainImage || '', unitPrice: getPrice(taken).price }), image: (taken && !locked ? taken.mainImage : i.image || asked?.mainImage) || '', book: !!asked?.isManuel || i.category === 'Manuels scolaires' };
-  }), [stored, products, variantBarcodeIndex, byId, swaps, kid]);
+    return { ...i, locked, options: locked ? [] : swapOptions(asked, products, kid).filter(p => !inList.has(p.id)), ...(taken && !locked && { asked: [i.name, i.variantLabel].filter(Boolean).join(' '), productId: taken.id, variantId: null, variantLabel: '', name: taken.name, image: taken.mainImage || '', unitPrice: getPrice(taken).price }), image: (taken && !locked ? taken.mainImage : i.image || asked?.mainImage) || '', book: !!asked?.isManuel || i.category === 'Manuels scolaires' };
+    });
+  }, [stored, products, variantBarcodeIndex, byId, swaps, kid]);
 
   if (loading) return <div className="px-4 lg:px-0 pt-6 flex flex-col gap-4">{[1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-[74px]" />)}</div>;
   if (notFound || !pack || pack.status === 'draft') {
@@ -141,7 +144,7 @@ export default function PackDetail() {
       { id: pack.id, slug: pack.slug, name: pack.schoolId ? `Liste ${heading}` : pack.name, mainImage: pack.mainImage }, null, 1, listPrice,
       linked.map(i => ({ productId: i.productId, variantId: i.variantId || null, quantity: i.quantity || 1, unitPrice: i.unitPrice || 0, name: [i.name, i.variantLabel].filter(Boolean).join(' '), ...(i.asked && { asked: i.asked }) })),
       typed.reduce((s, i) => s + (i.quantity || 1) * (i.unitPrice || 0), 0),
-      { kid, ratio, lines: kept.length, typedLines: typed.map(i => ({ name: i.name || i.listText, quantity: i.quantity || 1 })), leftOut: items.filter(i => !i.locked && out_[i.id]).map(i => i.name || i.listText) },
+      { kid, ratio, lines: kept.length, typedLines: typed.map(i => ({ name: i.name || i.listText, quantity: i.quantity || 1, unitPrice: i.unitPrice || 0 })), leftOut: items.filter(i => !i.locked && out_[i.id]).map(i => i.name || i.listText) },
     );
     if (withBag) addToCart(bag);
     navigate('/panier');

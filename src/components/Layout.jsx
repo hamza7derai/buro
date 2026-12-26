@@ -1,10 +1,11 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useState, useEffect } from 'react';
-import { LayoutDashboard, Package, Gift, ClipboardList, Truck, Users, BarChart3, Bell, X, DatabaseBackup, Search, ClipboardCheck, ScanBarcode, Ellipsis, FileText, School, Backpack } from 'lucide-react';
+import { LayoutDashboard, Package, Gift, ClipboardList, Truck, Users, BarChart3, Bell, X, DatabaseBackup, Search, ClipboardCheck, ScanBarcode, Ellipsis, FileText, School, Backpack, Receipt } from 'lucide-react';
 import { db } from '../firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { keepAppOffline } from '../lib/offline';
+import { formatPrice } from '../lib/pricing';
 import { OrderNotificationsProvider, useOrderNotifications } from '../context/OrderNotificationsContext';
 
 function getInitials(name) {
@@ -17,7 +18,8 @@ const NAV_ITEMS = [
   { to: '/admin/stock', icon: Search, label: 'Stock' },
   { to: '/admin/comptage', icon: ClipboardCheck, label: 'Comptage', access: 'manager' },
   { to: '/admin/produits', icon: Package, label: 'Produits', access: 'manager' },
-  { to: '/admin/commandes', icon: ClipboardList, label: 'Commandes' },
+  { to: '/admin/commandes', icon: ClipboardList, label: 'Commandes', access: 'manager' },
+  { to: '/admin/ventes', icon: Receipt, label: 'Ventes' },
   { to: '/admin/preparations', icon: Backpack, label: 'Sacs' },
   { to: '/admin/achats', icon: Truck, label: 'Achats', access: 'admin' },
   { to: '/admin/clients', icon: Users, label: 'Clients', access: 'manager' },
@@ -36,21 +38,21 @@ function NewOrderBanner() {
   if (!banner) return null;
 
   return (
-    <div className="shrink-0 bg-[#2563eb] text-white px-5 py-3 flex items-center justify-between gap-4 animate-[banner-slide-in_0.25s_ease-out]">
+    <div className="shrink-0 bg-[#FFC107] text-[#14213D] px-5 py-2 flex items-center justify-between gap-4 animate-[banner-slide-in_0.25s_ease-out]">
       <div className="flex items-center gap-2.5 min-w-0">
         <Bell size={16} className="shrink-0" />
-        <span className="text-[13px] font-medium truncate">
-          🔔 Nouvelle commande! #{banner.orderNumber} — {banner.clientName}
+        <span className="text-[16px] font-extrabold truncate">
+          Nouvelle commande : <bdi>{banner.clientName}</bdi>, {formatPrice(banner.total)}
         </span>
       </div>
       <div className="flex items-center gap-3 shrink-0">
         <button
-          onClick={() => { navigate(`/admin/commandes?tab=commandes&order=${banner.id}`); dismissBanner(); }}
-          className="bg-white/15 hover:bg-white/25 text-white text-[12px] font-semibold px-3 py-1.5 rounded-lg transition-colors"
+          onClick={() => { navigate(`/admin/commandes/${banner.id}`); dismissBanner(); }}
+          className="press h-11 px-5 rounded-xl bg-[#14213D] text-white text-[16px] font-extrabold"
         >
           Voir
         </button>
-        <button onClick={dismissBanner} className="text-white/70 hover:text-white"><X size={15} /></button>
+        <button onClick={dismissBanner} aria-label="Fermer" className="press w-11 h-11 grid place-items-center"><X size={20} /></button>
       </div>
     </div>
   );
@@ -82,7 +84,7 @@ function OnlineDot() {
 }
 
 // Computer: blue menu on the left (icons only on a narrow window).
-// Phone: four tabs at the bottom, the rest under "Plus".
+// Phone: five tabs at the bottom, the rest under "Plus".
 function LayoutInner() {
   const { userData, logout, isAdmin, isManager } = useAuth();
   const navItems = NAV_ITEMS.filter(i => !i.access || (i.access === 'admin' ? isAdmin : isManager));
@@ -99,11 +101,11 @@ function LayoutInner() {
     return onSnapshot(q, snap => setSuspendedCount(snap.size), err => console.error(err));
   }, []);
 
-  const badge = item => item.label === 'Commandes' ? suspendedCount + pendingCount : 0;
+  const badge = item => item.label === 'Commandes' ? pendingCount : item.label === 'Ventes' ? suspendedCount : 0;
   // The caisse is a computer screen: on a phone it moves under "Plus".
-  const phoneItems = isManager ? [...navItems.slice(1, 4), navItems[0], ...navItems.slice(4)] : navItems;
-  const tabs = phoneItems.slice(0, 3);
-  const rest = phoneItems.slice(3);
+  const phoneItems = isManager ? [navItems[1], navItems[4], navItems[2], navItems[3], navItems[0], ...navItems.slice(5)] : navItems;
+  const tabs = phoneItems.slice(0, 4);
+  const rest = phoneItems.slice(4);
   const inRest = rest.some(i => i.end ? location.pathname === i.to : location.pathname.startsWith(i.to));
 
   return (
@@ -161,12 +163,12 @@ function LayoutInner() {
 
       <nav aria-label="Menu principal" className="md:hidden relative z-50 shrink-0 bg-white border-t border-[#E4EAF4] flex pb-[env(safe-area-inset-bottom)]">
         {tabs.map(item => (
-          <NavLink key={item.to} to={item.to} end={item.end} onClick={() => setMore(false)} className={({ isActive }) => `press flex-1 h-16 flex flex-col items-center justify-center gap-1 text-[13px] font-extrabold ${isActive && !more ? 'text-[#0D47A1]' : 'text-[#52617A]'}`}>
+          <NavLink key={item.to} to={item.to} end={item.end} onClick={() => setMore(false)} className={({ isActive }) => `press flex-1 h-16 flex flex-col items-center justify-center gap-1 text-[12px] font-extrabold ${isActive && !more ? 'text-[#0D47A1]' : 'text-[#52617A]'}`}>
             <span className="relative"><item.icon size={24} aria-hidden="true" /><Badge count={badge(item)} /></span>{item.label}
           </NavLink>
         ))}
         {rest.length > 0 && (
-          <button onClick={() => setMore(m => !m)} aria-expanded={more} className={`press flex-1 h-16 flex flex-col items-center justify-center gap-1 text-[13px] font-extrabold ${more || inRest ? 'text-[#0D47A1]' : 'text-[#52617A]'}`}>
+          <button onClick={() => setMore(m => !m)} aria-expanded={more} className={`press flex-1 h-16 flex flex-col items-center justify-center gap-1 text-[12px] font-extrabold ${more || inRest ? 'text-[#0D47A1]' : 'text-[#52617A]'}`}>
             <span className="relative"><Ellipsis size={24} aria-hidden="true" /><Badge count={suspendedCount + pendingCount} /></span>Plus
           </button>
         )}

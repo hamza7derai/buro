@@ -1,12 +1,16 @@
-import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { collection, doc, onSnapshot, query, runTransaction, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from './AuthContext';
-import { collection, query, where, getDocs, Timestamp } from 'firebase/firestore';
+import { useProducts } from '../hooks/useProducts';
+import { planBags } from '../lib/bags';
+import { isActive, linesOf, orderCode, stepOf } from '../lib/orders';
+import { currentSchoolYear } from '../lib/schoolLists';
 
+// Every open online order, read once for the whole back office: the menu shows
+// how many clients to call, Commandes and Sacs work from it.
 const OrderNotificationsContext = createContext(null);
-
-const POLL_INTERVAL_MS = 30000;
-const LOOKBACK_MS = 60 * 60 * 1000;
+const OPEN = ['pending', 'confirmed', 'preparing', 'shipping'];
 
 // Two-tone ascending chime (≈300ms total) for new-order alerts.
 function playNotificationChime() {
@@ -37,50 +41,74 @@ function playNotificationChime() {
   }
 }
 
+// W1, W2, W3... for the school year. A client can't take a number himself, so the
+// first back office that sees the order gives it, the oldest order first.
+async function giveNumbers(orders, season) {
+  for (const o of orders) {
+    await runTransaction(db, async tx => {
+      const ref = doc(db, 'orders', o.id);
+      const key = doc(db, 'counters', `web-${season.slice(0, 4)}`);
+      const [order, last] = [await tx.get(ref), await tx.get(key)];
+      if (!order.exists() || order.data().number) return;
+      const n = (last.exists() ? last.data().seq : 0) + 1;
+      tx.set(key, { seq: n });
+      tx.update(ref, { number: n });
+    });
+  }
+}
+
 export function OrderNotificationsProvider({ children }) {
   const { isManager } = useAuth();
-  const [pendingCount, setPendingCount] = useState(0);
+  const { products, variantBarcodeIndex } = useProducts();
+  const [season] = useState(currentSchoolYear);
+  const [docs, setDocs] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [bags, setBags] = useState([]);
   const [banner, setBanner] = useState(null);
   const [pulseKey, setPulseKey] = useState(0);
-  const seenIds = useRef(null); // null until the first poll establishes a baseline
-
-  const poll = useCallback(async () => {
-    try {
-      const since = new Date(Date.now() - LOOKBACK_MS);
-      const q = query(
-        collection(db, 'orders'),
-        where('status', '==', 'pending'),
-        where('createdAt', '>=', Timestamp.fromDate(since))
-      );
-      const snap = await getDocs(q);
-      const current = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      setPendingCount(current.length);
-
-      if (seenIds.current === null) {
-        seenIds.current = new Set(current.map(o => o.id));
-        return;
-      }
-
-      const freshOrders = current.filter(o => !seenIds.current.has(o.id));
-      current.forEach(o => seenIds.current.add(o.id));
-
-      if (freshOrders.length > 0) {
-        const newest = freshOrders[0];
-        playNotificationChime();
-        setBanner({ id: newest.id, orderNumber: newest.orderNumber, clientName: newest.clientName || 'Client' });
-        setPulseKey(k => k + 1);
-      }
-    } catch (err) {
-      console.error('Order notification polling error:', err);
-    }
-  }, []);
+  const seen = useRef(null); // null until the first answer
+  const numbering = useRef(false);
 
   useEffect(() => {
     if (!isManager) return; // helpers can't read online orders
-    poll();
-    const interval = setInterval(poll, POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, [poll, isManager]);
+    return onSnapshot(query(collection(db, 'orders'), where('status', 'in', OPEN)), snap => {
+      const all = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.createdAt?.seconds ?? Infinity) - (b.createdAt?.seconds ?? Infinity));
+      setDocs(all);
+      setFailed(false);
+      const fresh = all.filter(o => o.status === 'pending' && seen.current && !seen.current.has(o.id));
+      seen.current = new Set([...(seen.current || []), ...all.map(o => o.id)]);
+      if (fresh.length) {
+        playNotificationChime();
+        setBanner({ id: fresh[0].id, clientName: fresh[0].clientName || 'Client', total: fresh[0].total });
+        setPulseKey(k => k + 1);
+      }
+      const todo = all.filter(o => !o.number);
+      if (todo.length && !numbering.current && navigator.onLine) {
+        numbering.current = true;
+        giveNumbers(todo, season).catch(err => console.error(err)).finally(() => { numbering.current = false; });
+      }
+    }, err => { console.error(err); setFailed(true); });
+  }, [isManager, season]);
+
+  // The bags share the same stock: needed only while an order is open.
+  const some = !!docs?.length;
+  useEffect(() => {
+    if (!some) return;
+    return onSnapshot(query(collection(db, 'bags'), where('season', '==', season)), s => setBags(s.docs.map(d => ({ id: d.id, ...d.data() })).filter(b => !b.merged)), err => console.error(err));
+  }, [some, season]);
+
+  const { orders, confirmed } = useMemo(() => {
+    const all = (docs || []).filter(isActive).map(o => ({ ...o, lines: linesOf(o, products) }));
+    const row = o => ({ id: o.id, online: true, number: orderCode(o) || '…', name: o.clientName, createdAt: o.createdAt, lines: o.lines });
+    const sure = all.filter(o => o.status !== 'pending').map(row);
+    // An order still to confirm takes nothing from the others: it is only checked.
+    const plan = all.length ? planBags(bags, products, sure, variantBarcodeIndex) : null;
+    const check = sure.length < all.length ? planBags(bags, products, all.map(row), variantBarcodeIndex) : plan;
+    return {
+      confirmed: sure,
+      orders: all.map(o => { const lacks = (o.status === 'pending' ? check : plan).waiting.get(o.id) || []; return { ...o, lacks, step: stepOf(o, lacks) }; }),
+    };
+  }, [docs, bags, products, variantBarcodeIndex]);
 
   useEffect(() => {
     if (!banner) return;
@@ -89,12 +117,9 @@ export function OrderNotificationsProvider({ children }) {
   }, [banner]);
 
   const dismissBanner = useCallback(() => setBanner(null), []);
-
-  return (
-    <OrderNotificationsContext.Provider value={{ pendingCount, banner, dismissBanner, pulseKey }}>
-      {children}
-    </OrderNotificationsContext.Provider>
-  );
+  const pendingCount = orders.filter(o => o.step === 'call').length;
+  const value = { orders, confirmed, loading: isManager && !docs && !failed, failed, pendingCount, banner, dismissBanner, pulseKey };
+  return <OrderNotificationsContext.Provider value={value}>{children}</OrderNotificationsContext.Provider>;
 }
 
 export function useOrderNotifications() {

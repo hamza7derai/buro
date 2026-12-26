@@ -1,5 +1,6 @@
 import { getPrice } from './pricing';
 import { flat } from './codes';
+import { variantStock } from './stock';
 
 // A bag ("préparation") = the list of one child, prepared by the shop.
 // A line: { productId, name, listText, quantity, unitPrice, book, parts, whole,
@@ -8,7 +9,8 @@ import { flat } from './codes';
 // (`whole`) or its books scanned one by one (`partsGot`).
 
 export const cents = n => Math.round((n + Number.EPSILON) * 100) / 100;
-export const bagCode = n => (n ? String(n).padStart(4, '0') : '—');
+// 12 → 0012, the paper ticket. An online order has its own letter: W12.
+export const bagCode = n => (typeof n === 'string' ? n : n ? String(n).padStart(4, '0') : '—');
 // `/counters/{numberKey}` = { bagId }: who has this ticket number this year.
 export const numberKey = (season, n) => `bag-${season.slice(0, 4)}-${bagCode(n)}`;
 export const isStarted = bag => bag.closed || !!bag.paid || bag.lines.some(l => l.whole || Object.values(l.partsGot || {}).some(Boolean));
@@ -73,11 +75,12 @@ export function handoverMoney(bag, discount = 0) {
 
 // ─── Putting in and taking out. Each returns { line, stock } where stock is the
 // list of changes to apply, or null when nothing changes. ───
+const move = (l, delta) => ({ productId: l.productId, delta, ...(l.variantId && { variantId: l.variantId }) });
 export function putWhole(l, n = 1) {
   const add = Math.min(n, l.quantity - gotOf(l));
   if (add <= 0) return null;
   // Books of the set already in the bag stay counted only up to what is left.
-  return { line: { ...l, whole: (l.whole || 0) + add }, stock: l.productId ? [{ productId: l.productId, delta: -add }] : [] };
+  return { line: { ...l, whole: (l.whole || 0) + add }, stock: l.productId ? [move(l, -add)] : [] };
 }
 
 export function putPart(l, id) {
@@ -89,7 +92,7 @@ export function putPart(l, id) {
 export function takeOut(l) {
   const stock = [];
   const whole = (l.whole || 0) - (l.givenWhole || 0);
-  if (whole > 0 && l.productId) stock.push({ productId: l.productId, delta: whole });
+  if (whole > 0 && l.productId) stock.push(move(l, whole));
   const partsGot = {};
   (l.parts || []).forEach(id => {
     const back = (l.partsGot?.[id] || 0) - (l.givenSets || 0);
@@ -123,8 +126,10 @@ export function fillAll(l, stockOf) {
 }
 
 // A scan puts one article in the bag (`units`: a whole box). Which line is it for?
-export function scanInto(lines, productId, units = 1) {
-  const known = lines.findIndex(l => l.productId === productId && missingOf(l) > 0);
+// `variantId`: the color scanned, when its code says it (online orders).
+export function scanInto(lines, productId, units = 1, variantId = null) {
+  const same = l => l.productId === productId && (!l.variantId || !variantId || l.variantId === variantId);
+  const known = lines.findIndex(l => same(l) && missingOf(l) > 0);
   if (known >= 0) {
     const l = lines[known];
     // Loose books of this set would be left over: they go back first.
@@ -139,18 +144,33 @@ export function scanInto(lines, productId, units = 1) {
   }
   const part = lines.findIndex(l => missingParts(l).includes(productId) && missingOf(l) > 0);
   if (part >= 0) return { index: part, count: 1, ...putPart(lines[part], productId) };
-  const already = lines.some(l => l.productId === productId || l.parts?.includes(productId));
+  const already = lines.some(l => same(l) || l.parts?.includes(productId));
+  if (!already && lines.some(l => l.productId === productId)) return { error: 'color' };
   return { error: already ? 'already' : 'wrong' };
 }
 
-// Shares the stock between the bags, first number first served. Gives for each
-// bag the books it still can't have, and for each product what must be bought.
-export function planBags(bags, products) {
+const time = d => d?.seconds ?? Infinity;
+
+// One waiting line for the shop's bags and the online orders: whoever asked first.
+// Between bags the ticket number decides, so a bag never waits longer than a
+// later number.
+function inLine(bags, orders) {
+  let first = Infinity;
+  const rows = [...bags].sort((a, b) => a.number - b.number).reverse()
+    .map(b => { first = Math.min(first, b.number ? time(b.createdAt) : 0); return [first, b]; }).reverse();
+  return [...rows, ...orders.map(o => [time(o.createdAt), o])].sort((a, b) => (a[0] === b[0] ? 0 : a[0] - b[0])).map(r => r[1]);
+}
+
+// Shares the stock between the bags and the online orders (`online: true`, see
+// lib/orders.js). Gives for each one what it still can't have, and for each
+// product what must be bought.
+export function planBags(bags, products, orders = [], variants = []) {
   const byId = new Map(products.map(p => [p.id, p]));
   const left = new Map(products.map(p => [p.id, Math.max(0, p.totalStock || 0)]));
+  const colors = new Map(orders.length ? variants.map(v => [v.id, byId.has(v.productId) ? Math.max(0, variantStock(byId.get(v.productId), v)) : 0]) : []);
   const waiting = new Map(); // bag id → lines it can't have
   const needs = new Map();
-  const open = bags.filter(b => ['open', 'taken'].includes(bagState(b))).sort((a, b) => a.number - b.number);
+  const open = inLine(bags.filter(b => ['open', 'taken'].includes(bagState(b))), orders);
   for (const bag of open) {
     const lacks = [];
     for (const l of bag.lines) {
@@ -160,18 +180,22 @@ export function planBags(bags, products) {
       const need = needs.get(key) || { key, product: byId.get(l.productId) || null, name: byId.get(l.productId)?.name || l.name, book: l.book, need: 0, have: 0, short: 0, bags: [] };
       need.need += miss;
       const wanted = miss;
-      const take = id => { const n = Math.min(miss, left.get(id) || 0); left.set(id, (left.get(id) || 0) - n); miss -= n; };
-      if (l.productId) take(l.productId);
+      const take = id => { const n = Math.min(miss, left.get(id) || 0, l.variantId && colors.has(l.variantId) ? colors.get(l.variantId) : Infinity); left.set(id, (left.get(id) || 0) - n); if (l.variantId && colors.has(l.variantId)) colors.set(l.variantId, colors.get(l.variantId) - n); miss -= n; };
+      // Someone looked on the shelf and it was not there: what the computer says
+      // doesn't count until more comes in.
+      const notThere = l.lost != null && (byId.get(l.productId)?.totalStock || 0) <= l.lost;
+      if (l.productId && !notThere) take(l.productId);
       const loose = missingParts(l);
       while (miss > 0 && l.parts?.length && loose.every(id => (left.get(id) || 0) > 0)) {
         loose.forEach(id => left.set(id, left.get(id) - 1));
         miss -= 1;
       }
+      if (l.have) miss = 0;
       need.have += wanted - miss;
       need.short += miss;
-      need.bags.push({ id: bag.id, number: bag.number, name: bag.name, schoolName: bag.schoolName, grade: bag.grade, quantity: wanted, ok: miss === 0 });
+      need.bags.push({ id: bag.id, number: bag.number, online: !!bag.online, name: bag.name, schoolName: bag.schoolName, grade: bag.grade, quantity: wanted, ok: miss === 0 });
       needs.set(key, need);
-      if (miss > 0 && l.book) lacks.push(l);
+      if (miss > 0 && (bag.online ? l.productId : l.book)) lacks.push(l);
     }
     waiting.set(bag.id, lacks);
   }
@@ -192,7 +216,7 @@ export function setCount(l, n) {
   const quantity = l.extra ? Math.max(n, l.givenWhole || 0) : l.quantity;
   const whole = Math.max(l.givenWhole || 0, Math.min(n, quantity));
   const delta = (l.whole || 0) - whole;
-  return { line: { ...l, quantity, whole }, stock: delta && l.productId ? [{ productId: l.productId, delta }] : [] };
+  return { line: { ...l, quantity, whole }, stock: delta && l.productId ? [move(l, delta)] : [] };
 }
 
 export function groupOf(bag, waiting) {

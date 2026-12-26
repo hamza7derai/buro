@@ -12,6 +12,7 @@ import Sheet from '../components/caisse/Sheet';
 import { fieldCls, labelCls } from '../components/caisse/styles';
 import { useToast } from '../components/Toast';
 import { useArrival, useArrivalActions, useArrivals } from '../hooks/useArrivals';
+import { useOrderNotifications } from '../context/OrderNotificationsContext';
 import { useBags } from '../hooks/useBags';
 import { useProducts } from '../hooks/useProducts';
 import { usePurchaseOrders } from '../hooks/usePurchaseOrders';
@@ -37,15 +38,16 @@ function TableHead({ back }) {
 function BagsToFill({ lines }) {
   const [season] = useState(currentSchoolYear);
   const { bags } = useBags(season);
-  const { products } = useProducts();
+  const { products, variantBarcodeIndex } = useProducts();
+  const { confirmed } = useOrderNotifications();
   const ids = new Set(lines.map(l => l.productId));
-  const here = planBags(bags, products).needs.filter(n => n.product && ids.has(n.product.id) && n.have > 0);
-  const numbers = [...new Map(here.flatMap(n => n.bags.filter(b => b.ok)).map(b => [b.id, b])).values()].filter(b => b.number).sort((a, b) => a.number - b.number);
+  const here = planBags(bags, products, confirmed, variantBarcodeIndex).needs.filter(n => n.product && ids.has(n.product.id) && n.have > 0);
+  const numbers = [...new Map(here.flatMap(n => n.bags.filter(b => b.ok)).map(b => [b.id, b])).values()].filter(b => b.number);
   if (!numbers.length) return null;
   return (
     <section className="bg-white rounded-2xl p-5">
-      <h2 className="text-[19px] font-black">{numbers.length} sac{s(numbers.length)} attendai{numbers.length > 1 ? 'en' : ''}t ces articles</h2>
-      <div className="flex flex-wrap gap-2 mt-3">{numbers.map(b => <Link key={b.id} to={`/admin/preparations/${b.id}`} className="press min-w-[76px] h-12 px-3 rounded-xl bg-[#0D47A1] text-white grid place-items-center text-[19px] font-black tabular-nums">{bagCode(b.number)}</Link>)}</div>
+      <h2 className="text-[19px] font-black">{numbers.length} client{s(numbers.length)} attendai{numbers.length > 1 ? 'en' : ''}t ces articles</h2>
+      <div className="flex flex-wrap gap-2 mt-3">{numbers.map(b => <Link key={b.id} to={b.online ? `/admin/commandes/${b.id}` : `/admin/preparations/${b.id}`} className="press min-w-[76px] h-12 px-3 rounded-xl bg-[#0D47A1] text-white grid place-items-center text-[19px] font-black tabular-nums">{bagCode(b.number)}</Link>)}</div>
     </section>
   );
 }

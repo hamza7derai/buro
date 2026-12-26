@@ -71,7 +71,7 @@ export default function Checkout() {
         items: cartItems.map(i => ({
           productId: i.productId, variantId: i.variantId || null, name: i.name, variantLabel: i.variantLabel || KIDS[i.kid] || '', image: i.image || '',
           quantity: i.qty, unitPrice: i.price, totalPrice: Math.round(i.price * i.qty * 100) / 100,
-          ...(i.components && { components: i.components, typedLines: i.typedLines || [], leftOut: i.leftOut || [], lines: i.lines || i.components.length }),
+          ...(i.components && { components: i.components, typedLines: i.typedLines || [], leftOut: i.leftOut || [], ratio: i.ratio || 1, lines: i.lines || i.components.length }),
         })),
         status: 'pending', source: 'store', createdAt: serverTimestamp(),
       });

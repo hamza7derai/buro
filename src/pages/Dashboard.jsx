@@ -185,7 +185,7 @@ export default function Dashboard() {
         <div className="flex flex-col lg:flex-row gap-4 min-h-[260px]">
           <Panel
             title="Dernières ventes"
-            action={<Link to="/admin/commandes?tab=ventes" className="text-[11px] font-semibold text-[#2563eb] hover:underline">Voir toutes les ventes →</Link>}
+            action={<Link to="/admin/ventes" className="text-[11px] font-semibold text-[#2563eb] hover:underline">Voir toutes les ventes →</Link>}
           >
             {recentSales.length === 0 ? (
               <EmptyState text="Aucune vente enregistrée pour le moment." />

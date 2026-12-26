@@ -7,7 +7,7 @@ Currency: **DH** (Moroccan Dirham). Interface language: **French**.
 
 > IMPORTANT: The brand name is **younasser**. Tagline: "Tout pour l'école et le bureau". Legal name: "Librairie Younasser SARL". GitHub repo and Firebase project remain named "buro" — only the visible brand name changes.
 
-> WhatsApp Business number: **07 06 44 75 25** (international: `+212706447525`). Used for all storefront WhatsApp contact links (`src/lib/contact.js` → `WHATSAPP_NUMBER`) and the ticket/receipt footer. The POS "envoyer au livreur" WhatsApp share in Commandes.jsx intentionally omits this number (`https://wa.me/?text=...`) so the admin picks the driver.
+> WhatsApp Business number: **07 06 44 75 25** (international: `+212706447525`). Used for all storefront WhatsApp contact links (`src/lib/contact.js` → `WHATSAPP_NUMBER`) and the ticket/receipt footer.
 
 ---
 
@@ -172,7 +172,10 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/admin/packs` | Packs management (private) |
 | `/admin/packs/nouveau` | Pack builder — new (private) |
 | `/admin/packs/:id` | Pack builder — edit (private) |
-| `/admin/commandes` | Orders (private) |
+| `/admin/commandes`, `/admin/commandes/:id` | Online orders by step, one order (private, admin and manager) |
+| `/admin/commandes/:id/preparer` | Filling the box of one order (private, admin and manager) |
+| `/admin/commandes/livraisons` | The delivery round (private, admin and manager) |
+| `/admin/ventes` | All sales by day; `?vente=id` opens one (private; helpers see only the sales on hold) |
 | `/admin/clients` | Clients (private) |
 | `/admin/preparations` | School bags: list, arrivals, what to order (private, all staff) |
 | `/admin/preparations/:id` | One bag (private, all staff) |
@@ -245,7 +248,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - `usePage(title, { bar, search })` puts the title in the blue bar of a phone. `bar: true`: the page has its own button at the bottom, the tabs are hidden. Shared pieces in `src/components/store/ui.jsx`.
 - Manuels: level, class, then books by subject; only levels and classes that have books. Opens on the last class.
 - School list (`PackDetail`): `isLocked()` = books locked, supplies free, unless `packItems.lock` says otherwise (padlock in `/admin/listes/:id`, or the pack builder). A free article can be unticked or swapped (`swapOptions()`: same type if the product has a third level, else same first word on the same shelf; and same sizes, or same pages, format and ruling). "Fille / garçon" puts products tagged `fille` or `garçon` first. `bagOffers()`: `upsellProductIds`, else the school bags.
-- In the cart a list is one line with `components` (each with its name, and `asked` = the article of the list it replaces), `typedLines`, `leftOut`, `kid`, `ratio` (discount of the pack). The order keeps them, and Commandes shows them.
+- In the cart a list is one line with `components` (each with its name, and `asked` = the article of the list it replaces), `typedLines`, `leftOut`, `kid`, `ratio` (discount of the pack). The order keeps them, and Commandes shows them. "Changer" never offers an article already in the list.
 - Books are covered for free at the shop only, after payment. Say it only for lists and pickup.
 - Checkout is one page, cash only, no promo code. The shop calls every client to confirm.
 
@@ -263,7 +266,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - `countedAt` missing = never counted: shown "?" / "à compter". Such products can still be sold. A negative total means the count was wrong: "à vérifier".
 - `stockByVariant: false` = colors sharing one code, counted as one total. Use `variantStock()` to know if a color is available.
 - A POS sale is one batch: sale, items, stock and client are saved together.
-- An online order takes stock when it is accepted (`stockTaken`), and gives it back when cancelled or deleted. Packs carry their `components`.
+- An online order takes stock when an article goes in its box, like a bag, and gives it back when taken out or cancelled (`stockTaken` = accepted before that rule). Packs carry their `components`.
 - Codes: `barcode`, `codes[]` (short codes like `cca5`), `bulkOffers[].code` (boxes, `quantity` units each), variant barcodes. Look them up with `findCode()`.
 - Supplier orders are received by an arrival (see Achats): `quantityReceived` adds up over deliveries. Status goes envoyée → partielle → reçue, or clôturée (no stock change).
 - `isOutOfStock` is an old field: ignore it.
@@ -323,8 +326,17 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Stock leaves when an article goes in the bag (`bag`), and returns when it is taken out (`bag_out`). The pickup creates a sale (`source: 'bag'`) without moving stock.
 - `paid` = money received, `spent` = value already taken. Pickup can be partial: the rest stays in "Pris, incomplets". Prices are those of today (`todayPrices()`), except articles already taken and a price typed by hand (`priceFixed`). `printedTotal` = what the paper ticket says; the page warns when it changed.
 - Book sets: `products.setParts` = the books inside a sealed pack. The pack and each book have their own code, price and quantity. A list line is complete with one sealed pack or all its books. "Ouvrir un pack" (Stock) turns one into the other.
-- `planBags()` shares the stock by number: which bags still wait, which arrived book goes where, what to order. `products.hardToFind` warns the parent when ordering.
+- `planBags()` shares the stock between bags and online orders, whoever asked first; between bags the ticket number decides: which bags still wait, which arrived book goes where, what to order. `products.hardToFind` warns the parent when ordering.
 - Helpers fill and hand over bags; only a manager cancels one.
+
+## Commandes (online orders)
+- `src/lib/orders.js` (pure) and `useOrderActions` hold everything; every change is a transaction that reads the order again. All open orders are read once, in `OrderNotificationsContext` (`useOrderNotifications().orders`, each with `lines`, `lacks`, `step`).
+- `orders.lines` = one line per article, same shape as a bag's lines, plus `key`, `item`, `ratio`, `asked`, `later`, `lost`, `have`. Written at the first change; before that `linesOf()` builds them from `items`. `withItems()` rebuilds `items`, subtotal and total, which is what the client reads. Prices stay those the client saw.
+- Number: `number` 1, 2, 3 per school year (`/counters/web-{year}`), shown `W01`. Given by the first back office page that sees the order. It never mixes with the paper tickets.
+- Steps (`stepOf`): `call` → `pack` → `ready` → done, or `wait` (`hold: true`, the client waits for a missing article). When it is there, the order comes back to `call`. "Le reste maintenant" marks the missing lines `later`: the rest is sold, then the order waits for them.
+- `lost` = not found on the shelf: the stock number doesn't count for that line until it goes up. `have` = checked by hand though never counted.
+- Paid (`handOver`) = a sale (`source: 'order'`, number `W01`, then `W01-2`), delivery included as a line; stock doesn't move. The delivery is charged once: `feesPaid`, then `deliveryFee: 0` unless someone types a price. `cashOut` = money the driver still has to bring back.
+- Helpers have no access: they gather from the printed paper (`printGather`), then someone ticks "Tout est là" or scans.
 
 ## Achats
 - `/arrivals/{id}`: one bon de livraison (`kind: 'in'`) or a return to the supplier (`'return'`). `draft` (saved while typing) → `done` → `cancelled`. Admin only; only a draft can be deleted.
@@ -339,14 +351,14 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 ## Factures
 - One document per facture in `/invoices/{year}-{seq}`, number `FA000023/26`. `createInvoice` saves number, facture and bons in one transaction: no gap, no duplicate. The counter is `/counters/invoices-{year}` and restarts each year; its first value is typed once, to continue the old system.
 - Never edited or deleted, only cancelled (admin). The number stays used and its bons can get a new facture. A sale with a facture can't be refunded or deleted before that. The date is always the day it is made.
-- Made from the caisse (last sale), Commandes, or several bons in a client's page. `sales.invoiceNumber` marks a bon that has one.
+- Made from the caisse (last sale), Ventes, an order, or several bons in a client's page. `sales.invoiceNumber` marks a bon that has one.
 - Prices include TVA. `products.tvaRate`: 0 by default. Droit de timbre 0.25% (cash). Warning above 5000 DH. `brought` lines are left out.
 - Company details: `COMPANY` in `src/lib/invoices.js`. A4 layout: `.facture` in `src/index.css`, pages cut by `invoicePages()`.
 
 ## Back Office Design
 - Blue `#0D47A1`, yellow `#FFC107` (main action, dark text on it), ink `#14213D`, grey text `#52617A`, ground `#F3F6FB`. Font Nunito, heavy weights, large numbers.
 - Computer: blue side menu. Phone: bottom tabs. Touch targets at least 44px. Short animations only (`press`, `item-rise`, `sheet-up` in `src/index.css`).
-- Done so far: menu, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, achats, clients, lists, bags, factures, products. Other pages get it when they are rebuilt.
+- Done so far: menu, commandes, ventes, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, achats, clients, lists, bags, factures, products. Other pages get it when they are rebuilt.
 
 ## Key Technical Notes
 - Tailwind v4: colors defined in `@theme` block in `src/index.css`
@@ -360,4 +372,4 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
   - `products`: isVisible (asc) + isManuel (asc) + isFeatured (desc)
   - `products`: isVisible (asc) + categoryPath (asc)
   - `products`: isManuel (asc) + manuelInfo.level (asc)
-  - `orders`: status (asc) + createdAt (asc) — used by the admin new-order polling in `OrderNotificationsContext`
+  - `orders`: status (asc) + createdAt (asc) — not used any more (orders are read by `status` alone)

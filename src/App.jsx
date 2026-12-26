@@ -20,7 +20,10 @@ const Bag = lazy(() => import('./pages/Bag'));
 const SchoolLists = lazy(() => import('./pages/SchoolLists'));
 const SchoolList = lazy(() => import('./pages/SchoolList'));
 const Invoices = lazy(() => import('./pages/Invoices'));
-const Commandes = lazy(() => import('./pages/Commandes'));
+const Orders = lazy(() => import('./pages/Orders'));
+const PrepareOrder = lazy(() => import('./pages/PrepareOrder'));
+const Deliveries = lazy(() => import('./pages/Deliveries'));
+const Sales = lazy(() => import('./pages/Sales'));
 const Purchases = lazy(() => import('./pages/Purchases'));
 const Arrival = lazy(() => import('./pages/Arrival'));
 const ArrivalCount = lazy(() => import('./pages/ArrivalCount'));
@@ -143,7 +146,10 @@ export default function App() {
             <Route path="listes" element={<SchoolLists />} />
             <Route path="listes/:id" element={<SchoolList />} />
             <Route path="factures" element={<Only><Invoices /></Only>} />
-            <Route path="commandes" element={<Commandes />} />
+            <Route path="commandes/livraisons" element={<Only><Deliveries /></Only>} />
+            <Route path="commandes/:id?" element={<Only><Orders /></Only>} />
+            <Route path="commandes/:id/preparer" element={<Only><PrepareOrder /></Only>} />
+            <Route path="ventes" element={<Sales />} />
             <Route path="achats" element={<Only admin><Purchases /></Only>} />
             <Route path="achats/nouveau" element={<Only admin><PurchaseOrderForm /></Only>} />
             <Route path="achats/arrivage/:id" element={<Only admin><Arrival /></Only>} />

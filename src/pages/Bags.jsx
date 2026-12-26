@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useOrderNotifications } from '../context/OrderNotificationsContext';
 import { useBags } from '../hooks/useBags';
 import { useProducts } from '../hooks/useProducts';
 import { usePurchaseOrders } from '../hooks/usePurchaseOrders';
@@ -39,14 +40,14 @@ function BagCard({ bag, group, lacks }) {
 
 // Books that are here while a bag still waits for them: who gets them first.
 function Arrived({ needs }) {
-  const here = needs.filter(n => n.book && n.have > 0).sort((a, b) => a.bags[0].number - b.bags[0].number);
+  const here = needs.filter(n => n.book && n.have > 0);
   if (!here.length) return <Empty>Aucun livre à mettre dans un sac</Empty>;
   return here.map(n => (
     <article key={n.key} className="bg-white rounded-2xl p-4">
       <h2 className="text-[17px] font-extrabold leading-tight"><bdi>{n.name}</bdi></h2>
-      <p className="text-[14px] font-bold text-[#52617A] mt-0.5">{n.have} à mettre dans {n.bags.filter(b => b.ok).length > 1 ? 'ces sacs' : 'ce sac'}{n.short > 0 && `, il en manquera ${n.short}`}</p>
+      <p className="text-[14px] font-bold text-[#52617A] mt-0.5">{n.have} à mettre dans {n.bags.filter(b => b.ok).length > 1 ? 'ces sacs' : 'ce sac'}{n.bags.some(b => b.online) && ' (W : commande du site)'}{n.short > 0 && `, il en manquera ${n.short}`}</p>
       <div className="flex flex-wrap gap-2 mt-3">
-        {n.bags.map(b => <Link key={b.id} to={`/admin/preparations/${b.id}`} className={`press min-w-[76px] h-12 px-3 rounded-xl grid place-items-center text-[19px] font-black tabular-nums ${b.ok ? 'bg-[#0D47A1] text-white' : 'bg-[#F3F6FB] text-[#52617A]'}`}>{bagCode(b.number)}</Link>)}
+        {n.bags.map(b => <Link key={b.id} to={b.online ? `/admin/commandes/${b.id}` : `/admin/preparations/${b.id}`} className={`press min-w-[76px] h-12 px-3 rounded-xl grid place-items-center text-[19px] font-black tabular-nums ${b.ok ? 'bg-[#0D47A1] text-white' : 'bg-[#F3F6FB] text-[#52617A]'}`}>{bagCode(b.number)}</Link>)}
       </div>
     </article>
   ));
@@ -88,7 +89,7 @@ function ToOrder({ needs, onOrder = new Map(), canOrder }) {
                 <li key={r.key} className="flex items-center gap-3 py-2.5 border-t border-[#E4EAF4]">
                   <div className="flex-1 min-w-0">
                     <div className="text-[16px] font-extrabold leading-tight"><bdi>{r.name}</bdi></div>
-                    <div className="text-[14px] font-bold text-[#52617A]">{r.bags.length} sac{r.bags.length > 1 ? 's' : ''}, le premier est {bagCode(r.bags.find(b => !b.ok)?.number ?? r.bags[0].number)}{r.coming > 0 && ` · ${r.coming} déjà commandé${r.coming > 1 ? 's' : ''}`}</div>
+                    <div className="text-[14px] font-bold text-[#52617A]">{r.bags.length} client{r.bags.length > 1 ? 's' : ''}, le premier est {bagCode(r.bags.find(b => !b.ok)?.number ?? r.bags[0].number)}{r.coming > 0 && ` · ${r.coming} déjà commandé${r.coming > 1 ? 's' : ''}`}</div>
                     {isManager && r.product && r.book && (
                       <label className="min-h-11 flex items-center gap-2.5 text-[15px] font-bold cursor-pointer">
                         <input type="checkbox" checked={!!r.product.hardToFind} onChange={e => updateProduct(r.product.id, { hardToFind: e.target.checked }).catch(err => { console.error(err); toast("Pas enregistré. Vérifiez internet.", 'error'); })} className="w-5 h-5 accent-[#0D47A1]" /> Difficile à trouver
@@ -124,7 +125,7 @@ export default function Bags() {
   const { isAdmin } = useAuth();
   const [season] = useState(currentSchoolYear);
   const { bags, loading, failed } = useBags(season);
-  const { products, findCode } = useProducts();
+  const { products, findCode, variantBarcodeIndex } = useProducts();
   const navigate = useNavigate();
   const toast = useToast();
   const [tab, setTab] = useState('bags');
@@ -134,7 +135,8 @@ export default function Bags() {
   // Asked once by the caisse: refreshing the page must not open it again.
   useEffect(() => { navigate('.', { replace: true, state: null }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { waiting, needs } = useMemo(() => planBags(bags, products), [bags, products]);
+  const { confirmed } = useOrderNotifications();
+  const { waiting, needs } = useMemo(() => planBags(bags, products, confirmed, variantBarcodeIndex), [bags, products, confirmed, variantBarcodeIndex]);
   const groups = useMemo(() => bags.map(b => [b, groupOf(b, waiting)]), [bags, waiting]);
   const count = g => groups.filter(([, x]) => x === g).length;
 
