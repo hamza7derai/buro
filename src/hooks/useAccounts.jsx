@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { collection, deleteField, doc, onSnapshot, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
 import { db } from '../firebase';
+import { saleDay } from '../lib/stats';
 import { applyPart, isOpen, saleTime, sharePayment } from '../lib/accounts';
 
 const newestFirst = (a, b) => saleTime(b) - saleTime(a);
@@ -30,6 +31,9 @@ export function useClientAccount(clientId) {
   return { sales: sales || [], payments, loading: !sales && !failed, failed };
 }
 
+// A discount on an old bon changes the profit of its day: Analyses sums it up again.
+const freshen = (tx, sales) => [...new Set(sales.map(saleDay))].forEach(id => tx.delete(doc(db, 'dayStats', id)));
+
 // Settles several bons at once. The bons are read again inside the transaction:
 // if one changed on another computer meanwhile, nothing is saved.
 export async function payBons({ client, bons, discount, cash, by }) {
@@ -55,6 +59,7 @@ export async function payBons({ client, bons, discount, cash, by }) {
       const sale = fresh.find(s => s.id === p.id);
       tx.update(doc(db, 'sales', p.id), { ...applyPart(sale, p), lastPaymentAt: serverTimestamp() });
     });
+    freshen(tx, parts.filter(p => p.discount).map(p => fresh.find(s => s.id === p.id)));
     tx.set(ref, { ...payment, createdAt: serverTimestamp() });
     return { id: ref.id, ...payment };
   });
@@ -73,6 +78,7 @@ export async function cancelPayment(payment, by) {
     }
     if (sales.some(([, s]) => s.status === 'refunded')) throw new Error('refunded');
     sales.forEach(([part, s]) => tx.update(doc(db, 'sales', part.id), { ...applyPart(s, part, -1), lastPaymentAt: deleteField() }));
+    freshen(tx, sales.filter(([part]) => part.discount).map(([, s]) => s));
     tx.update(ref, { status: 'cancelled', cancelledBy: by, cancelledAt: serverTimestamp() });
   });
 }

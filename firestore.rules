@@ -129,6 +129,11 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // One summary per finished day, for Analyses.
+    match /dayStats/{docId} {
+      allow read, write: if isAdmin();
+    }
+
     // History of every quantity change. Written once, never edited.
     match /stockMovements/{docId} {
       allow create: if isStaff();

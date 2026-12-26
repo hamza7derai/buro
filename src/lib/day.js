@@ -7,8 +7,8 @@ export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() 
 const at = t => (t?.seconds ? t.seconds * 1000 : Date.now()); // not sent yet = now
 export const between = (sales, from, to) => sales.filter(s => at(s.createdAt) >= from && at(s.createdAt) < to);
 
-// Refunded sales don't count, returns are taken off.
-export const soldOf = sales => cents(sales.filter(s => s.status !== 'refunded').reduce((t, s) => t + (s.total || 0), 0));
+// Refunded sales don't count, returns and discounts given later are taken off.
+export const soldOf = sales => cents(sales.filter(s => s.status !== 'refunded').reduce((t, s) => t + (s.total || 0) - (s.discountGiven || 0), 0));
 
 // The cash of the day, one drawer for the shop.
 //   caisse    what clients paid at the caisse (an account pays only a part)
@@ -40,7 +40,7 @@ export function bestOf(moves, n = 5) {
   return [...by.values()].filter(x => x.qty > 0).sort((a, b) => b.qty - a.qty).slice(0, n);
 }
 
-// Sold minus what it cost. `items`: { saleId: [...] }. Articles without a buy
+// Sold (discounts off) minus what it cost. `items`: { saleId: [...] }. Articles without a buy
 // price are counted apart: they would look like pure profit.
 export function profitOf(sales, items, costOf) {
   const kept = sales.filter(s => s.status !== 'refunded');
@@ -51,6 +51,5 @@ export function profitOf(sales, items, costOf) {
     if (each > 0) cost += each * i.quantity * (i.units || 1);
     else { unknown += Math.abs(i.quantity); unknownValue += i.totalPrice || 0; }
   }));
-  const given = kept.reduce((t, s) => t + (s.discountGiven || 0), 0);
-  return { profit: cents(soldOf(sales) - unknownValue - cost - given), unknown };
+  return { profit: cents(soldOf(sales) - unknownValue - cost), unknown };
 }

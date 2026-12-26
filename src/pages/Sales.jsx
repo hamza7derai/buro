@@ -17,6 +17,7 @@ import { useProducts } from '../hooks/useProducts';
 import { flat } from '../lib/codes';
 import { formatPrice } from '../lib/pricing';
 import { printTickets, saleCopies } from '../lib/printTickets';
+import { saleDay } from '../lib/stats';
 import { KIND_LABELS, toStockLines } from '../lib/stockMoves';
 
 const FROM = { order: 'Site', bag: 'Sac' };
@@ -74,6 +75,7 @@ function SaleSheet({ sale, onClose, onInvoice }) {
       }
       if (erase) { items.forEach(i => batch.delete(i.ref)); batch.delete(doc(db, 'sales', sale.id)); }
       else batch.update(doc(db, 'sales', sale.id), { status: 'refunded', dueAmount: 0, refundedAt: serverTimestamp() });
+      batch.delete(doc(db, 'dayStats', saleDay(sale))); // Analyses sums that day up again
       await batch.commit();
       toast(erase ? 'Vente effacée' : 'Vente remboursée, articles remis en stock');
       onClose();

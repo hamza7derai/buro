@@ -230,12 +230,6 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - "Générer facture consolidée" with date range picker
 - "+ Ajouter" opens form: name, phone, ICE, type, address, notes
 
-#### Admin Analytics (`/admin/analytics`, admin only)
-- Stat cards: today's revenue, today's profit, sales count, items sold
-- Revenue chart (last 7 days)
-- Top 5 products today
-- Low stock alerts list
-
 ### Storefront Pages (Light Theme, Mobile-First Responsive)
 
 #### Home (`/`)
@@ -355,6 +349,14 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Best sellers come from `/stockMovements` of the day (a bag counts when it is filled).
 - Its lines open a page on the right list with `state`: Commandes `step`, Sacs `tab` or `group`, Stock `filter`, Produits `view`.
 
+## Analyses (`/admin/analytics`, admin only)
+- Each finished day is summed up once in `/dayStats/{2026-12-26}` (`sold`, `count`, `p` = units and value per product, `m` = stock moves, `w` = units given to someone who waited), so a year is read in a few hundred documents. `useStats` makes the missing ones and saves them; today is worked out live. All the rest is pure, in `src/lib/stats.js`.
+- No buy price in a summary: today's are used, so filling one in corrects the past.
+- **Whoever changes a sale of an earlier day must delete its summary in the same batch** (`dayStats/{saleDay(sale)}`): done in Ventes (refund, delete) and in client payments with a discount.
+- Compared with the same length of the period before. Discounts are shared between the articles of a sale.
+- Asleep: supplies with no sale for 6 months; manuels with none since the last rentrée began (July). Judged only when the app has known enough months.
+- "À prévoir": July to September, days with nothing left (stock worked back from today with `m`, Sundays out) and units people waited for (`w`, plus bags and orders still waiting).
+
 ## Factures
 - One document per facture in `/invoices/{year}-{seq}`, number `FA000023/26`. `createInvoice` saves number, facture and bons in one transaction: no gap, no duplicate. The counter is `/counters/invoices-{year}` and restarts each year; its first value is typed once, to continue the old system.
 - Never edited or deleted, only cancelled (admin). The number stays used and its bons can get a new facture. A sale with a facture can't be refunded or deleted before that. The date is always the day it is made.
@@ -365,7 +367,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 ## Back Office Design
 - Blue `#0D47A1`, yellow `#FFC107` (main action, dark text on it), ink `#14213D`, grey text `#52617A`, ground `#F3F6FB`. Font Nunito, heavy weights, large numbers.
 - Computer: blue side menu. Phone: bottom tabs. Touch targets at least 44px. Short animations only (`press`, `item-rise`, `sheet-up` in `src/index.css`).
-- Done so far: menu, tableau de bord, commandes, ventes, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, achats, clients, lists, bags, factures, products. Other pages get it when they are rebuilt.
+- Done so far: menu, tableau de bord, analyses, commandes, ventes, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, achats, clients, lists, bags, factures, products. Other pages get it when they are rebuilt.
 
 ## Key Technical Notes
 - Tailwind v4: colors defined in `@theme` block in `src/index.css`
