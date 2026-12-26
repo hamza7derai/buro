@@ -32,7 +32,7 @@ export const linkTo = (cat, sub, type) => {
 // "Cahier 96p A4 Grands Carreaux" → "Cahier 96 pages" + A4 + Grands carreaux:
 // what makes two look-alikes different is read at a glance.
 const FORMAT = /(^|[\s(,-])(A[2-6])(?=$|[\s),-]|[a-zà-ÿ])/i;
-const RULING = /\b(petits?|grands?)\s+carreaux\b/i;
+const RULING = /(petits?|grands?)\s+carreaux\b/i; // also glued: "A5grands carreaux"
 export function readName(p) {
   const name = p.name || '';
   if (p.isManuel || p.isBook) return { title: name, format: '', ruling: '' };
