@@ -92,6 +92,9 @@ export function packTotals(items, pack = {}) {
   return { itemsCount: items.length, totalItemsPrice, packPrice };
 }
 
+// The discount in %, also for old packs with a price typed by hand.
+export const discountOf = pack => (pack.totalItemsPrice > 0 && pack.packPrice < pack.totalItemsPrice ? Math.round((1 - pack.packPrice / pack.totalItemsPrice) * 1000) / 10 : 0);
+
 export function packNames(grade, schoolName, id) {
   const name = `Pack ${shortGrade(grade)} - ${schoolName}`;
   const slug = /^[\p{Script=Latin}\d\s'.-]+$/u.test(schoolName)

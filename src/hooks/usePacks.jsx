@@ -92,24 +92,5 @@ export function usePacks() {
     await batch.commit();
   };
 
-  const duplicatePack = async (pack) => {
-    const itemsSnap = await getDocs(collection(db, 'packs', pack.id, 'packItems'));
-    const newRef = doc(collection(db, 'packs'));
-    const { id, createdAt, updatedAt, ...rest } = pack;
-    await setDoc(newRef, {
-      ...rest,
-      name: pack.name + ' (copie)',
-      status: 'draft',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    const batch = writeBatch(db);
-    itemsSnap.forEach(d => {
-      batch.set(doc(collection(db, 'packs', newRef.id, 'packItems')), d.data());
-    });
-    await batch.commit();
-    return newRef.id;
-  };
-
-  return { packs, loading, createPack, updatePack, savePackItems, deletePack, duplicatePack };
+  return { packs, loading, createPack, updatePack, savePackItems, deletePack };
 }

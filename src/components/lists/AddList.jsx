@@ -68,7 +68,7 @@ export default function AddList({ school, packs, onClose, onDone }) {
           const items = page.lines.length ? mergeLines([], page.lines, products) : [];
           await createPack(id, {
             ...packNames(page.grade, schoolName, id),
-            description: '', mainImage: packs.find(p => p.schoolId === schoolId && p.mainImage)?.mainImage || '', badge: null,
+            description: '', mainImage: known?.photo || '', badge: null,
             level: levelOf(page.grade), grade: page.grade, schoolId, schoolName, year,
             discountType: 'percent', discountValue: 0, upsellProductIds: [],
             ...packTotals(items), listImage, status: 'draft',

@@ -163,9 +163,6 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/admin/produits/nouveau` | Add product (private) |
 | `/admin/produits/:id` | Edit product (private) |
 | `/admin/categories` | Categories: add, rename, move, order, hide (private, admin) |
-| `/admin/packs` | Old packs page, out of the menu: Listes does the job (discount, photo and suggested bag are still only here) |
-| `/admin/packs/nouveau` | Pack builder — new (private) |
-| `/admin/packs/:id` | Pack builder — edit (private) |
 | `/admin/commandes`, `/admin/commandes/:id` | Online orders by step, one order (private, admin and manager) |
 | `/admin/commandes/:id/preparer` | Filling the box of one order (private, admin and manager) |
 | `/admin/commandes/livraisons` | The delivery round (private, admin and manager) |
@@ -233,7 +230,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 #### The other pages
 - `usePage(title, { bar, search })` puts the title in the blue bar of a phone. `bar: true`: the page has its own button at the bottom, the tabs are hidden. Shared pieces in `src/components/store/ui.jsx`.
 - Manuels: level, class, then books by subject; only levels and classes that have books. Opens on the last class.
-- School list (`PackDetail`): `isLocked()` = books locked, supplies free, unless `packItems.lock` says otherwise (padlock in `/admin/listes/:id`, or the pack builder). A free article can be unticked or swapped (`swapOptions()`: same type if the product has a third level, else same first word on the same shelf; and same sizes, or same pages, format and ruling). "Fille / garçon" puts products tagged `fille` or `garçon` first. `bagOffers()`: `upsellProductIds`, else the school bags.
+- School list (`PackDetail`): `isLocked()` = books locked, supplies free, unless `packItems.lock` says otherwise (padlock in `/admin/listes/:id`). A free article can be unticked or swapped (`swapOptions()`: same type if the product has a third level, else same first word on the same shelf; and same sizes, or same pages, format and ruling). "Fille / garçon" puts products tagged `fille` or `garçon` first. `bagOffers()`: `upsellProductIds`, else the school bags.
 - In the cart a list is one line with `components` (each with its name, and `asked` = the article of the list it replaces), `typedLines`, `leftOut`, `kid`, `ratio` (discount of the pack). The order keeps them, and Commandes shows them. "Changer" never offers an article already in the list.
 - Books are covered for free at the shop only, after payment. Say it only for lists and pickup.
 - Checkout is one page, cash only, no promo code. The shop calls every client to confirm.
@@ -297,6 +294,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 
 ## School Lists
 - One pack = one school, class and year. `listImage` is the school's own page (a picture of the PDF page), shown and printed from `/admin/listes`, and linked on the public pack page.
+- The pencil of a school (`SchoolSheet`): `schools.photo` (copied on its packs as `mainImage`, for the cart), its name, one discount for all its lists. The discount of one list is at the bottom of its page. `discountOf()` reads it, also for old packs with a fixed price.
 - `packItems.listText` = the line as the school wrote it; `check: true` = product guessed by `matchProduct()`, a person must confirm it. A pack can't go online while a line has no product or is not confirmed.
 - `listLines` on a pack = lines read from the paper, waiting to be merged into a pack that already had items (`mergeLines()` never changes what is there).
 - Prepared list files (`{ younasser: 'listes', school, year, pages: [{ grade, image, lines }] }`) and PDFs are read by `src/lib/listFiles.js`.

@@ -11,8 +11,6 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const POS = lazy(() => import('./pages/POS'));
 const Products = lazy(() => import('./pages/Products'));
 const ProductForm = lazy(() => import('./pages/ProductForm'));
-const Packs = lazy(() => import('./pages/Packs'));
-const PackBuilder = lazy(() => import('./pages/PackBuilder'));
 const Clients = lazy(() => import('./pages/Clients'));
 const ClientAccount = lazy(() => import('./pages/ClientAccount'));
 const Bags = lazy(() => import('./pages/Bags'));
@@ -136,9 +134,7 @@ export default function App() {
             <Route path="produits/nouveau" element={<Only><ProductForm /></Only>} />
             <Route path="produits/:id" element={<Only><ProductForm /></Only>} />
             <Route path="categories" element={<Only admin><Categories /></Only>} />
-            <Route path="packs" element={<Only admin><Packs /></Only>} />
-            <Route path="packs/nouveau" element={<Only admin><PackBuilder /></Only>} />
-            <Route path="packs/:id" element={<Only admin><PackBuilder /></Only>} />
+            <Route path="packs/*" element={<Navigate to="/admin/listes" replace />} />
             <Route path="clients" element={<Only><Clients /></Only>} />
             <Route path="clients/:id" element={<Only><ClientAccount /></Only>} />
             <Route path="preparations" element={<Bags />} />

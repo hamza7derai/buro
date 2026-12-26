@@ -9,7 +9,7 @@ import { Skeleton } from '../../components/Skeleton';
 import { flat } from '../../lib/codes';
 import { buildWhatsAppLink } from '../../lib/contact';
 import { formatPrice } from '../../lib/pricing';
-import { gradeOrder, shortGrade } from '../../lib/schoolLists';
+import { discountOf, gradeOrder, shortGrade } from '../../lib/schoolLists';
 import Dot from '../../components/Dot';
 
 const linkOf = p => `/packs/${p.slug || p.id}`;
@@ -43,10 +43,11 @@ export default function Packs() {
             return (
               <div key={s.id} className={`rounded-[20px] border-2 ${open ? 'bg-blue-light border-[#EAF2FD]' : 'border-[#C9D5E8]'}`}>
                 <button aria-expanded={open} onClick={() => setOpened(open ? '' : s.id)} className="w-full min-h-[72px] px-4 py-2.5 flex items-center gap-3 text-left">
+                  {s.photo && <img src={s.photo} alt="" loading="lazy" className="w-14 h-14 shrink-0 rounded-[14px] object-contain bg-white" />}
                   <span className="flex-1 min-w-0"><span className="block text-[19px] font-black leading-tight"><bdi>{s.name}</bdi></span><span className="block text-[15px] font-semibold text-txt-2"><bdi>{[s.district, `${s.lists.length} liste${s.lists.length > 1 ? 's' : ''}`].filter(Boolean).join(', ')}</bdi></span></span>
                   <ChevronRight size={24} strokeWidth={2.6} className={`shrink-0 text-blue transition-transform ${open ? 'rotate-90' : ''}`} />
                 </button>
-                {open && <div className="px-3.5 pb-4 grid grid-cols-3 gap-2">{s.lists.map(p => <Link key={p.id} to={linkOf(p)} className="press min-h-[66px] px-1 py-1.5 rounded-2xl bg-[#FFC107] flex flex-col items-center justify-center text-center"><span className="text-[18px] font-black leading-tight">{shortGrade(p.grade) || p.name}</span>{p.packPrice > 0 && <span className="text-[14px] font-bold whitespace-nowrap">{formatPrice(p.packPrice)}</span>}</Link>)}</div>}
+                {open && <div className="px-3.5 pb-4 pt-1.5 grid grid-cols-3 gap-x-2 gap-y-3">{s.lists.map(p => <Link key={p.id} to={linkOf(p)} className="press relative min-h-[66px] px-1 py-1.5 rounded-2xl bg-[#FFC107] flex flex-col items-center justify-center text-center"><span className="text-[18px] font-black leading-tight">{shortGrade(p.grade) || p.name}</span>{p.packPrice > 0 && <span className="text-[14px] font-bold whitespace-nowrap">{formatPrice(p.packPrice)}</span>}{discountOf(p) > 0 && <span className="absolute -top-2 -right-1 px-2 rounded-full bg-[#B3261E] text-white text-[14px] font-black">-{String(discountOf(p)).replace(".", ",")} %</span>}</Link>)}</div>}
               </div>
             );
           })}

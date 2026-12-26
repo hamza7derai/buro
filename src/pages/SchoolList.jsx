@@ -11,7 +11,7 @@ import { useToast } from '../components/Toast';
 import PickProduct from '../components/lists/PickProduct';
 import { printList } from '../components/lists/printList';
 import { formatPrice } from '../lib/pricing';
-import { isLocked, itemOf, mergeLines, packTotals, shortGrade, withPrices } from '../lib/schoolLists';
+import { discountOf, isLocked, itemOf, mergeLines, packTotals, shortGrade, withPrices } from '../lib/schoolLists';
 
 const noProduct = i => !i.productId && !i.unitPrice; // an old typed line with a price is fine
 const ready = i => !noProduct(i) && !i.check;
@@ -48,6 +48,7 @@ export default function SchoolList() {
   const [saved, setSaved] = useState(null); // items as stored
   const [edited, setEdited] = useState(null);
   const [picking, setPicking] = useState(null); // index, or 'new'
+  const [rate, setRate] = useState(null); // discount typed, in %
   const [saving, setSaving] = useState(false);
   const [big, setBig] = useState(false);
   const pack = packs.find(p => p.id === id);
@@ -76,7 +77,9 @@ export default function SchoolList() {
   const set = next => setEdited(next);
   const change = (n, data) => set(items.map((i, x) => (x === n ? { ...i, ...data } : i)));
   const todo = items.filter(i => !ready(i)).length;
-  const totals = packTotals(items, pack);
+  const off = rate === null ? {} : { discountType: 'percent', discountValue: Number(rate.replace(',', '.')) || 0 };
+  const totals = packTotals(items, { ...pack, ...off });
+  const shownRate = rate ?? (discountOf(totals) ? String(discountOf(totals)).replace('.', ',') : '');
   const unpriced = items.filter(i => !noProduct(i) && !i.unitPrice).length;
   const live = pack.status !== 'draft';
 
@@ -88,16 +91,18 @@ export default function SchoolList() {
 
   async function save(status) {
     if (items.some(i => !i.quantity)) { toast('Une quantité est vide', 'error'); return; }
+    if (off.discountValue > 90) { toast('La remise est trop grande', 'error'); return; }
     if (!navigator.onLine) { toast('Il faut internet pour enregistrer', 'error'); return; }
     setSaving(true);
     try {
       const kept = new Set(items.map(i => i.id).filter(Boolean));
       const clean = items.map(i => ({ ...i, name: i.name || i.listText }));
       await savePackItems(id, clean, saved.filter(i => !kept.has(i.id)).map(i => i.id));
-      await updatePack(id, { ...totals, status, listLines: [] });
+      await updatePack(id, { ...totals, ...off, status, listLines: [] });
       const s = await getDocs(query(collection(db, 'packs', id, 'packItems'), orderBy('order')));
       setSaved(s.docs.map(d => ({ id: d.id, ...d.data() })));
       setEdited(null);
+      setRate(null);
       toast(status === 'active' ? 'Pack en ligne sur le site' : 'Liste enregistrée');
     } catch (err) {
       console.error(err);
@@ -145,7 +150,8 @@ export default function SchoolList() {
 
       {isAdmin && (
         <footer className="shrink-0 bg-white border-t border-[#E4EAF4] px-4 py-3 md:px-6 flex flex-wrap items-center gap-2">
-          <div className="basis-full sm:basis-auto sm:flex-1 flex sm:block items-baseline justify-between"><span className="text-[14px] font-bold text-[#52617A]">{items.length} articles{live ? ', en ligne' : ''}</span><div className="text-[22px] leading-tight font-black tabular-nums">{formatPrice(totals.packPrice)}</div></div>
+          <div className="basis-full sm:basis-auto sm:flex-1 flex sm:block items-baseline justify-between"><span className="text-[14px] font-bold text-[#52617A]">{items.length} articles{live ? ', en ligne' : ''}</span><div className="text-[22px] leading-tight font-black tabular-nums">{totals.packPrice < totals.totalItemsPrice && <s className="mr-2 text-[16px] font-bold text-[#52617A]">{formatPrice(totals.totalItemsPrice)}</s>}{formatPrice(totals.packPrice)}</div></div>
+          <label className="h-14 pl-4 pr-3 rounded-2xl border border-[#C9D5E8] focus-within:border-[#0D47A1] flex items-center gap-1.5 text-[16px] font-extrabold">Remise<input inputMode="decimal" value={shownRate} placeholder="0" aria-label="Remise en %" onFocus={e => e.target.select()} onChange={e => setRate(e.target.value.replace(/[^\d.,]/g, ""))} className="w-12 h-11 text-right text-[18px] font-black tabular-nums outline-none" />%</label>
           <button disabled={saving} onClick={() => save('draft')} className="press flex-1 sm:flex-none h-14 px-5 rounded-2xl border border-[#C9D5E8] text-[16px] font-extrabold disabled:opacity-50">{live ? 'Retirer du site' : 'Enregistrer'}</button>
           <button disabled={saving || todo > 0 || !items.length} onClick={() => save('active')} className="press flex-1 sm:flex-none h-14 px-5 rounded-2xl bg-[#FFC107] text-[17px] font-black disabled:opacity-50">{saving ? 'Un instant...' : live ? 'Mettre à jour' : 'Mettre sur le site'}</button>
         </footer>
