@@ -1,10 +1,10 @@
 import { getPrice } from '../lib/pricing';
 import { useEffect, useMemo, useState } from 'react';
-import { collection, doc, onSnapshot, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
+import { collection, doc, getDocs, onSnapshot, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { useProducts } from './useProducts';
-import { bagCode, bagState, cents, gotOf, fillAll, handoverMoney, isStarted, numberKey, putExtra, scanInto, setCount, setsGot, takeOut, todayPrices, toGive, totalOf } from '../lib/bags';
+import { bagCode, bagState, cents, eraseSale, gotOf, fillAll, handoverMoney, isStarted, numberKey, putExtra, scanInto, setCount, setsGot, takeOut, todayPrices, toGive, totalOf } from '../lib/bags';
 import { nextTicketNumber } from '../lib/desk';
 
 export function useBags(season) {
@@ -166,6 +166,14 @@ export function useBagActions() {
         stock: outs.flatMap(o => o?.stock || []),
       };
     }),
+
+    // After a sale of the bag was erased in Ventes (`total`), or from the bag itself
+    // when its sale is already gone.
+    saleErased: async (id, total) => {
+      const rest = await getDocs(query(collection(db, 'sales'), where('bagId', '==', id)));
+      if (!total && !rest.empty) throw new Error('sold');
+      return change(id, bag => eraseSale(bag, total, rest.empty, by));
+    },
 
     // The parent takes what is in the bag: it becomes a sale. The stock already
     // left when the bag was filled, so it doesn't move here.

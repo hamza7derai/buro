@@ -11,6 +11,7 @@ import InvoiceSheet from '../components/invoices/InvoiceSheet';
 import { soft, yellow } from '../components/orders/ui';
 import Thumb from '../components/Thumb';
 import { useToast } from '../components/Toast';
+import { useBagActions } from '../hooks/useBags';
 import { useClients } from '../hooks/useClients';
 import { useMyDoc } from '../hooks/useMyDoc';
 import { useProducts } from '../hooks/useProducts';
@@ -43,6 +44,7 @@ function SaleSheet({ sale, onClose, onInvoice }) {
   const { isAdmin, isManager } = useAuth();
   const { products, moveStock } = useProducts();
   const { clients } = useClients();
+  const { saleErased } = useBagActions();
   const toast = useToast();
   const [items, setItems] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -77,6 +79,13 @@ function SaleSheet({ sale, onClose, onInvoice }) {
       else batch.update(doc(db, 'sales', sale.id), { status: 'refunded', dueAmount: 0, refundedAt: serverTimestamp() });
       batch.delete(doc(db, 'dayStats', saleDay(sale))); // Analyses sums that day up again
       await batch.commit();
+      if (erase && sale.bagId) {
+        try { await saleErased(sale.bagId, sale.total || 0); } catch (err) {
+          console.error(err);
+          if (err.message !== 'gone') toast('Vente effacée, mais son argent est resté sur le sac. Ouvrez le sac et annulez-le.', 'error');
+          onClose(); return;
+        }
+      }
       toast(erase ? 'Vente effacée' : 'Vente remboursée, articles remis en stock');
       onClose();
     } catch (err) { console.error(err); toast("Ce n'est pas enregistré. Réessayez.", 'error'); setBusy(false); }

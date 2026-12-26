@@ -103,6 +103,29 @@ export function takeOut(l) {
   return { line: { ...l, whole: l.givenWhole || 0, partsGot }, stock };
 }
 
+// A sale of this bag was erased: it never happened, so its money leaves the bag
+// too, on the day it was written. Without any sale left the bag is cancelled:
+// what the parent had taken went back to stock with the sale, the rest goes now.
+export function eraseSale(bag, total, last, by) {
+  let left = last ? bag.spent || 0 : total;
+  const paid = cents((bag.paid || 0) - left);
+  const spent = cents((bag.spent || 0) - left);
+  let payments = [...(bag.payments || [])];
+  for (let i = payments.length - 1; i >= 0 && left > 0; i--) {
+    const off = Math.min(left, Math.max(0, payments[i].amount));
+    payments[i] = { ...payments[i], amount: cents(payments[i].amount - off) };
+    left = cents(left - off);
+  }
+  payments = payments.filter(p => p.amount);
+  if (!last) return { data: { paid, spent, payments }, stock: [] };
+  if (paid <= 0) payments = [];
+  else payments.push({ amount: -paid, at: Date.now(), by, kind: 'refund' });
+  return {
+    data: { status: 'cancelled', paid: 0, spent: 0, discount: 0, payments, lines: bag.lines.map(l => ({ ...l, whole: 0, partsGot: {}, givenWhole: 0, givenSets: 0 })) },
+    stock: bag.lines.flatMap(l => takeOut(l)?.stock || []),
+  };
+}
+
 // Ticked by hand, without scanning. For a set: its books when the shop has them
 // and no sealed pack, otherwise the sealed pack.
 export function fillAll(l, stockOf) {

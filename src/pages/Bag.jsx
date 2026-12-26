@@ -24,7 +24,7 @@ import { shortGrade } from '../lib/schoolLists';
 const num = v => parseFloat(String(v).replace(',', '.')) || 0;
 const keyOf = l => l.productId || l.name;
 const WHY = {
-  used: 'Ce numéro est déjà sur un autre sac. Vérifiez le ticket.', gone: 'Cette préparation a été annulée', changed: 'La liste vient de changer sur un autre poste, réessayez',
+  used: 'Ce numéro est déjà sur un autre sac. Vérifiez le ticket.', gone: 'Cette préparation a été annulée', sold: "Effacez d'abord sa vente dans Ventes", changed: 'La liste vient de changer sur un autre poste, réessayez',
   money: 'Le montant ne correspond pas', given: 'Le parent a déjà pris des articles', nothing: '',
 };
 
@@ -163,7 +163,7 @@ function HandOver({ bag, onDone, onClose, handOver }) {
 
 export default function Bag() {
   const { id } = useParams();
-  const { isManager } = useAuth();
+  const { isAdmin, isManager } = useAuth();
   const { bag, loading } = useBag(id);
   const { products, findCode } = useProducts();
   const actions = useBagActions();
@@ -301,6 +301,7 @@ export default function Bag() {
           {bag.listImage && <a href={bag.listImage} target="_blank" rel="noopener noreferrer" className="min-h-11 inline-flex items-center text-[16px] font-extrabold text-[#0D47A1] underline">Voir la feuille de l'école</a>}
           {bag.payments?.length > 0 && <section className="bg-white rounded-2xl p-4"><h2 className="text-[17px] font-black mb-1">Argent reçu</h2>{bag.payments.map((p, i) => <div key={i} className="flex justify-between gap-3 py-1.5 text-[16px] font-bold"><span>{new Date(p.at).toLocaleDateString('fr-FR')} · {p.kind === 'advance' ? 'Avance' : p.kind === 'refund' ? 'Rendu' : p.amount < 0 ? 'Rendu' : 'Remise du sac'}{p.by && <span className="text-[#52617A]"> · {p.by}</span>}</span><span className="font-black tabular-nums">{formatPrice(p.amount)}</span></div>)}</section>}
           {!locked && isManager && !bag.spent && <button onClick={async () => { if (window.confirm(`Annuler ce sac ?${bag.paid ? ` Rendez ${formatPrice(bag.paid)} au parent.` : ''} Les articles du sac retournent au stock.`) && await run(() => actions.cancelBag(id))) toast('Sac annulé'); }} className="press self-start h-11 text-[15px] font-extrabold text-[#B3261E]">Annuler ce sac</button>}
+          {isAdmin && bag.spent > 0 && bag.status !== 'cancelled' && <button disabled={busy} onClick={async () => { if (window.confirm("Annuler ce sac ? Son argent ne sera plus compté. Sa vente doit déjà être effacée dans Ventes.") && await run(() => actions.saleErased(id))) toast('Sac annulé'); }} className="press self-start h-11 text-[15px] font-extrabold text-[#B3261E] disabled:opacity-50">Annuler ce sac</button>}
         </div>
       </div>
 

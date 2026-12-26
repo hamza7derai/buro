@@ -322,6 +322,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Book sets: `products.setParts` = the books inside a sealed pack. The pack and each book have their own code, price and quantity. A list line is complete with one sealed pack or all its books. "Ouvrir un pack" (Stock) turns one into the other.
 - `planBags()` shares the stock between bags and online orders, whoever asked first; between bags the ticket number decides: which bags still wait, which arrived book goes where, what to order. `products.hardToFind` warns the parent when ordering.
 - Helpers fill and hand over bags; only a manager cancels one.
+- Erasing a bag's sale in Ventes takes its money off the bag (`eraseSale`); with no sale left the bag is cancelled. A refund doesn't: it is counted as money given back.
 
 ## Commandes (online orders)
 - `src/lib/orders.js` (pure) and `useOrderActions` hold everything; every change is a transaction that reads the order again. All open orders are read once, in `OrderNotificationsContext` (`useOrderNotifications().orders`, each with `lines`, `lacks`, `step`).
