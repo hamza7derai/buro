@@ -114,15 +114,21 @@ const taggedFor = (p, kid) => (p.tags || []).some(t => KID[kid]?.includes(flat(t
 export const suits = (p, kid) => (!kid ? 0 : taggedFor(p, kid) ? 1 : taggedFor(p, kid === 'fille' ? 'garcon' : 'fille') ? -1 : 0);
 
 const pagesIn = name => flat(name).match(/(\d+)\s?p(?:ages?)?(?![a-z])/)?.[1] || '';
-// What a parent can take in place of an article: same shelf, and for a cahier the
-// same pages, size and ruling, as the school asked.
+// The first word names the thing: a "Crayon" is not a "Boîte de crayons" nor a
+// "Stylo", even on the same shelf. Sizes must be the same too (règle 20 cm, 12
+// couleurs), but not the weight of the paper.
+const thing = name => (flat(name).match(/[\p{L}]+/u)?.[0] || '').replace(/[sx]$/, '');
+const sizes = name => (flat(name).replace(/\d+\s?(g|gr|grs|grammes)(?![a-z])/g, ' ').match(/\d+/g) || []).sort().join();
+// What a parent can take in place of an article: the same thing on the same shelf,
+// and for a cahier the same pages, format and ruling, as the school asked.
 export function swapOptions(product, products, kid = '') {
-  if (!product || product.isManuel) return [];
+  if (!product || product.isManuel || product.isBook) return [];
   const path = pathOf(product).filter(Boolean);
   if (path.length < 2) return [];
   const me = readName(product);
   return products.filter(p => p.id !== product.id && !p.isManuel && !p.hasVariants && p.isVisible !== false && hasPrice(p) && !isSoldOut(p)
-    && pathOf(p).filter(Boolean).join() === path.join() && pagesIn(p.name) === pagesIn(product.name)
+    && !p.isBook && pathOf(p).filter(Boolean).join() === path.join() && thing(p.name) === thing(product.name)
+    && (pagesIn(product.name) ? pagesIn(p.name) === pagesIn(product.name) : sizes(p.name) === sizes(product.name))
     && (r => r.format === me.format && r.ruling === me.ruling)(readName(p)))
     .sort((a, b) => suits(b, kid) - suits(a, kid) || getPrice(a).price - getPrice(b).price).slice(0, 20);
 }

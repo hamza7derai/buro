@@ -17,6 +17,7 @@ import { useToast } from '../../components/Toast';
 import { genreLabel } from '../../lib/bookMeta';
 import { buildWhatsAppLink } from '../../lib/contact';
 import { formatPrice, getPrice } from '../../lib/pricing';
+import { shortGrade } from '../../lib/schoolLists';
 import { hasPrice, isSoldOut, linkTo, pathOf, readName, sortForShop } from '../../lib/shop';
 import { variantStock } from '../../lib/stock';
 
@@ -63,7 +64,7 @@ function Product({ product, variants }) {
   const with_ = pick(product.frequentlyBoughtWith);
   const related = pick(product.relatedProductIds);
   const near = useMemo(() => {
-    if (product.isManuel) return sortForShop(products.filter(p => p.isManuel && p.id !== product.id && p.isVisible !== false && p.manuelInfo?.grade && p.manuelInfo.grade === product.manuelInfo?.grade)).slice(0, 5);
+    if (product.isManuel) return sortForShop(products.filter(p => p.isManuel && p.id !== product.id && p.isVisible !== false && p.manuelInfo?.grade && shortGrade(p.manuelInfo.grade) === shortGrade(product.manuelInfo?.grade))).slice(0, 5);
     const key = pathOf(product).filter(Boolean).join();
     return key ? sortForShop(products.filter(p => !p.isManuel && p.id !== product.id && p.isVisible !== false && !isSoldOut(p) && pathOf(p).filter(Boolean).join() === key)).slice(0, 5) : [];
   }, [products, product]);

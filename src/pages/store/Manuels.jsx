@@ -6,6 +6,7 @@ import { usePage } from '../../hooks/usePage';
 import { useProducts } from '../../hooks/useProducts';
 import { AddButton, blueBtn, h1, h2, out, Picture } from '../../components/store/ui';
 import { Skeleton } from '../../components/Skeleton';
+import { flat } from '../../lib/codes';
 import { buildWhatsAppLink } from '../../lib/contact';
 import { MANUEL_CLASSES, MANUEL_MATIERES, MANUEL_NIVEAUX } from '../../lib/manuelLevels';
 import { formatPrice, getPrice } from '../../lib/pricing';
@@ -36,6 +37,15 @@ function Book({ product }) {
   );
 }
 
+// Older books hold "CE1" where the list says "CE1 / 2AP": the same class.
+const plain = g => flat(g).replace(/\s+/g, '');
+function classOf(level, grade) {
+  if (!grade?.trim()) return REST;
+  const parts = grade.split('/').map(plain);
+  const known = MANUEL_CLASSES[level] || [];
+  return known.find(c => plain(c) === plain(grade)) || known.find(c => c.includes(' / ') && c.split('/').some(x => parts.includes(plain(x)))) || grade.trim();
+}
+
 const Books = ({ list }) => list.map(p => <Book key={p.id} product={p} />);
 
 export default function Manuels() {
@@ -49,7 +59,7 @@ export default function Manuels() {
     const m = new Map();
     products.filter(p => p.isManuel && p.isVisible !== false).forEach(p => {
       const level = MANUEL_NIVEAUX.includes(p.manuelInfo?.level) ? p.manuelInfo.level : REST;
-      const grade = p.manuelInfo?.grade || REST;
+      const grade = classOf(level, p.manuelInfo?.grade);
       if (!m.has(level)) m.set(level, new Map());
       m.get(level).set(grade, [...(m.get(level).get(grade) || []), p]);
     });

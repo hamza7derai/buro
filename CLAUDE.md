@@ -244,7 +244,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 #### The other pages
 - `usePage(title, { bar, search })` puts the title in the blue bar of a phone. `bar: true`: the page has its own button at the bottom, the tabs are hidden. Shared pieces in `src/components/store/ui.jsx`.
 - Manuels: level, class, then books by subject; only levels and classes that have books. Opens on the last class.
-- School list (`PackDetail`): `isLocked()` = books locked, supplies free, unless `packItems.lock` says otherwise (padlock in `/admin/listes/:id`, or the pack builder). A free article can be unticked or swapped (`swapOptions()`: same shelf, and same pages, size and ruling). "Fille / garçon" puts products tagged `fille` or `garçon` first. `bagOffers()`: `upsellProductIds`, else the school bags.
+- School list (`PackDetail`): `isLocked()` = books locked, supplies free, unless `packItems.lock` says otherwise (padlock in `/admin/listes/:id`, or the pack builder). A free article can be unticked or swapped (`swapOptions()`: same first word on the same shelf, and same sizes, or same pages, format and ruling). "Fille / garçon" puts products tagged `fille` or `garçon` first. `bagOffers()`: `upsellProductIds`, else the school bags.
 - In the cart a list is one line with `components` (each with its name), `typedLines`, `leftOut`, `kid`, `ratio` (discount of the pack). The order keeps them, and Commandes shows them.
 - Books are covered for free at the shop only, after payment. Say it only for lists and pickup.
 - Checkout is one page, cash only, no promo code. The shop calls every client to confirm.
