@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { db } from '../firebase';
-import { collection, query, orderBy, onSnapshot, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { freeSlug } from '../lib/categoryMoves';
+import { collection, query, orderBy, onSnapshot, doc, setDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 
 const CategoriesContext = createContext(null);
 
@@ -24,24 +25,33 @@ export function CategoriesProvider({ children }) {
   // name either way, never let a raw doc id leak into the UI
   const getCategoryName = (idOrName) => {
     if (!idOrName) return '';
-    return categories.find(c => c.id === idOrName)?.name || idOrName;
+    return categories.find(c => c.id === idOrName)?.name || (categories.length && /^[A-Za-z0-9]{20}$/.test(idOrName) ? '' : idOrName);
   };
 
   const addCategory = async (name, parentId = null, nameAr = '') => {
     const ref = doc(collection(db, 'categories'));
+    const last = Math.max(-1, ...categories.filter(c => (c.parentId || null) === (parentId || null)).map(c => c.order || 0));
     await setDoc(ref, {
-      name,
+      name: name.trim(),
       nameAr: nameAr || '',
-      slug: name.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, ''),
+      slug: freeSlug(name, categories),
       icon: '',
       image: '',
       parentId: parentId || null,
-      order: categories.length,
+      order: last + 1,
       isVisible: true,
       productCount: 0,
       createdAt: serverTimestamp(),
     });
     return ref.id;
+  };
+
+  // Several categories at once: { id: data }, or { id: null } to delete one.
+  // Products are moved first, with updateMany() (see lib/categoryMoves.js).
+  const saveCategories = changes => {
+    const batch = writeBatch(db);
+    Object.entries(changes).forEach(([id, data]) => (data ? batch.update(doc(db, 'categories', id), data) : batch.delete(doc(db, 'categories', id))));
+    return batch.commit();
   };
 
   const getCategory = (idOrName) => {
@@ -50,7 +60,7 @@ export function CategoriesProvider({ children }) {
   };
 
   return (
-    <CategoriesContext.Provider value={{ categories, mainCategories, subCategoriesOf, getCategoryName, getCategory, addCategory, loading }}>
+    <CategoriesContext.Provider value={{ categories, mainCategories, subCategoriesOf, getCategoryName, getCategory, addCategory, saveCategories, loading }}>
       {children}
     </CategoriesContext.Provider>
   );

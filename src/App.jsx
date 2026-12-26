@@ -26,6 +26,7 @@ const PurchaseOrderForm = lazy(() => import('./pages/PurchaseOrderForm'));
 const Analytics = lazy(() => import('./pages/Analytics'));
 const Stock = lazy(() => import('./pages/Stock'));
 const Count = lazy(() => import('./pages/Count'));
+const Categories = lazy(() => import('./pages/Categories'));
 const Backup = lazy(() => import('./pages/Backup'));
 
 // Storefront layout + pages
@@ -34,6 +35,7 @@ const StoreHome = lazy(() => import('./pages/store/Home'));
 const StoreCategories = lazy(() => import('./pages/store/Categories'));
 const StoreCategoryDetail = lazy(() => import('./pages/store/CategoryDetail'));
 const StoreProductDetail = lazy(() => import('./pages/store/ProductDetail'));
+const StoreProductList = lazy(() => import('./pages/store/ProductList'));
 const StoreManuels = lazy(() => import('./pages/store/Manuels'));
 const StoreRecentlyViewed = lazy(() => import('./pages/store/RecentlyViewed'));
 const StorePacks = lazy(() => import('./pages/store/Packs'));
@@ -127,6 +129,7 @@ export default function App() {
             <Route path="produits" element={<Only><Products /></Only>} />
             <Route path="produits/nouveau" element={<Only><ProductForm /></Only>} />
             <Route path="produits/:id" element={<Only><ProductForm /></Only>} />
+            <Route path="categories" element={<Only admin><Categories /></Only>} />
             <Route path="packs" element={<Only admin><Packs /></Only>} />
             <Route path="packs/nouveau" element={<Only admin><PackBuilder /></Only>} />
             <Route path="packs/:id" element={<Only admin><PackBuilder /></Only>} />
@@ -150,6 +153,8 @@ export default function App() {
             <Route path="categories" element={<StoreCategories />} />
             <Route path="categories/:slug" element={<StoreCategoryDetail />} />
             <Route path="produit/:slug" element={<StoreProductDetail />} />
+            <Route path="recherche" element={<StoreProductList />} />
+            <Route path="promotions" element={<StoreProductList promotions />} />
             <Route path="manuels" element={<StoreManuels />} />
             <Route path="recemment-consultes" element={<StoreRecentlyViewed />} />
             <Route path="packs" element={<StorePacks />} />

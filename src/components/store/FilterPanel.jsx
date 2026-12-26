@@ -1,41 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, SlidersHorizontal, X } from 'lucide-react';
-
-// Filter trigger button — outlined, shows a small blue badge with the active filter count.
-export function FilterTriggerButton({ count = 0, onClick, className = '' }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`relative flex items-center gap-1.5 border border-bord rounded-lg px-3.5 py-2 text-[12px] font-medium text-txt-1 bg-surface-1 hover:bg-surface-2 transition-colors shrink-0 ${className}`}
-    >
-      <SlidersHorizontal size={14} />
-      Filtres
-      {count > 0 && (
-        <span className="inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-blue text-white text-[10px] font-bold leading-none">
-          {count}
-        </span>
-      )}
-    </button>
-  );
-}
-
-// Removable chip for an applied filter, shown below the filter row when the panel is closed.
-export function FilterChip({ label, onRemove }) {
-  return (
-    <span className="inline-flex items-center gap-1 bg-blue-light text-blue text-[11px] font-medium rounded-full pl-3 pr-1.5 py-1">
-      {label}
-      <button
-        type="button"
-        onClick={onRemove}
-        className="w-4 h-4 rounded-full hover:bg-blue/20 flex items-center justify-center"
-      >
-        <X size={10} />
-      </button>
-    </span>
-  );
-}
+import { ChevronDown, X } from 'lucide-react';
 
 // Collapsible labeled section used inside the filter panel body.
 export function FilterSection({ title, children, defaultOpen = true }) {
@@ -45,9 +10,9 @@ export function FilterSection({ title, children, defaultOpen = true }) {
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between mb-3"
+        className="w-full flex items-center justify-between min-h-11 mb-1"
       >
-        <span className="text-[13px] font-semibold text-txt-1">{title}</span>
+        <span className="text-[17px] font-black text-txt-1">{title}</span>
         <ChevronDown size={16} className={`text-txt-2 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && <div className="flex flex-col gap-2.5">{children}</div>}
@@ -87,16 +52,11 @@ export default function FilterPanel({ open, onClose, onReset, resultCount, resul
     setDragY(0);
   }
 
-  // Portaled to document.body — the storefront wraps every page in PageTransition,
-  // which applies a Tailwind translate-y transform. That transform makes the
-  // ancestor the containing block for `position: fixed` descendants (per the CSS
-  // spec), so a fixed-position sheet nested inside it sizes itself against the
-  // page's content height instead of the real viewport. Rendering outside that
-  // tree keeps the sheet anchored to the actual viewport.
+  // In document.body: a page that is moved by an animation would otherwise hold it.
   return createPortal(
     <div className="fixed inset-0 bg-black/40 z-50 flex items-end lg:items-stretch justify-center lg:justify-end" onClick={onClose}>
       <div
-        className="filter-panel-anim bg-white w-full lg:w-[300px] h-[80vh] lg:h-full rounded-t-2xl lg:rounded-none flex flex-col shadow-2xl"
+        className="filter-panel-anim bg-white w-full lg:w-[400px] h-[80vh] lg:h-full rounded-t-2xl lg:rounded-none flex flex-col shadow-2xl"
         style={{ transform: dragY ? `translateY(${dragY}px)` : undefined, transition: dragging ? 'none' : 'transform 0.2s ease-out' }}
         onClick={e => e.stopPropagation()}
       >
@@ -106,14 +66,15 @@ export default function FilterPanel({ open, onClose, onReset, resultCount, resul
           onTouchMove={handleDragMove}
           onTouchEnd={handleDragEnd}
         >
-          <span className="w-10 h-1 rounded-full bg-bord" />
+          <span className="w-12 h-1.5 rounded-full bg-bord" />
         </div>
         <div className="flex items-center justify-between px-5 py-4 border-b border-bord shrink-0">
-          <h2 className="text-[15px] font-bold text-txt-1">Filtres</h2>
+          <h2 className="text-[22px] font-black text-txt-1">Filtres</h2>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full hover:bg-surface-2 flex items-center justify-center text-txt-2"
+            aria-label="Fermer"
+            className="w-11 h-11 rounded-xl bg-surface-2 flex items-center justify-center text-txt-2"
           >
             <X size={18} />
           </button>
@@ -122,13 +83,13 @@ export default function FilterPanel({ open, onClose, onReset, resultCount, resul
           {children}
         </div>
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-t border-bord shrink-0 bg-white">
-          <button type="button" onClick={onReset} className="text-[13px] font-medium text-txt-2 hover:text-txt-1 shrink-0">
-            Réinitialiser
+          <button type="button" onClick={onReset} className="min-h-11 text-[16px] font-extrabold text-blue shrink-0">
+            Tout enlever
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 max-w-[200px] bg-blue text-white text-[13px] font-semibold py-2.5 rounded-xl hover:opacity-90 transition-opacity"
+            className="flex-1 max-w-[240px] bg-[#FFC107] text-[17px] font-black h-[52px] rounded-xl hover:opacity-90 transition-opacity"
           >
             Voir {resultCount} {resultLabel}
           </button>

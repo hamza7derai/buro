@@ -1,23 +1,5 @@
-import { Link } from 'react-router-dom';
-import { MapPin, Phone, Mail, Clock, MessageCircle, Banknote, ShieldCheck } from 'lucide-react';
-import { buildWhatsAppLink } from '../lib/contact';
-import { useCategories } from '../hooks/useCategories';
-import { DEFAULT_CATEGORIES } from '../lib/categoryIcons';
-
-const STORE_MAP_URL = 'https://maps.app.goo.gl/SHTiuNtk8TmxqNtu5';
-const STORE_FULL_ADDRESS = 'Magaz N°1, N°40, Quartier Industriel Syba, Marrakech';
-
-const SERVICE_LINKS = [
-  { label: 'Livraison à Marrakech' },
-  { label: 'Suivi de commande', to: '/profil' },
-  { label: 'Aide & Contact', href: buildWhatsAppLink('Bonjour, j\'ai une question.') },
-  { label: 'Retours & Remboursements' },
-  { label: 'Conditions générales' },
-];
-
-function iconLinkCls() {
-  return 'w-8 h-8 rounded-full bg-surface-2 border border-bord flex items-center justify-center text-txt-3 hover:text-blue hover:border-blue transition-colors';
-}
+import { Clock, Mail, MapPin, Phone, Truck } from 'lucide-react';
+import { STORE_ADDRESS, STORE_HOURS, STORE_MAP_URL, buildWhatsAppLink } from '../lib/contact';
 
 function InstagramIcon({ size = 16 }) {
   return (
@@ -43,116 +25,37 @@ function FacebookIcon({ size = 16 }) {
   );
 }
 
+const out = { target: '_blank', rel: 'noopener noreferrer' };
+const SOCIAL = [
+  ['Instagram', 'https://instagram.com/younasser.ma', InstagramIcon],
+  ['TikTok', 'https://tiktok.com/@younasser.ma', TikTokIcon],
+  ['Facebook', 'https://www.facebook.com/younasser.ma', FacebookIcon],
+];
+const line = 'flex items-start gap-2.5 min-h-8 text-[16px] font-semibold leading-snug';
+const button = 'press flex-1 lg:flex-none h-[50px] px-6 rounded-[13px] flex items-center justify-center text-[16px] font-extrabold whitespace-nowrap';
+
 export default function StoreFooter() {
-  const { mainCategories } = useCategories();
-  const categories = mainCategories.length > 0 ? mainCategories : DEFAULT_CATEGORIES;
   return (
-    <footer className="bg-surface-2 border-t border-bord mt-8 pb-20 lg:pb-8">
-      <div className="max-w-[1280px] mx-auto px-4 lg:px-8 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-        {/* Colonne 1 — younasser. */}
-        <div className="flex flex-col gap-3">
-          <div className="font-extrabold text-lg text-navy tracking-wide leading-none">
-            younasser<span style={{ color: '#F5A623' }}>.</span>
-          </div>
-          <p className="text-[12px] text-txt-2 leading-relaxed">Tout pour l'école et le bureau</p>
-          <div className="flex items-center gap-2 mt-1">
-            <a href="https://instagram.com/younasser.ma" target="_blank" rel="noopener noreferrer" aria-label="Instagram" className={iconLinkCls()}>
-              <InstagramIcon />
-            </a>
-            <a href="https://tiktok.com/@younasser.ma" target="_blank" rel="noopener noreferrer" aria-label="TikTok" className={iconLinkCls()}>
-              <TikTokIcon />
-            </a>
-            <a href="https://www.facebook.com/younasser.ma" target="_blank" rel="noopener noreferrer" aria-label="Facebook" className={iconLinkCls()}>
-              <FacebookIcon />
-            </a>
-            <a href="https://wa.me/212706447525" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className={iconLinkCls()}>
-              <MessageCircle size={16} />
-            </a>
-          </div>
+    <footer className="bg-surface-2 mt-10 pb-[84px] lg:pb-0">
+      <div className="max-w-[1248px] mx-auto px-5 lg:px-6 py-8 lg:py-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-7">
+        <div>
+          <div className="text-[27px] font-black text-blue tracking-tight leading-none">younasser<span className="text-[#FFC107]">.</span></div>
+          <p className="mt-1.5 text-[15px] font-semibold text-txt-2">Tout pour l'école et le bureau</p>
+          <div className="flex -ml-2.5 mt-1.5">{SOCIAL.map(([name, href, Icon]) => <a key={name} href={href} {...out} aria-label={name} className="w-11 h-11 grid place-items-center text-txt-2 hover:text-blue"><Icon size={22} /></a>)}</div>
         </div>
-
-        {/* Colonne 2 — Catégories */}
-        <div className="flex flex-col gap-2.5">
-          <h3 className="text-[13px] font-bold text-txt-1 mb-1">Catégories</h3>
-          {categories.map(cat => (
-            <Link key={cat.slug} to={`/categories/${cat.slug}`} className="text-[13px] text-txt-2 hover:text-blue transition-colors w-fit">
-              {cat.name}
-            </Link>
-          ))}
-          <Link to="/manuels" className="text-[13px] text-txt-2 hover:text-blue transition-colors w-fit">
-            Manuels scolaires
-          </Link>
+        <div className="flex flex-col gap-1.5 text-txt-2">
+          <span className={line}><MapPin size={20} className="shrink-0 text-blue" /> {STORE_ADDRESS}</span>
+          <span className={line}><Clock size={20} className="shrink-0 text-blue" /> {STORE_HOURS}</span>
+          <span className={line}><Truck size={20} className="shrink-0 text-blue" /> Livraison à Marrakech, paiement à la livraison</span>
+          <a href="tel:+212706447525" className={line}><Phone size={20} className="shrink-0 text-blue" /> 07 06 44 75 25</a>
+          <a href="mailto:contact@younasser.ma" className={line}><Mail size={20} className="shrink-0 text-blue" /> contact@younasser.ma</a>
         </div>
-
-        {/* Colonne 3 — Service client */}
-        <div className="flex flex-col gap-2.5">
-          <h3 className="text-[13px] font-bold text-txt-1 mb-1">Service client</h3>
-          {SERVICE_LINKS.map(({ label, to, href }) => {
-            if (to) {
-              return (
-                <Link key={label} to={to} className="text-[13px] text-txt-2 hover:text-blue transition-colors w-fit">
-                  {label}
-                </Link>
-              );
-            }
-            if (href) {
-              return (
-                <a key={label} href={href} target="_blank" rel="noopener noreferrer" className="text-[13px] text-txt-2 hover:text-blue transition-colors w-fit">
-                  {label}
-                </a>
-              );
-            }
-            return (
-              <span key={label} className="text-[13px] text-txt-2 w-fit">
-                {label}
-              </span>
-            );
-          })}
-        </div>
-
-        {/* Colonne 4 — Contact */}
-        <div className="flex flex-col gap-2.5">
-          <h3 className="text-[13px] font-bold text-txt-1 mb-1">Contact</h3>
-          <a
-            href={STORE_MAP_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-start gap-2 text-[13px] text-txt-2 hover:text-blue transition-colors"
-          >
-            <MapPin size={14} className="shrink-0 mt-0.5" />
-            <span>{STORE_FULL_ADDRESS}</span>
-          </a>
-          <a href="tel:+212706447525" className="flex items-center gap-2 text-[13px] text-txt-2 hover:text-blue transition-colors w-fit">
-            <Phone size={14} className="shrink-0" />
-            07 06 44 75 25
-          </a>
-          <a href="mailto:contact@younasser.ma" className="flex items-center gap-2 text-[13px] text-txt-2 hover:text-blue transition-colors w-fit">
-            <Mail size={14} className="shrink-0" />
-            contact@younasser.ma
-          </a>
-          <span className="flex items-center gap-2 text-[13px] text-txt-2">
-            <Clock size={14} className="shrink-0" />
-            Lun-Sam 9h-19h
-          </span>
+        <div className="flex gap-2.5">
+          <a href={buildWhatsAppLink('Bonjour, j\'ai une question.')} {...out} className={`${button} bg-blue text-white`}>WhatsApp</a>
+          <a href={STORE_MAP_URL} {...out} className={`${button} border-2 border-blue text-blue`}>Itinéraire</a>
         </div>
       </div>
-
-      {/* Bottom bar */}
-      <div className="border-t border-bord">
-        <div className="max-w-[1280px] mx-auto px-4 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p className="text-[11px] text-txt-3 text-center sm:text-left">
-            © 2025 younasser. — Librairie Younasser SARL. Tous droits réservés.
-          </p>
-          <div className="flex items-center gap-3 text-txt-3">
-            <span className="flex items-center gap-1.5 text-[11px]">
-              <Banknote size={14} /> Paiement à la livraison
-            </span>
-            <span className="flex items-center gap-1.5 text-[11px]">
-              <ShieldCheck size={14} /> Paiement sécurisé
-            </span>
-          </div>
-        </div>
-      </div>
+      <p className="border-t border-bord px-5 py-4 text-center text-[13px] font-semibold text-txt-2">© {new Date().getFullYear()} Librairie Younasser SARL</p>
     </footer>
   );
 }

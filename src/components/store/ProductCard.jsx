@@ -1,21 +1,20 @@
 import { useState, useRef, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Heart, Plus, Check, Package } from 'lucide-react';
 import CachedImage from '../CachedImage';
 import { useCart } from '../../context/CartContext';
 import { useFavorites } from '../../context/FavoritesContext';
-import { useCategories } from '../../hooks/useCategories';
 import { useToast } from '../Toast';
 import { getPrice, formatPrice, isPromoActive } from '../../lib/pricing';
-import { getStockState, STOCK_LABELS, STOCK_DOT_CLASS } from '../../lib/stock';
+import { hasPrice, isSoldOut, readName } from '../../lib/shop';
 
 const BADGE_TEXT = { nouveau: 'Nouveau', vedette: 'Vedette' };
 
 export default function ProductCard({ product, className = '', style }) {
   const { addToCart } = useCart();
   const { isFavorite, toggleFavorite } = useFavorites();
-  const { getCategoryName } = useCategories();
   const toast = useToast();
+  const navigate = useNavigate();
   const fav = isFavorite(product.id);
   const [heartPop, setHeartPop] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
@@ -28,17 +27,14 @@ export default function ProductCard({ product, className = '', style }) {
     clearTimeout(flashTimerRef.current);
   }, []);
   const { price, oldPrice } = getPrice(product);
-  const stock = product.totalStock ?? 0;
-  const lowStockThreshold = product.lowStockThreshold ?? 3;
-  const stockState = getStockState(stock, lowStockThreshold);
-  const inStock = stockState !== 'out';
-  const subcategoryRaw = product.categoryPath?.[1] || product.subcategory || '';
-  const categoryLabel = getCategoryName(subcategoryRaw) || getCategoryName(product.categoryPath?.[0]) || '';
+  const soldOut = isSoldOut(product);
+  const priced = hasPrice(product);
+  const { title, format, ruling } = readName(product);
   const href = `/produit/${product.path || product.slug || product.id}`;
 
   const hasSizeVariants = product.variantTypes?.some(t => /taille|size/i.test(t));
-  const showStartingFrom = !!product.variantPricesVary && !!hasSizeVariants;
-  const displayPrice = showStartingFrom ? (product.variantMinPrice ?? price) : price;
+  const showStartingFrom = !!product.hasVariants && product.variantMinPrice > 0 && (!(price > 0) || (!!product.variantPricesVary && !!hasSizeVariants));
+  const displayPrice = showStartingFrom ? product.variantMinPrice : price;
 
   const promoActive = isPromoActive(product.promo);
   const discountPct = promoActive && product.promo?.promoPrice && product.basePriceSell
@@ -61,6 +57,8 @@ export default function ProductCard({ product, className = '', style }) {
   }
 
   function handleAddToCart() {
+    // The client still has to choose the color or the size.
+    if (product.hasVariants) { navigate(href); return; }
     addToCart(product, null, 1);
     clearTimeout(addedTimerRef.current);
     clearTimeout(flashTimerRef.current);
@@ -71,89 +69,44 @@ export default function ProductCard({ product, className = '', style }) {
   }
 
   return (
-    <div className={`relative bg-white rounded-xl shadow-sm overflow-hidden flex flex-col transition-all duration-200 lg:hover:-translate-y-1 lg:hover:shadow-lg ${className}`} style={style}>
-      <Link to={href} className="relative block aspect-square bg-white rounded-t-xl overflow-hidden">
-        {product.mainImage ? (
-          <CachedImage src={product.mainImage} alt={product.name} className="w-full h-full object-contain" />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <Package size={32} className="text-gray-400" />
-          </div>
-        )}
-        {promoActive && discountPct > 0 && (
-          <span className="absolute top-2 left-2 bg-red-50 text-red-500 text-[10px] font-semibold px-1.5 py-0.5 rounded-full leading-none">
-            -{discountPct}%
-          </span>
-        )}
-        {!(promoActive && discountPct > 0) && BADGE_TEXT[product.badge] && (
-          <span className="absolute top-2 left-2 bg-[#1e3a5f] text-white text-[10px] font-semibold px-2 py-1 rounded-full leading-none">{BADGE_TEXT[product.badge]}</span>
-        )}
-        <button
-          type="button"
-          onClick={handleFavorite}
-          className="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/90 flex items-center justify-center shadow"
-        >
-          <Heart
-            size={14}
-            className={`transition-transform duration-200 ${fav ? 'fill-danger text-danger' : 'text-txt-3'} ${
-              heartPop ? (fav ? 'scale-[1.3]' : 'scale-[0.8]') : 'scale-100'
-            }`}
-          />
-        </button>
+    <article className={`relative min-w-0 flex flex-col ${className}`} style={style}>
+      <Link to={href} title={product.name} className="group flex flex-col">
+        <span className="relative block aspect-square bg-white border border-bord rounded-[18px] overflow-hidden transition-colors group-hover:border-[#9DB6DC]">
+          {product.mainImage
+            ? <CachedImage src={product.mainImage} alt="" className={`w-full h-full object-contain ${soldOut ? '!opacity-45' : ''}`} />
+            : <span className="w-full h-full grid place-items-center text-txt-3"><Package size={34} /></span>}
+          {discountPct > 0
+            ? <span className="absolute top-2 left-2 px-2.5 py-1 rounded-lg bg-[#C62828] text-white text-[15px] font-black leading-none">-{discountPct}%</span>
+            : BADGE_TEXT[product.badge] && <span className="absolute top-2 left-2 px-2.5 py-1 rounded-lg bg-[#0D47A1] text-white text-[13px] font-extrabold leading-none">{BADGE_TEXT[product.badge]}</span>}
+        </span>
+        <span className="mt-2.5 text-[15px] lg:text-[16px] font-bold leading-[1.3] line-clamp-2" dir="auto">{title}</span>
       </Link>
-      <div className="px-3 pt-2 pb-3 flex flex-col gap-1 flex-1">
-        {product.brand && (
-          <span className="text-[11px] text-[#2563eb] font-medium leading-none">{product.brand}</span>
-        )}
-        <Link to={href} className="text-[13px] font-medium text-txt-1 line-clamp-2 leading-snug" dir="auto">
-          {product.name}
-        </Link>
-        {product.isBook && product.bookInfo?.author && (
-          <span className="text-[11px] text-txt-3 leading-tight line-clamp-1" dir="auto">
-            {[product.bookInfo.author, product.bookInfo.publisher].filter(Boolean).join(' · ')}
-          </span>
-        )}
-        <div className="flex items-center justify-between mt-auto pt-1.5">
-          <div className="flex flex-col">
-            {colorHexes.length > 0 && (
-              <div className="flex items-center gap-1 mb-1">
-                {colorHexes.slice(0, colorHexes.length > 4 ? 3 : 4).map((hex, i) => (
-                  <span key={i} className="w-3 h-3 rounded-full border border-black/5 shrink-0" style={{ backgroundColor: hex }} />
-                ))}
-                {colorHexes.length > 4 && (
-                  <span
-                    className="w-3 h-3 rounded-full flex items-center justify-center text-[8px] font-semibold text-gray-500 shrink-0"
-                    style={{ backgroundColor: '#f1f5f9' }}
-                  >
-                    +{colorHexes.length - 3}
-                  </span>
-                )}
-              </div>
-            )}
-            {showStartingFrom && <span className="text-[10px] text-txt-2 leading-none mb-0.5">À partir de</span>}
-            {oldPrice && !showStartingFrom && (
-              <span className="font-mono text-[11px] text-txt-3 line-through leading-none mb-0.5">{formatPrice(oldPrice)}</span>
-            )}
-            <div className="flex items-center gap-1.5">
-              <span className="font-mono font-bold text-navy text-[14px]">{formatPrice(displayPrice)}</span>
-            </div>
-            <div className="flex items-center gap-1 mt-0.5">
-              <span className={`w-1.5 h-1.5 rounded-full ${STOCK_DOT_CLASS[stockState]}`} />
-              <span className="text-[10px] text-txt-2">{STOCK_LABELS[stockState]}</span>
-            </div>
-          </div>
-          <button
-            type="button"
-            disabled={!inStock}
-            onClick={handleAddToCart}
-            className={`w-8 h-8 rounded-full text-white flex items-center justify-center shrink-0 disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-all duration-200 ${
-              addFlash ? 'scale-95 bg-success' : 'scale-100 bg-blue'
-            }`}
-          >
-            {justAdded ? <Check size={16} /> : <Plus size={16} />}
-          </button>
+      {product.isBook && product.bookInfo?.author && <span className="mt-0.5 text-[14px] font-semibold text-txt-2 line-clamp-1" dir="auto">{product.bookInfo.author}</span>}
+      {(format || ruling) && (
+        <div className="flex flex-wrap gap-1.5 mt-1.5">
+          {format && <span className="px-2 py-0.5 rounded-[7px] bg-[#0D47A1] text-white text-[13px] font-black">{format}</span>}
+          {ruling && <span className="px-2 py-0.5 rounded-[7px] bg-blue-light text-blue text-[13px] font-extrabold whitespace-nowrap">{ruling}</span>}
         </div>
+      )}
+      {colorHexes.length > 0 && (
+        <div className="flex items-center gap-1.5 mt-2" aria-label={`${colorHexes.length} couleurs`}>
+          {colorHexes.slice(0, 5).map((hex, i) => <span key={i} className="w-3.5 h-3.5 rounded-full border border-black/15" style={{ backgroundColor: hex }} />)}
+          {colorHexes.length > 5 && <span className="text-[13px] font-bold text-txt-2">+{colorHexes.length - 5}</span>}
+        </div>
+      )}
+      <div className="mt-auto pt-1.5 flex items-end justify-between gap-1 min-h-[52px]">
+        <div className="min-w-0 self-center">
+          {showStartingFrom && <span className="block text-[13px] font-semibold text-txt-2 leading-tight">À partir de</span>}
+          {oldPrice > 0 && !showStartingFrom && <s className="block text-[13px] font-semibold text-txt-2 leading-tight">{formatPrice(oldPrice)}</s>}
+          <span className={`block font-black leading-tight whitespace-nowrap ${priced ? 'text-[19px] lg:text-[21px]' : 'text-[15px] text-txt-2'}`}>{priced ? formatPrice(displayPrice) : 'Prix en boutique'}</span>
+        </div>
+        {soldOut
+          ? <span className="self-center text-[14px] font-extrabold text-danger">Épuisé</span>
+          : priced && <button type="button" onClick={handleAddToCart} aria-label={product.hasVariants ? `Choisir ${product.name}` : `Ajouter ${product.name} au panier`} className={`press w-[46px] h-[46px] shrink-0 rounded-[14px] grid place-items-center ${addFlash ? 'bg-[#1B7F45] text-white' : 'bg-[#FFC107] text-[#14213D]'}`}>{justAdded ? <Check size={23} strokeWidth={3} /> : <Plus size={24} strokeWidth={2.8} />}</button>}
       </div>
-    </div>
+      <button type="button" onClick={handleFavorite} aria-pressed={fav} aria-label={fav ? 'Retirer des favoris' : 'Ajouter aux favoris'} className="absolute top-0.5 right-0.5 w-11 h-11 grid place-items-center">
+        <span className="w-9 h-9 rounded-full bg-white/90 grid place-items-center"><Heart size={20} className={`transition-transform duration-200 ${fav ? 'fill-[#C62828] text-[#C62828]' : 'text-txt-2'} ${heartPop ? 'scale-125' : ''}`} /></span>
+      </button>
+    </article>
   );
 }

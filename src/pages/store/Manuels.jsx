@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Search, MessageCircle, Bell, Plus, List, LayoutGrid, Heart, ChevronLeft, ChevronRight, Package } from 'lucide-react';
 import { useProducts } from '../../hooks/useProducts';
 import { useCart } from '../../context/CartContext';
@@ -124,7 +124,10 @@ export default function Manuels() {
   const toast = useToast();
   const showSkeleton = useMinLoadingTime(loading);
 
-  const savedFilters = readSavedManuelsFilters();
+  // Opened from the home page on one level.
+  const [params] = useSearchParams();
+  const asked = params.get('niveau');
+  const savedFilters = MANUEL_NIVEAUX.includes(asked) && asked !== readSavedManuelsFilters()?.niveau ? { niveau: asked } : readSavedManuelsFilters();
 
   const [search, setSearch] = useState(() => savedFilters?.search || '');
   const [niveau, setNiveau] = useState(() => savedFilters?.niveau || '');

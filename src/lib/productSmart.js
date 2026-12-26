@@ -152,10 +152,10 @@ export function guessProduct(name, products, exceptId) {
     if (!shelved) return null;
     // The shelf most of its look-alikes are on, not only the first one.
     const votes = new Map();
-    near.filter(x => x.score >= 0.45 && !x.p.isManuel && x.p.categoryPath?.length).forEach(x => { const k = x.p.categoryPath.slice(0, 2).join('/'); votes.set(k, (votes.get(k) || 0) + x.score); });
+    near.filter(x => x.score >= 0.45 && !x.p.isManuel && x.p.categoryPath?.length).forEach(x => { const k = x.p.categoryPath.join('/'); votes.set(k, (votes.get(k) || 0) + x.score); });
     const top = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
-    const p = near.find(x => top && x.p.categoryPath?.slice(0, 2).join('/') === top)?.p || shelved.p;
-    return { manuel: false, categoryId: p.categoryPath?.[0] || p.categoryId || '', subcategoryId: p.categoryPath?.[1] || '', brand: '', from: p.name };
+    const p = near.find(x => top && x.p.categoryPath?.join('/') === top)?.p || shelved.p;
+    return { manuel: false, categoryId: p.categoryPath?.[0] || p.categoryId || '', subcategoryId: p.categoryPath?.[1] || '', typeId: p.categoryPath?.[2] || '', brand: '', from: p.name };
   }
   // "English 3" next to "English 1" (1AC) and "English 2" (2AC): one class higher.
   // Two of them are needed: "Cahier 1" and "Cahier 2" can be for the same class.
@@ -210,12 +210,12 @@ export function pricePlan(product, variants, fn) {
 export const planChanges = plan => cents(plan.before) !== cents(plan.after) || plan.colors.some(c => cents(c.before) !== cents(c.after));
 
 // ─── The document of a product made with the short form ───
-export function newProduct({ name, code = '', short = '', price, quantity = null, image = '', manuel, categoryId = '', subcategoryId = '', level = '', grade = '', subject = '', edition = '', year = '', brand = '', isVisible = true }) {
+export function newProduct({ name, code = '', short = '', price, quantity = null, image = '', manuel, categoryId = '', subcategoryId = '', typeId = '', level = '', grade = '', subject = '', edition = '', year = '', brand = '', isVisible = true }) {
   const long = /^\d{8,}$/.test(code.trim());
   return {
     name: name.trim(), slug: slugOf(name), barcode: long ? code.trim() : '', codes: [!long && code.trim(), short.trim()].filter(Boolean), sku: '',
     description: '', shortDescription: '', mainImage: image, gallery: [], tags: [], brand: brand.trim(), bookInfo: null, isBook: false,
-    ...shelf({ manuel, categoryId, subcategoryId, level, grade, subject, edition, year }), isPack: false,
+    ...shelf({ manuel, categoryId, subcategoryId, typeId, level, grade, subject, edition, year }), isPack: false,
     basePriceSell: price || 0, basePriceWholesale: 0, tvaRate: 0, promo: { enabled: false, promoPrice: 0, startDate: null, endDate: null },
     variantPricingEnabled: false, hasVariants: false, variantTypes: [], variantOptions: {}, variantOptionColors: {},
     totalStock: quantity || 0, lowStockThreshold: 3, bulkOffersEnabled: false, bulkOffers: [],
@@ -223,11 +223,11 @@ export function newProduct({ name, code = '', short = '', price, quantity = null
   };
 }
 
-export function shelf({ manuel, categoryId, subcategoryId, level, grade, subject, edition, year = '' }) {
+export function shelf({ manuel, categoryId, subcategoryId, typeId, level, grade, subject, edition, year = '' }) {
   return manuel ? {
     type: 'manuel', isManuel: true, categoryId: null, categoryPath: ['Manuels scolaires'], subcategory: '', famille: 'Manuels scolaires',
     manuelInfo: { level: level || '', grade: grade || '', subject: subject || '', edition: edition || '', year: year || '' },
   } : {
-    type: 'standard', isManuel: false, categoryId: categoryId || null, categoryPath: [categoryId, subcategoryId].filter(Boolean), subcategory: subcategoryId || '', famille: '', manuelInfo: null,
+    type: 'standard', isManuel: false, categoryId: categoryId || null, categoryPath: [categoryId, subcategoryId, subcategoryId && typeId].filter(Boolean), subcategory: subcategoryId || '', famille: '', manuelInfo: null,
   };
 }

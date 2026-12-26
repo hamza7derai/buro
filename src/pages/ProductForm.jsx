@@ -39,7 +39,7 @@ function emptyForm() {
     name: '', shortDescription: '', barcode: '', codes: [], sku: '',
     type: 'standard',
     mainImage: '', gallery: [],
-    categoryId: '', subcategoryId: '', tags: [], brand: '',
+    categoryId: '', subcategoryId: '', typeId: '', tags: [], brand: '',
     basePriceSell: '', basePriceCost: '', listPrice: '', discount: '', basePriceWholesale: '', tvaRate: 0,
     promo: { enabled: false, promoPrice: '', startDate: '', endDate: '' },
     totalStock: '', lowStockThreshold: 3,
@@ -110,6 +110,7 @@ export default function ProductForm() {
       f.gallery = d.gallery || [];
       f.categoryId = d.categoryPath?.[0] || '';
       f.subcategoryId = d.categoryPath?.[1] || '';
+      f.typeId = d.categoryPath?.[2] || '';
       f.tags = d.tags || [];
       f.brand = d.brand || '';
       f.basePriceSell = d.basePriceSell ?? '';
@@ -244,7 +245,7 @@ export default function ProductForm() {
         barcode: data.barcode || '', codes: [...new Set([...(data.codes || []), (data.sku || '').trim()].filter(c => c && c !== data.barcode))], sku: '',
         type: data.isManuel || data.type === 'manuel' ? 'manuel' : 'standard',
         mainImage: data.mainImage || '', gallery: data.gallery || [],
-        categoryId: data.categoryPath?.[0] || '', subcategoryId: data.categoryPath?.[1] || '',
+        categoryId: data.categoryPath?.[0] || '', subcategoryId: data.categoryPath?.[1] || '', typeId: data.categoryPath?.[2] || '',
         tags: data.tags || [], brand: data.brand || '',
         basePriceSell: comma(data.basePriceSell || ''), basePriceCost: '', basePriceWholesale: data.basePriceWholesale ?? '', tvaRate: data.tvaRate || 0,
         promo: data.promo || { enabled: false, promoPrice: '', startDate: '', endDate: '' },
@@ -572,7 +573,7 @@ export default function ProductForm() {
         mainImage: form.mainImage,
         gallery: form.gallery,
         categoryId: isManuelType ? null : (form.categoryId || null),
-        categoryPath: isManuelType ? ['Manuels scolaires'] : [form.categoryId, form.subcategoryId].filter(Boolean),
+        categoryPath: isManuelType ? ['Manuels scolaires'] : [form.categoryId, form.subcategoryId, form.subcategoryId && form.typeId].filter(Boolean),
         subcategory: isManuelType ? '' : (form.subcategoryId || ''),
         famille: isManuelType ? 'Manuels scolaires' : '',
         tags: form.tags,
@@ -686,7 +687,7 @@ export default function ProductForm() {
 
   const section = location.state?.section;
   const base = num(form.basePriceSell);
-  const place = { manuel: form.type === 'manuel', categoryId: form.categoryId, subcategoryId: form.subcategoryId, ...form.manuelInfo };
+  const place = { manuel: form.type === 'manuel', categoryId: form.categoryId, subcategoryId: form.subcategoryId, typeId: form.typeId, ...form.manuelInfo };
   const priceOf = { price: form.basePriceSell, list: form.listPrice, discount: form.discount, cost: form.basePriceCost };
   const colorType = form.variantTypes.find(t => /coul/i.test(t));
   const small = `${inputCls} !px-3`;
@@ -731,7 +732,7 @@ export default function ProductForm() {
         </Section>
 
         <Section title="Catégorie" id="marque">
-          <ShelfFields value={place} products={products} onChange={v => setForm(f => ({ ...f, type: v.manuel ? 'manuel' : 'standard', categoryId: v.categoryId, subcategoryId: v.subcategoryId, manuelInfo: { ...f.manuelInfo, level: v.level, grade: v.grade, subject: v.subject, edition: v.edition } }))} />
+          <ShelfFields value={place} products={products} onChange={v => setForm(f => ({ ...f, type: v.manuel ? 'manuel' : 'standard', categoryId: v.categoryId, subcategoryId: v.subcategoryId, typeId: v.typeId, manuelInfo: { ...f.manuelInfo, level: v.level, grade: v.grade, subject: v.subject, edition: v.edition } }))} />
           {place.manuel
             ? <label className={labelCls}>Année scolaire<input value={form.manuelInfo.year} onChange={e => setNested('manuelInfo', 'year', e.target.value)} className={inputCls} placeholder="2026-2027" /></label>
             : <Field label="Marque"><BrandDropdown value={form.brand} onChange={v => set('brand', v)} placeholder="Chercher ou ajouter" /></Field>}

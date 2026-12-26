@@ -1,245 +1,98 @@
-import { Link } from 'react-router-dom';
-import { ChevronRight, Search, Filter, ShieldCheck, Truck, BadgePercent, Headset, MessageCircle } from 'lucide-react';
+import { useMemo } from 'react';
+import { Link, useOutletContext } from 'react-router-dom';
+import { BookOpen, ChevronRight, Package, Search } from 'lucide-react';
 import { useProducts } from '../../hooks/useProducts';
-import { useCategories } from '../../hooks/useCategories';
-import { useRecentlyViewed } from '../../hooks/useRecentlyViewed';
-import { useMinLoadingTime } from '../../hooks/useMinLoadingTime';
-import ProductCard from '../../components/store/ProductCard';
-import { SkeletonRow, StaggeredFadeIn } from '../../components/SkeletonCard';
-import PageTransition from '../../components/PageTransition';
-import { getCategoryIcon, DEFAULT_CATEGORIES } from '../../lib/categoryIcons';
+import { useShopTree } from '../../hooks/useShopTree';
+import ProductGrid, { GridSkeleton } from '../../components/store/ProductGrid';
+import { Skeleton } from '../../components/Skeleton';
+import { categoryImage } from '../../lib/categoryIcons';
+import { hasPrice, linkTo, sortForShop } from '../../lib/shop';
+import { getPrice } from '../../lib/pricing';
+
+const LEVELS = ['Maternelle', 'Primaire', 'Collège', 'Lycée'];
+const h2 = 'text-[22px] lg:text-[28px] font-black leading-tight';
+// Four products on a phone, five in one row on a computer.
+const row = 'grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-x-3 gap-y-6 lg:gap-x-4';
+const fifth = i => (i === 4 ? 'max-lg:!hidden' : '');
 
 export default function Home() {
   const { products, loading } = useProducts();
-  const { mainCategories } = useCategories();
-  const { recentlyViewedIds } = useRecentlyViewed();
-  const showSkeleton = useMinLoadingTime(loading);
+  const { tree, loading: treeLoading } = useShopTree();
+  const { openSearch } = useOutletContext();
 
-  const visibleProducts = products.filter(p => p.isVisible !== false && !p.isManuel);
-  const featured = visibleProducts.filter(p => p.isFeatured);
-  const bestSellers = (
-    featured.length > 0 ? featured : [...visibleProducts].sort((a, b) => (b.totalSold || 0) - (a.totalSold || 0))
-  ).slice(0, 8);
-  const promoProducts = visibleProducts.filter(p => p.promo?.enabled).slice(0, 6);
-  const categories = mainCategories.length > 0 ? mainCategories : DEFAULT_CATEGORIES;
-  const recentlyViewed = recentlyViewedIds
-    .map(id => products.find(p => p.id === id))
-    .filter(p => p && p.isVisible !== false);
+  const { promos, best } = useMemo(() => {
+    const list = products.filter(p => p.isVisible !== false && !p.isManuel && hasPrice(p));
+    const off = p => { const { price, oldPrice } = getPrice(p); return oldPrice ? 1 - price / oldPrice : 0; };
+    const inPromo = list.filter(p => off(p) > 0).sort((a, b) => off(b) - off(a));
+    const chosen = list.filter(p => p.isFeatured);
+    const sold = list.filter(p => !p.isFeatured && p.totalSold > 0).sort((a, b) => b.totalSold - a.totalSold);
+    return { promos: sortForShop(inPromo, 'given'), best: sortForShop([...chosen, ...sold], 'given').slice(0, 5) };
+  }, [products]);
 
   return (
-    <PageTransition className="flex flex-col gap-7 px-4 lg:px-0 py-4">
-      {/* Mobile search */}
-      <div className="lg:hidden flex items-center gap-2 bg-surface-1 border border-bord rounded-full px-4 py-2.5">
-        <Search size={16} className="text-txt-3 shrink-0" />
-        <input placeholder="Rechercher un produit..." className="flex-1 bg-transparent outline-none text-[13px] text-txt-1 placeholder:text-txt-3" />
-        <Filter size={16} className="text-txt-3 shrink-0" />
+    <>
+      <div className="lg:hidden bg-[#0D47A1] px-4 pb-4 rounded-b-[22px]">
+        <button onClick={openSearch} className="press w-full h-[52px] px-4 rounded-[14px] bg-white flex items-center gap-2.5 text-[17px] font-semibold text-txt-2"><Search size={22} strokeWidth={2.4} className="text-blue" /> Stylo, cahier, Super Maths…</button>
       </div>
 
-      {/* Desktop hero banner */}
-      <section className="hidden lg:block relative rounded-2xl overflow-hidden" style={{ minHeight: '230px' }}>
-        {/* Gradient background with dot pattern */}
-        <div className="absolute inset-0">
-          <div className="absolute inset-0 bg-gradient-to-br from-[#eff6ff] to-[#dbeafe]" />
-          <div className="absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(circle, #93c5fd 1px, transparent 1px)', backgroundSize: '22px 22px' }} />
-        </div>
-
-        {/* Left text content */}
-        <div className="relative z-10 px-8 py-7" style={{ maxWidth: 'calc(100% - 290px)' }}>
-          {/* Pill tag */}
-          <span className="inline-block bg-yellow-100 text-yellow-700 text-[11px] font-bold px-3 py-1 rounded-full mb-3 tracking-wide">
-            RENTRÉE SCOLAIRE 2026-2027
-          </span>
-
-          {/* Heading */}
-          <h1 className="text-[27px] font-black text-navy leading-tight mb-3">
-            Votre liste scolaire,<br />
-            <span className="text-blue">on s'en occupe.</span>
-          </h1>
-
-          {/* Subtitle */}
-          <p className="text-navy/70 text-[13px] leading-relaxed mb-5 max-w-[320px]">
-            Nous préparons les listes complètes pour plus de 20 écoles à Marrakech. Apportez votre liste en boutique ou commandez votre pack en ligne.
-          </p>
-
-          {/* CTA buttons */}
-          <div className="flex items-center gap-3 mb-4">
-            <Link
-              to="/packs"
-              className="inline-flex items-center gap-1.5 whitespace-nowrap bg-blue text-white text-[13px] font-semibold px-5 py-2.5 rounded-xl hover:opacity-90 transition-opacity"
-            >
-              Voir nos packs →
-            </Link>
-            <a
-              href="https://maps.app.goo.gl/SHTiuNtk8TmxqNtu5"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 whitespace-nowrap bg-white text-navy text-[13px] font-semibold px-5 py-2.5 rounded-xl border border-navy/20 hover:bg-navy/5 transition-colors"
-            >
-              📍 Nous rendre visite
-            </a>
-          </div>
-
-          {/* Social icons */}
-          <div className="flex items-center gap-3">
-            <a href="https://instagram.com/younasser.ma" target="_blank" rel="noopener noreferrer" className="text-txt-3 hover:text-navy transition-colors" aria-label="Instagram">
-              <InstagramIcon size={20} />
-            </a>
-            <a href="https://tiktok.com/@younasser.ma" target="_blank" rel="noopener noreferrer" className="text-txt-3 hover:text-navy transition-colors" aria-label="TikTok">
-              <TikTokIcon size={20} />
-            </a>
-            <a href="https://www.facebook.com/younasser.ma" target="_blank" rel="noopener noreferrer" className="text-txt-3 hover:text-navy transition-colors" aria-label="Facebook">
-              <FacebookIcon size={20} />
-            </a>
-            <a href="https://wa.me/212706447525" target="_blank" rel="noopener noreferrer" className="text-txt-3 hover:text-navy transition-colors" aria-label="WhatsApp">
-              <MessageCircle size={20} />
-            </a>
-          </div>
-        </div>
-
-        {/* Right side: backpack image — contained within banner bounds */}
-        <div className="absolute right-0 bottom-0 w-[45%] h-full pointer-events-none z-10">
-          <img
-            src={import.meta.env.BASE_URL + 'images/hero-backpack.png'}
-            alt=""
-            className="w-full h-full object-contain drop-shadow-lg"
-          />
-        </div>
-      </section>
-
-      {/* Mobile delivery banner */}
-      <section className="lg:hidden bg-gradient-to-r from-blue to-navy rounded-2xl p-4 text-white flex items-center gap-3">
-        <span className="text-3xl">🛵</span>
-        <div>
-          <div className="text-[13px] font-semibold">Livraison rapide à Marrakech</div>
-          <div className="text-[11px] text-white/80">Recevez vos articles en moins de 24h</div>
-        </div>
-      </section>
-
-      {/* School finder promo */}
-      <section className="bg-white border border-bord rounded-2xl p-4 flex items-center justify-between gap-4">
-        <div>
-          <div className="text-[13px] font-bold text-txt-1">Votre enfant change d'école?</div>
-          <div className="text-[12px] text-txt-2 mt-0.5">Trouvez sa liste complète en 2 clics.</div>
-        </div>
-        <Link
-          to="/packs"
-          className="shrink-0 bg-blue text-white text-[12px] font-semibold px-4 py-2 rounded-xl hover:opacity-90 transition-opacity whitespace-nowrap"
-        >
-          Trouver mon école →
-        </Link>
-      </section>
-
-      {/* Category cards */}
-      <section>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-[15px] font-bold text-navy">Catégories populaires</h2>
-          <Link to="/categories" className="text-[12px] text-blue flex items-center gap-0.5">
-            Voir toutes <ChevronRight size={14} />
+      <div className="px-4 lg:px-0 pt-[18px] lg:pt-7 flex flex-col gap-8 lg:gap-14">
+        <section aria-label="Accès rapide" className="flex flex-col lg:flex-row gap-2.5 lg:gap-[18px]">
+          <Link to="/packs" className="press relative overflow-hidden min-h-[168px] lg:min-h-[340px] lg:flex-1 p-[18px] lg:p-10 rounded-[20px] lg:rounded-[26px] bg-[#FFC107] flex flex-col justify-between gap-4">
+            <img src={`${import.meta.env.BASE_URL}images/liste.webp`} alt="" className="absolute right-[-8px] bottom-[-8px] w-[172px] h-[172px] lg:right-1.5 lg:bottom-[-6px] lg:w-[344px] lg:h-[344px] object-contain" />
+            <span className="relative w-[180px] lg:w-[380px]">
+              <h1 className="text-[26px] lg:text-[50px] font-black leading-[1.05]">Votre liste scolaire<span className="hidden lg:inline">, on s'en occupe.</span></h1>
+              <span className="block mt-1.5 lg:mt-3.5 text-[15px] lg:text-[18px] font-bold leading-snug lg:w-[330px]"><span className="hidden lg:inline">Choisissez l'école et la classe. </span>On prépare tout.</span>
+            </span>
+            <span className="relative self-start h-11 lg:h-[54px] px-4 lg:px-6 rounded-xl lg:rounded-[14px] bg-[#14213D] text-white flex items-center text-[15px] lg:text-[17px] font-extrabold">Choisir mon école</span>
           </Link>
-        </div>
-        <div className="flex gap-3 overflow-x-auto pb-1 lg:grid lg:grid-cols-5 lg:gap-4">
-          {categories.map((cat, i) => {
-            const { icon: Icon, image, color } = getCategoryIcon(cat.name);
-            return (
-              <Link
-                key={cat.slug || i}
-                to={`/categories/${cat.slug}`}
-                className="flex flex-col items-center justify-center gap-1.5 shrink-0 w-[120px] lg:w-auto bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow p-2.5"
-              >
-                {image ? <img src={import.meta.env.BASE_URL + image} alt="" className="w-16 h-16 object-contain" /> : <Icon size={32} style={{ color }} />}
-                <span className="text-[11px] font-bold text-txt-1 text-center leading-tight max-w-[90px]">{cat.name}</span>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Best sellers */}
-      <section>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-[15px] font-bold text-txt-1">Nos meilleures ventes</h2>
-          <Link to="/categories" className="text-[12px] text-blue flex items-center gap-0.5">
-            Voir tout <ChevronRight size={14} />
+          <Link to="/manuels" className="press lg:hidden h-[76px] px-[18px] rounded-[20px] bg-[#0D47A1] text-white flex items-center gap-3.5">
+            <BookOpen size={29} className="text-[#FFC107] shrink-0" />
+            <span className="flex-1"><b className="block text-[19px] font-black leading-tight">Manuels scolaires</b><span className="text-[14px] font-semibold text-[#DCE8FA]">Par classe, matière ou titre</span></span>
+            <ChevronRight size={23} strokeWidth={2.6} />
           </Link>
-        </div>
-        {showSkeleton ? (
-          <SkeletonRow />
-        ) : bestSellers.length === 0 ? (
-          <p className="text-[13px] text-txt-3">Aucun produit pour le moment.</p>
-        ) : (
-          <StaggeredFadeIn className="flex gap-3 overflow-x-auto pb-1 lg:grid lg:grid-cols-4 lg:gap-5 lg:overflow-visible">
-            {bestSellers.map(p => <ProductCard key={p.id} product={p} className="w-[180px] shrink-0 lg:w-full" />)}
-          </StaggeredFadeIn>
+          <div className="hidden lg:flex w-[384px] px-[30px] pt-[34px] pb-[30px] rounded-[26px] bg-[#0D47A1] text-white flex-col justify-between gap-6">
+            <Link to="/manuels"><h2 className="text-[32px] font-black leading-[1.08]">Manuels scolaires</h2><p className="mt-2.5 text-[17px] font-semibold text-[#DCE8FA]">Par classe, matière ou titre</p></Link>
+            <div className="grid grid-cols-2 gap-2.5">{LEVELS.map(l => <Link key={l} to={`/manuels?niveau=${encodeURIComponent(l)}`} className="press h-14 rounded-[14px] bg-white text-blue flex items-center justify-center text-[17px] font-extrabold">{l}</Link>)}</div>
+          </div>
+        </section>
+
+        <section aria-label="Catégories">
+          <h2 className={`${h2} mb-3 lg:mb-[18px]`}>Catégories</h2>
+          <div className="grid grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2.5 lg:gap-3.5">
+            {treeLoading && !tree.length && Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className={`h-[156px] lg:h-[270px] !rounded-[20px] ${i ? '' : 'max-lg:col-span-2 max-lg:!h-32'}`} />)}
+            {tree.map((c, i) => <CategoryTile key={c.id} cat={c} wide={i === 0 && tree.length % 2 === 1} />)}
+          </div>
+        </section>
+
+        {loading && <GridSkeleton count={4} className={row} />}
+        {promos.length > 0 && (
+          <section>
+            <div className="flex items-center justify-between mb-2 lg:mb-3"><h2 className={h2}>En promotion</h2>{promos.length > 4 && <Link to="/promotions" className="h-11 flex items-center text-[15px] lg:text-[16px] font-extrabold text-blue">Voir tout</Link>}</div>
+            <ProductGrid products={promos.slice(0, 5)} className={row} cardClass={fifth} />
+          </section>
         )}
-      </section>
-
-      {/* Récemment consultés */}
-      {recentlyViewed.length > 0 && (
-        <section>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-[15px] font-bold text-txt-1">Récemment consultés</h2>
-            <Link to="/recemment-consultes" className="text-[12px] text-blue flex items-center gap-0.5">
-              Voir tout <ChevronRight size={14} />
-            </Link>
-          </div>
-          <div className="flex gap-3 overflow-x-auto pb-1 lg:grid lg:grid-cols-4 lg:gap-5 lg:overflow-visible">
-            {recentlyViewed.map(p => <ProductCard key={p.id} product={p} className="w-[180px] shrink-0 lg:w-full" />)}
-          </div>
-        </section>
-      )}
-
-      {/* Trust badges */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <TrustItem icon={ShieldCheck} label="Produits de qualité" />
-        <TrustItem icon={Truck} label="Livraison ultra rapide" />
-        <TrustItem icon={BadgePercent} label="Meilleurs prix" />
-        <TrustItem icon={Headset} label="Support réactif" />
-      </section>
-
-      {/* Offres spéciales */}
-      {promoProducts.length > 0 && (
-        <section>
-          <h2 className="text-[15px] font-bold text-txt-1 mb-3">Offres spéciales</h2>
-          <div className="flex gap-3 overflow-x-auto pb-1 lg:grid lg:grid-cols-4 lg:gap-5 lg:overflow-visible">
-            {promoProducts.map(p => <ProductCard key={p.id} product={p} className="w-[180px] shrink-0 lg:w-full" />)}
-          </div>
-        </section>
-      )}
-    </PageTransition>
+        {best.length > 0 && (
+          <section>
+            <h2 className={`${h2} mb-3`}>Les plus demandés</h2>
+            <ProductGrid products={best} className={row} cardClass={fifth} />
+          </section>
+        )}
+      </div>
+    </>
   );
 }
 
-function InstagramIcon({ size = 20 }) {
+function CategoryTile({ cat, wide }) {
+  const image = categoryImage(cat);
+  const inside = cat.children.slice(0, 4).map(c => c.name).join(', ');
+  const picture = image ? <img src={image} alt="" loading="lazy" className="w-full h-full object-contain mix-blend-multiply" /> : <Package size={46} strokeWidth={1.5} className="text-blue" />;
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M12 2.16c3.2 0 3.58.01 4.85.07 3.25.15 4.77 1.69 4.92 4.92.06 1.27.07 1.65.07 4.85s-.01 3.58-.07 4.85c-.15 3.23-1.66 4.77-4.92 4.92-1.27.06-1.64.07-4.85.07s-3.58-.01-4.85-.07c-3.26-.15-4.77-1.7-4.92-4.92-.06-1.27-.07-1.65-.07-4.85s.01-3.58.07-4.85c.15-3.23 1.66-4.77 4.92-4.92 1.27-.06 1.65-.07 4.85-.07zM12 0C8.74 0 8.33.01 7.05.07 2.7.27.27 2.7.07 7.05.01 8.33 0 8.74 0 12s.01 3.67.07 4.95c.2 4.35 2.63 6.78 6.98 6.98 1.28.06 1.69.07 4.95.07s3.67-.01 4.95-.07c4.35-.2 6.78-2.63 6.98-6.98.06-1.28.07-1.69.07-4.95s-.01-3.67-.07-4.95c-.2-4.35-2.63-6.78-6.98-6.98C15.67.01 15.26 0 12 0zm0 5.84A6.16 6.16 0 1 0 18.16 12 6.16 6.16 0 0 0 12 5.84zM12 16a4 4 0 1 1 4-4 4 4 0 0 1-4 4zm6.4-11.84a1.44 1.44 0 1 0 1.44 1.44 1.44 1.44 0 0 0-1.44-1.44z" />
-    </svg>
-  );
-}
-
-function TikTokIcon({ size = 20 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M16.6 5.82s.51.5 0 0A4.278 4.278 0 0 1 15.54 3h-3.09v12.4a2.592 2.592 0 0 1-2.59 2.5c-1.42 0-2.6-1.16-2.6-2.6 0-1.72 1.66-3.01 3.37-2.48V9.66c-3.45-.46-6.47 2.22-6.47 5.64 0 3.33 2.76 5.7 5.69 5.7 3.14 0 5.69-2.55 5.69-5.7V9.01a7.35 7.35 0 0 0 4.3 1.38V7.3s-1.88.09-3.24-1.48z" />
-    </svg>
-  );
-}
-
-function FacebookIcon({ size = 20 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M22 12a10 10 0 1 0-11.56 9.87v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.78-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.88h-2.34v6.99A10 10 0 0 0 22 12z" />
-    </svg>
-  );
-}
-
-function TrustItem({ icon: Icon, label }) {
-  return (
-    <div className="flex items-center gap-2 bg-surface-1 border border-bord rounded-xl p-3">
-      <span className="w-8 h-8 rounded-full bg-blue-light text-blue flex items-center justify-center shrink-0">
-        <Icon size={15} />
+    <Link to={linkTo(cat)} className={`press min-w-0 rounded-[20px] lg:rounded-[22px] bg-blue-light flex lg:flex-col lg:p-5 lg:pt-6 ${wide ? 'max-lg:col-span-2 h-32 lg:h-auto pl-[18px] pr-3 items-center justify-between gap-3 lg:gap-0 lg:items-stretch lg:justify-start' : 'h-[156px] lg:h-auto flex-col justify-between lg:justify-start p-3.5 pb-3'}`}>
+      <span className="min-w-0 lg:order-2 lg:mt-[18px]">
+        <span className={`block font-black leading-[1.15] ${wide ? 'text-[20px]' : 'text-[17px]'} lg:text-[19px]`}>{cat.name}</span>
+        {inside && <span className={`mt-1.5 text-[14px] lg:text-[15px] font-semibold leading-snug text-txt-2 ${wide ? 'line-clamp-2' : 'hidden lg:line-clamp-3'}`}>{inside}</span>}
       </span>
-      <span className="text-[11px] text-txt-2 leading-tight">{label}</span>
-    </div>
+      <span className={`shrink-0 grid place-items-center lg:order-1 lg:self-center lg:w-[132px] lg:h-[126px] ${wide ? 'w-[126px] h-28' : 'self-end w-[88px] h-[84px]'}`}>{picture}</span>
+    </Link>
   );
 }

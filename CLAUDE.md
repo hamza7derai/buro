@@ -58,21 +58,12 @@ Currency: **DH** (Moroccan Dirham). Interface language: **French**.
 - Yellow "Se connecter" button full width
 - Footer: "younasser — Système de gestion"
 
-### Storefront Theme (Light, Mobile-First Responsive)
-- White/light background
-- Navy blue primary text and accents (#1e3a5f area)
-- Blue action buttons and icons (#2563eb area)
-- Category icons in soft colored circles
-- Product cards: white with subtle border/shadow, rounded corners
-- Price in bold, old price crossed out
-- Green "En stock" dot indicator
-- Blue circular "+" add-to-cart buttons
-- Bottom navigation bar: Accueil, Catégories, Manuels, Favoris, Profil
-- Delivery banner: illustration of scooter rider with younasser branded bag
+### Storefront Theme
+- White ground, blue `#0D47A1` top bar (logo, search, cart), yellow `#FFC107` for the main action, ink `#14213D`, tiles `#EAF2FD`. Same family as the back office. Tokens in `@theme` (`text-blue`, `bg-blue-light`, `border-bord`...).
+- Computer: the main categories stay in a menu under the top bar, no side boxes. Phone: bottom tabs Accueil, Catégories, Manuels, Ma liste (`/packs`), Profil.
 
 ### Typography
-- Font: DM Sans (primary), DM Mono (prices, codes, data)
-- Loaded via Google Fonts
+- Font: Nunito, bundled with the app (`@fontsource-variable/nunito`), so it works without internet
 
 ### Colors Reference
 ```
@@ -89,19 +80,6 @@ POS Dark Theme:
   --success: #38d9a9
   --warning: #f7c948
   --danger: #f55f5f
-
-Storefront Light Theme:
-  --bg: #ffffff
-  --surface: #f8f9fc
-  --border: #e5e7eb
-  --navy: #1e3a5f (headings, logo)
-  --blue: #2563eb (links, buttons, icons)
-  --blue-light: #eff6ff (category circle backgrounds)
-  --gold: #F5A623 (badges, accents)
-  --text: #1a1a2e
-  --text-secondary: #6b7280
-  --success: #22c55e (stock dot)
-  --danger: #ef4444
 ```
 
 ---
@@ -173,7 +151,9 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/categories` | Storefront Categories |
 | `/categories/:slug` | Storefront Category detail |
 | `/produit/:id` | Storefront Product detail |
-| `/manuels` | Storefront Manuels scolaires |
+| `/recherche?q=` | Storefront search results |
+| `/promotions` | Storefront promotions of today |
+| `/manuels` | Storefront Manuels scolaires (`?niveau=Primaire` opens one level) |
 | `/packs` | Storefront Packs scolaires |
 | `/packs/:id` | Storefront Pack detail |
 | `/panier` | Storefront Cart |
@@ -187,6 +167,7 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/admin/produits` | Products list (private) |
 | `/admin/produits/nouveau` | Add product (private) |
 | `/admin/produits/:id` | Edit product (private) |
+| `/admin/categories` | Categories: add, rename, move, order, hide (private, admin) |
 | `/admin/packs` | Packs management (private) |
 | `/admin/packs/nouveau` | Pack builder — new (private) |
 | `/admin/packs/:id` | Pack builder — edit (private) |
@@ -251,19 +232,10 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 ### Storefront Pages (Light Theme, Mobile-First Responsive)
 
 #### Home (`/`)
-- Logo + cart icon with badge
-- Search bar
-- Category icons (horizontal scroll): Fournitures scolaires, Bureau & Impression, Livres & Culture, Sacs & Accessoires, Jeux & Électronique
-- Promo banner carousel: delivery, seasonal promos
-- "Nos meilleures ventes" — horizontal scroll product cards
-- Product card: image, name, category tag (colored), old price crossed, new price DH, stock dot, "+" button
-- Bottom nav: Accueil, Catégories, Manuels, Favoris, Profil
+- Search, "Votre liste scolaire" (packs) and Manuels, then every category with products, promotions of today, "Les plus demandés" (`isFeatured`, then `totalSold`).
 
-#### Categories (`/categories/:slug`)
-- Category title + product count
-- Filter chips: subcategory, price, stock, sort
-- 2-column product grid
-- Product cards with badges (Vedette/Nouveau/Promo)
+#### Categories (`/categories`, `/categories/:slug?sub=&type=`)
+- See "Categories" below. Everything chosen (sub, type, format, filters, sort) is in the address.
 
 #### Product Detail (`/produit/:slug`)
 - Image carousel with thumbnails
@@ -317,6 +289,15 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Codes: `barcode`, `codes[]` (short codes like `cca5`), `bulkOffers[].code` (boxes, `quantity` units each), variant barcodes. Look them up with `findCode()`.
 - Supplier orders: `quantityReceived` adds up over deliveries. Status goes envoyée → partielle → reçue, or clôturée (no stock change).
 - `isOutOfStock` is an old field: ignore it.
+
+## Categories
+- Three levels at most: category, subcategory, type (`categories.parentId`). A product carries its path: `categoryPath = [category, subcategory, type]` (ids; old products can hold names). `subcategory` = the second one. Manuels and packs have their own pages.
+- The 5 main ones: Fournitures scolaires, Bureau & Impression, Livres & Culture, Sacs & Accessoires, Jeux & Electronique (educational games, and mouse, keyboard, earphones...). Subcategory = what the product is; tags = its details.
+- Site: `useShopTree()` gives only visible categories that have products, in the owner's order. `src/lib/shop.js` (pure) holds the tree, links, search and sort: sold-out products always come last.
+- `readName()` takes the format (A4) and the ruling (grands carreaux) out of a name, shown as tags on the card; they are also filters. The ruling buttons show only while the subcategory has no types.
+- A product without a price shows "Prix en boutique" and can't be ordered. One with colors opens its page instead of going in the cart.
+- Changes only in `/admin/categories` through `src/lib/categoryMoves.js`: products are changed first, then the category, so doing it again finishes a move that was cut. A slug never changes after creation.
+- `categories.image` = own picture; otherwise found by a word of the name (`categoryImage()`).
 
 ## Products page (`/admin/produits`)
 - `src/lib/productSmart.js` (pure) works everything out: class and subject read in a French or Arabic name, shelf and publisher taken from the closest products, look-alike names, duplicates, what is missing, new prices.

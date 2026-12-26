@@ -146,7 +146,7 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
     if (product) { navigate(`/admin/produits/${product.id}`, { state: { section } }); return; }
     navigate('/admin/produits/nouveau', { state: { section, prefill: {
       name, barcode: code.trim(), codes: short.trim() ? [short.trim()] : [], basePriceSell: prices.price, basePriceCost: prices.cost, listPrice: prices.list, discount: prices.discount, totalStock: quantity, mainImage: image, isVisible: visible,
-      type: place.manuel ? 'manuel' : 'standard', categoryId: place.manuel ? '' : place.categoryId, subcategoryId: place.manuel ? '' : place.subcategoryId,
+      type: place.manuel ? 'manuel' : 'standard', categoryId: place.manuel ? '' : place.categoryId, subcategoryId: place.manuel ? '' : place.subcategoryId, typeId: place.manuel ? '' : place.typeId || '',
       manuelInfo: { level: place.level, grade: place.grade, subject: place.subject, edition: place.edition, year: '' },
     } } });
   }

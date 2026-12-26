@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { Library, Plus, X } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { FolderTree, Library, Plus, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCategories } from '../hooks/useCategories';
 import { useProducts } from '../hooks/useProducts';
@@ -41,6 +41,7 @@ const NONE = '-'; // "sans marque", "sans sous-catégorie"
 // category are shown, with only the values that exist there.
 const READ = {
   sub: p => p.categoryPath?.[1] || '',
+  type: p => p.categoryPath?.[2] || '',
   brand: (p, { cat, isBooks }) => (cat === 'manuels' ? p.manuelInfo?.edition : isBooks ? p.bookInfo?.publisher : p.brand) || '',
   grade: p => p.manuelInfo?.grade || '',
   subject: p => p.manuelInfo?.subject || '',
@@ -59,7 +60,7 @@ const looksLikeCode = s => /^\S{3,}$/.test(s) && /\d/.test(s);
 const selectCls = 'h-11 min-w-0 rounded-xl bg-white px-3 text-[15px] font-extrabold outline-none focus:ring-2 focus:ring-[#0D47A1]';
 
 // Kept while the page is closed, to come back to the same place.
-const NO_FILTERS = { sub: '', brand: '', grade: '', subject: '' };
+const NO_FILTERS = { sub: '', type: '', brand: '', grade: '', subject: '' };
 let memory = { q: '', view: 'all', cat: '', filters: NO_FILTERS, shown: STEP, top: 0 };
 
 export default function Products() {
@@ -171,12 +172,13 @@ export default function Products() {
 
   const meta = p => {
     const s = shelfOfProduct(p);
-    return s.manuel ? [s.grade?.split(' / ')[0], s.subject, s.edition].filter(Boolean).join(' · ') : shelfText({ ...s, subcategoryId: categories.some(c => c.id === s.subcategoryId) ? s.subcategoryId : '' });
+    return s.manuel ? [s.grade?.split(' / ')[0], s.subject, s.edition].filter(Boolean).join(' · ') : shelfText({ ...s, subcategoryId: categories.some(c => c.id === s.subcategoryId) ? s.subcategoryId : '', typeId: categories.some(c => c.id === s.typeId) ? s.typeId : '' });
   };
   const mixed = p => p.hasVariants && new Set((variantsOf.get(p.id) || []).map(v => v.priceSell || 0)).size > 1;
-  const pick = (key, value) => reset(() => setFilters(f => ({ ...f, [key]: value })));
-  const subName = id => (id === NONE ? 'Sans sous-catégorie' : categories.find(c => c.id === id)?.name || id);
+  const pick = (key, value) => reset(() => setFilters(f => ({ ...f, [key]: value, ...(key === 'sub' && { type: '' }) })));
+  const subName = (id, none = 'Sans sous-catégorie') => (id === NONE ? none : categories.find(c => c.id === id)?.name || id);
   const subs = [...facets.sub].filter(([id]) => cat && cat !== 'manuels' && (id !== NONE || facets.sub.size > 1)).sort((a, b) => (a[0] === NONE) - (b[0] === NONE) || b[1] - a[1]);
+  const types = filters.sub ? [...facets.type].filter(([id]) => id !== NONE || facets.type.size > 1).sort((a, b) => (a[0] === NONE) - (b[0] === NONE) || b[1] - a[1]) : [];
   const brandWord = cat === 'manuels' || isBooks ? 'éditeur' : 'marque';
   const current = VIEWS.find(x => x.v === view);
   const opened = sheet?.id && byId.get(sheet.id);
@@ -188,7 +190,8 @@ export default function Products() {
         <div className="max-w-[1060px] mx-auto flex flex-col gap-3">
           <div className="flex items-center gap-2.5">
             <h1 className="flex-1 text-white text-[26px] font-black leading-none">Produits</h1>
-            <button onClick={() => setSheet({ series: true })} className="press h-12 px-4 rounded-xl bg-white/15 text-white text-[16px] font-extrabold flex items-center gap-2"><Library size={20} /> Série</button>
+            {isAdmin && <Link to="/admin/categories" aria-label="Gérer les catégories" className="press h-12 px-3 sm:px-4 rounded-xl bg-white/15 text-white text-[16px] font-extrabold flex items-center gap-2"><FolderTree size={20} /> <span className="hidden sm:inline">Catégories</span></Link>}
+            <button onClick={() => setSheet({ series: true })} aria-label="Série" className="press h-12 px-3 sm:px-4 rounded-xl bg-white/15 text-white text-[16px] font-extrabold flex items-center gap-2"><Library size={20} /> <span className="hidden sm:inline">Série</span></button>
             <button onClick={() => setSheet({ add: {} })} className="press h-12 px-4 rounded-xl bg-[#FFC107] text-[16px] font-black flex items-center gap-2"><Plus size={21} /> Nouveau</button>
           </div>
           <SearchField value={q} inputRef={searchRef} onChange={v => reset(() => setQ(v))} onCode={handleCode} placeholder="Scanner, nom ou code" />
@@ -214,6 +217,11 @@ export default function Products() {
           {view !== 'dup' && subs.length > 0 && (
             <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-3.5 px-3.5 md:mx-0 md:px-0" role="group" aria-label="Sous-catégorie">
               {subs.map(([id, n]) => <button key={id} aria-pressed={filters.sub === id} onClick={() => pick('sub', filters.sub === id ? '' : id)} className={`press min-h-11 px-4 rounded-xl text-[15px] font-extrabold whitespace-nowrap ${filters.sub === id ? 'bg-[#0D47A1] text-white' : 'bg-[#EAF0FA]'}`}>{subName(id)} <span className={filters.sub === id ? '' : 'text-[#52617A]'}>{n}</span></button>)}
+            </div>
+          )}
+          {view !== 'dup' && types.length > 0 && (
+            <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-3.5 px-3.5 md:mx-0 md:px-0" role="group" aria-label="Type">
+              {types.map(([id, n]) => <button key={id} aria-pressed={filters.type === id} onClick={() => pick('type', filters.type === id ? '' : id)} className={`press min-h-11 px-4 rounded-xl text-[15px] font-extrabold whitespace-nowrap ${filters.type === id ? 'bg-[#0D47A1] text-white' : 'bg-white'}`}>{subName(id, 'Sans type')} <span className={filters.type === id ? '' : 'text-[#52617A]'}>{n}</span></button>)}
             </div>
           )}
           {mode === 'price' && list.length > 0 && <p className="text-[15px] font-bold text-[#52617A]">Tapez le prix, puis Entrée pour passer au suivant.</p>}
@@ -274,7 +282,7 @@ export default function Products() {
         <Sheet title={`Catégorie de ${chosen.length} produit${chosen.length > 1 ? 's' : ''}`} onClose={() => setSheet(null)} wide>
           <ShelfFields value={bulkShelf} onChange={setBulkShelf} manuels={false} />
           {chosen.some(p => p.isManuel) && <p className="bg-[#FFF1C2] rounded-xl px-4 py-3 text-[16px] font-extrabold">{chosen.filter(p => p.isManuel).length} sont des manuels scolaires. Ils gardent leur place.</p>}
-          <button disabled={busy || !bulkShelf.categoryId || chosen.every(p => p.isManuel)} onClick={() => many(chosen.filter(p => !p.isManuel).map(p => ({ id: p.id, data: { categoryId: bulkShelf.categoryId, categoryPath: [bulkShelf.categoryId, bulkShelf.subcategoryId].filter(Boolean), subcategory: bulkShelf.subcategoryId } })), 'Catégorie changée')} className="press h-16 shrink-0 rounded-2xl bg-[#FFC107] text-[19px] font-black disabled:opacity-50">Changer</button>
+          <button disabled={busy || !bulkShelf.categoryId || chosen.every(p => p.isManuel)} onClick={() => many(chosen.filter(p => !p.isManuel).map(p => ({ id: p.id, data: shelfData({ ...bulkShelf, manuel: false }) })), 'Catégorie changée')} className="press h-16 shrink-0 rounded-2xl bg-[#FFC107] text-[19px] font-black disabled:opacity-50">Changer</button>
         </Sheet>
       )}
     </div>

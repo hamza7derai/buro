@@ -22,10 +22,12 @@ export default function ShelfFields({ value, onChange, products = [], manuels = 
   const { isAdmin } = useAuth();
   const { mainCategories, subCategoriesOf, addCategory } = useCategories();
   const [newSub, setNewSub] = useState(null);
+  const [newType, setNewType] = useState(null);
   const [newMain, setNewMain] = useState(null);
   const set = data => onChange({ ...value, ...data });
   const editions = value.manuel ? [...new Set(products.map(p => p.manuelInfo?.edition).filter(Boolean))].sort() : [];
   const subs = value.categoryId ? subCategoriesOf(value.categoryId) : [];
+  const types = value.subcategoryId ? subCategoriesOf(value.subcategoryId) : [];
 
   return (
     <div className="flex flex-col gap-3">
@@ -38,14 +40,20 @@ export default function ShelfFields({ value, onChange, products = [], manuels = 
       {!value.manuel && <div className="flex flex-wrap gap-2" role="group" aria-label="Catégorie">
         {mainCategories.map(c => {
           const on = !value.manuel && (value.categoryId === c.id || value.categoryId === c.name);
-          return <button type="button" key={c.id} aria-pressed={on} onClick={() => set({ manuel: false, categoryId: c.id, subcategoryId: '' })} className={chip(on)}>{c.name}</button>;
+          return <button type="button" key={c.id} aria-pressed={on} onClick={() => set({ manuel: false, categoryId: c.id, subcategoryId: '', typeId: '' })} className={chip(on)}>{c.name}</button>;
         })}
-        {isAdmin && manuels && <NewName value={newMain} onChange={setNewMain} label="Catégorie" onAdd={async (name, ar) => set({ categoryId: await addCategory(name, null, ar), subcategoryId: '' })} />}
+        {isAdmin && manuels && <NewName value={newMain} onChange={setNewMain} label="Catégorie" onAdd={async (name, ar) => set({ categoryId: await addCategory(name, null, ar), subcategoryId: '', typeId: '' })} />}
       </div>}
       {!value.manuel && value.categoryId && (subs.length > 0 || isAdmin) && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Sous-catégorie">
-          {subs.map(c => <button type="button" key={c.id} aria-pressed={value.subcategoryId === c.id} onClick={() => set({ subcategoryId: value.subcategoryId === c.id ? '' : c.id })} className={chip(value.subcategoryId === c.id)}>{c.name}</button>)}
-          {isAdmin && <NewName value={newSub} onChange={setNewSub} label="Sous-catégorie" onAdd={async (name, ar) => set({ subcategoryId: await addCategory(name, value.categoryId, ar) })} />}
+          {subs.map(c => <button type="button" key={c.id} aria-pressed={value.subcategoryId === c.id} onClick={() => set({ subcategoryId: value.subcategoryId === c.id ? '' : c.id, typeId: '' })} className={chip(value.subcategoryId === c.id)}>{c.name}</button>)}
+          {isAdmin && <NewName value={newSub} onChange={setNewSub} label="Sous-catégorie" onAdd={async (name, ar) => set({ subcategoryId: await addCategory(name, value.categoryId, ar), typeId: '' })} />}
+        </div>
+      )}
+      {!value.manuel && value.subcategoryId && (types.length > 0 || isAdmin) && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Troisième niveau">
+          {types.map(c => <button type="button" key={c.id} aria-pressed={value.typeId === c.id} onClick={() => set({ typeId: value.typeId === c.id ? '' : c.id })} className={chip(value.typeId === c.id)}>{c.name}</button>)}
+          {isAdmin && <NewName value={newType} onChange={setNewType} label="Type" onAdd={async (name, ar) => set({ typeId: await addCategory(name, value.subcategoryId, ar) })} />}
         </div>
       )}
       {value.manuel && (

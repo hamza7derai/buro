@@ -17,7 +17,7 @@ export default function CachedImage({ src, alt = '', loading = 'lazy', className
     if (!src || isImageCached(src)) return;
     let cancelled = false;
     preloadImage(src).then(() => {
-      if (!cancelled) bump(n => n + 1);
+      if (!cancelled) { bump(n => n + 1); setLoaded(true); }
     });
     return () => { cancelled = true; };
   }, [src]);

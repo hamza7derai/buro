@@ -1,562 +1,153 @@
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronRight, ChevronLeft } from 'lucide-react';
-import { useCategories } from '../../hooks/useCategories';
-import { useProducts } from '../../hooks/useProducts';
-import ProductCard from '../../components/store/ProductCard';
-import { SkeletonRow, StaggeredFadeIn } from '../../components/SkeletonCard';
-import { useMinLoadingTime } from '../../hooks/useMinLoadingTime';
-import PageTransition from '../../components/PageTransition';
-import FilterPanel, { FilterSection, FilterTriggerButton, FilterChip } from '../../components/store/FilterPanel';
+import { SlidersHorizontal, X } from 'lucide-react';
+import ProductGrid, { GridSkeleton } from '../../components/store/ProductGrid';
+import FilterPanel, { FilterSection } from '../../components/store/FilterPanel';
+import { useShopTree } from '../../hooks/useShopTree';
 import { getPrice, isPromoActive } from '../../lib/pricing';
-import { getStockState, STOCK_LABELS } from '../../lib/stock';
-import { getCategoryVisual, DEFAULT_CATEGORIES } from '../../lib/categoryIcons';
-import { BOOK_LANGUAGES, isBookCategoryName, genreKey } from '../../lib/bookMeta';
+import { genreKey } from '../../lib/bookMeta';
+import { findIn, isSoldOut, linkTo, readName, sortForShop } from '../../lib/shop';
 
-const PAGE_SIZE = 12;
+const STEP = 40;
+const PRICES = { lt10: ['Moins de 10 DH', 0, 10], '10-50': ['10 à 50 DH', 10, 50], '50-100': ['50 à 100 DH', 50, 100], gt100: ['Plus de 100 DH', 100, Infinity] };
+const SORTS = { '': 'Par nom', asc: 'Moins cher', desc: 'Plus cher', new: 'Nouveautés' };
+const one = v => (v ? [v] : []);
 
-const selectCls = 'bg-surface-1 border border-bord rounded-xl px-3 py-2 text-[12px] text-txt-1 shrink-0 outline-none';
-
-const PRICE_RANGE_LABELS = {
-  lt10: 'Moins de 10 DH',
-  '10-50': '10-50 DH',
-  '50-100': '50-100 DH',
-  gt100: 'Plus de 100 DH',
+// What each filter reads on a product. A filter is shown only when the products
+// of the page give at least two choices.
+const READ = {
+  marque: ['Marque', p => one(!p.isBook && p.brand)],
+  auteur: ['Auteur', p => one(p.bookInfo?.author)],
+  editeur: ['Éditeur', p => one(p.bookInfo?.publisher)],
+  genre: ['Genre', p => (p.bookInfo?.genres?.length ? p.bookInfo.genres : one(genreKey(p.bookInfo?.genre)))],
+  langue: ['Langue', p => one(p.bookInfo?.language)],
+  tag: ['Mots-clés', p => p.tags || []],
 };
-
-const AVAILABILITY_ORDER = ['ok', 'low', 'out'];
-
-const pillBase = 'shrink-0 whitespace-nowrap text-[12px] font-medium rounded-full transition-colors';
-function pillCls(active) {
-  return active
-    ? `${pillBase} bg-blue text-white shadow-sm px-4 py-2`
-    : `${pillBase} bg-[#f1f5f9] text-txt-1 hover:bg-[#e2e8f0] px-3.5 py-1.5`;
-}
-
-function subcategoryRaw(p) {
-  return p.categoryPath?.[1] || p.subcategory || '';
-}
-
-function catFiltersKey(slug) {
-  return `younasser_cat_filters_${slug}`;
-}
-
-function readSavedCatFilters(slug) {
-  try {
-    const raw = sessionStorage.getItem(catFiltersKey(slug));
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
+const pill = on => `press h-[46px] px-3 rounded-[13px] border-2 text-[15px] lg:text-[16px] font-extrabold whitespace-nowrap ${on ? 'bg-[#0D47A1] border-[#0D47A1] text-white' : 'bg-white border-[#D3DEEE]'}`;
 
 export default function CategoryDetail() {
   const { slug } = useParams();
-  const { mainCategories, subCategoriesOf, loading: catLoading } = useCategories();
-  const { products, loading } = useProducts();
-  const [searchParams] = useSearchParams();
-  const showSkeleton = useMinLoadingTime(loading || catLoading);
+  const { tree, loading } = useShopTree();
+  // Everything chosen is in the address, so "back" and a shared link show the same page.
+  const [params, setParams] = useSearchParams();
+  const [panel, setPanel] = useState(false);
+  const strip = useRef(null);
+  const get = k => params.get(k) || '';
+  const set = (k, v) => setParams(p => { if (v) p.set(k, v); else p.delete(k); if (k !== 'n') p.delete('n'); return p; }, { replace: true });
 
-  const savedFilters = readSavedCatFilters(slug);
+  const cat = tree.find(c => (c.slug || c.id) === slug);
+  const sub = cat && findIn(cat.children, get('sub'));
+  const type = sub && findIn(sub.children, get('type'));
+  const place = type || sub || cat;
+  const wide = sub ? sub.products : cat?.products;
 
-  const [subcat, setSubcat] = useState(() => savedFilters?.subcategory || '');
-  const [selectedTags, setSelectedTags] = useState(() => savedFilters?.tags || []);
-  // standard filters
-  const [brands, setBrands] = useState(() => savedFilters?.brands || []);
-  const [availability, setAvailability] = useState(() => savedFilters?.availability || []);
-  const [promoOnly, setPromoOnly] = useState(() => savedFilters?.promoOnly || false);
-  // shared filters
-  const [priceRange, setPriceRange] = useState(() => savedFilters?.priceRange || '');
-  const [sort, setSort] = useState(() => savedFilters?.sort || 'pertinence');
-  // book-specific filters
-  const [bookAuthor, setBookAuthor] = useState(() => savedFilters?.bookAuthor || '');
-  const [bookPublisher, setBookPublisher] = useState(() => savedFilters?.bookPublisher || '');
-  const [bookGenre, setBookGenre] = useState(() => savedFilters?.bookGenre || '');
-  const [bookLanguage, setBookLanguage] = useState(() => savedFilters?.bookLanguage || '');
+  const facts = useMemo(() => new Map((place?.products || []).map(p => [p.id, readName(p)])), [place]);
+  const formats = [...new Set([...facts.values()].map(f => f.format).filter(Boolean))].sort();
+  const rulings = sub && !sub.children.length ? [...new Set([...facts.values()].map(f => f.ruling).filter(Boolean))].sort() : [];
 
-  const [page, setPage] = useState(1);
-  const [panelOpen, setPanelOpen] = useState(false);
-
-  // Subcategory pills scroll-fade indicators
-  const pillsRef = useRef(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
-  function updatePillsFade() {
-    const el = pillsRef.current;
-    if (!el) return;
-    setCanScrollLeft(el.scrollLeft > 4);
-    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  }
-  useEffect(() => {
-    updatePillsFade();
-    const el = pillsRef.current;
-    if (!el) return;
-    const onResize = () => updatePillsFade();
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  });
-
-  const categories = mainCategories.length > 0 ? mainCategories : DEFAULT_CATEGORIES;
-  const category = categories.find(c => c.slug === slug);
-  const { emoji } = getCategoryVisual(category?.name || '');
-  const isBookCategory = isBookCategoryName(category?.name);
-
-  const baseItems = products.filter(p => {
-    if (p.isVisible === false || p.isManuel || !category) return false;
-    const value = p.categoryPath?.[0];
-    return value === category.id || value === category.name;
-  });
-
-  // An empty subcategory would only send the client to an empty page.
-  const used = new Set(baseItems.map(subcategoryRaw));
-  const subcategoryDocs = category?.id ? subCategoriesOf(category.id).filter(s => used.has(s.id) || used.has(s.name)) : [];
-  const fallbackSubNames = subcategoryDocs.length === 0
-    ? [...new Set(baseItems.map(subcategoryRaw).filter(Boolean))].sort()
-    : [];
-
-  function matchesSubcat(p) {
-    if (!subcat) return true;
-    const raw = subcategoryRaw(p);
-    if (subcategoryDocs.length > 0) {
-      const subDoc = subcategoryDocs.find(s => s.id === subcat);
-      return raw === subDoc?.id || raw === subDoc?.name;
-    }
-    return raw === subcat;
-  }
-
-  // Items after subcategory filter — used to compute available refinements
-  const subcatItems = baseItems.filter(matchesSubcat);
-
-  // Brands available within the current subcategory only (re-populates when subcat changes)
-  const uniqueBrands = [...new Set(subcatItems.map(p => p.brand).filter(Boolean))].sort();
-
-  // Book option lists — unique values from subcategory-filtered items
-  const uniqueAuthors = [...new Set(subcatItems.map(p => p.bookInfo?.author).filter(Boolean))].sort();
-  const uniquePublishers = [...new Set(subcatItems.map(p => p.bookInfo?.publisher).filter(Boolean))].sort();
-
-  // Unique genres from products in the current subcategory (new array format + legacy single-genre)
-  const uniqueGenres = [...new Set(
-    subcatItems.flatMap(p => {
-      if (Array.isArray(p.bookInfo?.genres) && p.bookInfo.genres.length) return p.bookInfo.genres;
-      const legacy = genreKey(p.bookInfo?.genre);
-      return legacy ? [legacy] : [];
-    })
-  )].sort();
-
-  // Available tags sorted by frequency (top 20)
-  const tagCounts = {};
-  subcatItems.forEach(p => {
-    (p.tags || []).forEach(tag => { tagCounts[tag] = (tagCounts[tag] || 0) + 1; });
-  });
-  const availableTags = Object.entries(tagCounts)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 20)
-    .map(([tag]) => tag);
-
-  const filtered = baseItems.filter(p => {
-    if (!matchesSubcat(p)) return false;
-    // Tag filter — AND logic: product must have ALL selected tags
-    if (selectedTags.length > 0 && !selectedTags.every(t => (p.tags || []).includes(t))) return false;
-    if (isBookCategory) {
-      if (bookAuthor && p.bookInfo?.author !== bookAuthor) return false;
-      if (bookPublisher && p.bookInfo?.publisher !== bookPublisher) return false;
-      if (bookGenre) {
-        const hasGenreNew = Array.isArray(p.bookInfo?.genres) && p.bookInfo.genres.includes(bookGenre);
-        const hasGenreLegacy = genreKey(p.bookInfo?.genre) === bookGenre;
-        if (!hasGenreNew && !hasGenreLegacy) return false;
-      }
-      if (bookLanguage && p.bookInfo?.language !== bookLanguage) return false;
-    } else {
-      if (brands.length > 0 && !brands.includes(p.brand)) return false;
-      if (availability.length > 0) {
-        const state = getStockState(p.totalStock ?? 0, p.lowStockThreshold ?? 3);
-        if (!availability.includes(state)) return false;
-      }
-      if (promoOnly && !isPromoActive(p.promo)) return false;
-    }
-    if (priceRange) {
+  const chosen = Object.keys(READ).filter(get);
+  const list = useMemo(() => {
+    const range = PRICES[params.get('prix')];
+    return sortForShop((place?.products || []).filter(p => {
+      const f = facts.get(p.id);
       const { price } = getPrice(p);
-      if (priceRange === 'lt10' && !(price < 10)) return false;
-      if (priceRange === '10-50' && !(price >= 10 && price < 50)) return false;
-      if (priceRange === '50-100' && !(price >= 50 && price < 100)) return false;
-      if (priceRange === 'gt100' && !(price >= 100)) return false;
-    }
-    return true;
-  });
+      return (!params.get('format') || f?.format === params.get('format')) && (!params.get('carreaux') || f?.ruling === params.get('carreaux'))
+        && Object.keys(READ).every(k => !params.get(k) || READ[k][1](p).includes(params.get(k)))
+        && (!range || (price >= range[1] && price < range[2]))
+        && (!params.get('promo') || isPromoActive(p.promo)) && (!params.get('dispo') || !isSoldOut(p));
+    }), params.get('tri') || '');
+  }, [place, facts, params]);
+  const shown = Number(get('n')) || STEP;
 
-  const sorted = [...filtered];
-  if (sort === 'asc') sorted.sort((a, b) => getPrice(a).price - getPrice(b).price);
-  else if (sort === 'desc') sorted.sort((a, b) => getPrice(b).price - getPrice(a).price);
-  else if (sort === 'new') sorted.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+  const options = k => {
+    const n = new Map();
+    (place?.products || []).forEach(p => new Set(READ[k][1](p)).forEach(v => n.set(v, (n.get(v) || 0) + 1)));
+    return [...n].sort((a, b) => (k === 'tag' ? b[1] - a[1] : a[0].localeCompare(b[0], 'fr'))).slice(0, k === 'tag' ? 20 : 200);
+  };
+  const extra = [...chosen.map(k => [k, get(k)]), ...one(PRICES[get('prix')] && ['prix', PRICES[get('prix')][0]]), ...one(get('promo') && ['promo', 'En promotion']), ...one(get('dispo') && ['dispo', 'Disponible'])];
+  const clear = () => setParams(p => { [...Object.keys(READ), 'prix', 'promo', 'dispo', 'n'].forEach(k => p.delete(k)); return p; }, { replace: true });
 
-  // Compares against the previous subcat value (rather than a "did mount" boolean
-  // flag) so this stays correct under React StrictMode's dev-only double-invoking
-  // of mount effects — a flag-based guard would wrongly fire on the replay.
-  const prevSubcatRef = useRef(subcat);
-  useEffect(() => {
-    if (prevSubcatRef.current === subcat) return;
-    prevSubcatRef.current = subcat;
-    setBrands([]); setAvailability([]); setPromoOnly(false);
-    setBookAuthor(''); setBookPublisher(''); setBookGenre(''); setBookLanguage('');
-    setSelectedTags([]);
-  }, [subcat]);
+  useEffect(() => { strip.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [sub?.id, cat?.id]);
 
-  useEffect(() => {
-    setPage(1);
-  }, [slug, subcat, selectedTags, brands, priceRange, availability, promoOnly, sort, bookAuthor, bookPublisher, bookGenre, bookLanguage]);
-
-  // Persist the current filters (and scroll position) to sessionStorage on every
-  // change, keyed per category, so a later mount of this page (e.g. via the
-  // browser back button from a product page) can restore the same view.
-  function snapshotFilters(scrollPosition) {
-    return {
-      subcategory: subcat,
-      tags: selectedTags,
-      brands,
-      availability,
-      promoOnly,
-      priceRange,
-      sort,
-      bookAuthor,
-      bookPublisher,
-      bookGenre,
-      bookLanguage,
-      scrollPosition: scrollPosition ?? window.scrollY,
-    };
+  if (!loading && !cat) {
+    return (
+      <div className="px-4 lg:px-0 py-12 flex flex-col items-start gap-4">
+        <h1 className="text-[28px] font-black leading-tight">Cette catégorie est vide pour le moment.</h1>
+        <Link to="/categories" className="press h-[52px] px-6 rounded-[14px] bg-[#FFC107] text-[17px] font-black flex items-center">Voir les catégories</Link>
+      </div>
+    );
   }
 
-  useEffect(() => {
-    sessionStorage.setItem(catFiltersKey(slug), JSON.stringify(snapshotFilters()));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, subcat, selectedTags, brands, availability, promoOnly, priceRange, sort, bookAuthor, bookPublisher, bookGenre, bookLanguage]);
-
-  // Navigating to a different category (not just a different subcategory pill)
-  // clears that previous category's saved filters and loads whatever was saved
-  // for the newly-entered category, if any.
-  const prevSlugRef = useRef(slug);
-  useEffect(() => {
-    if (prevSlugRef.current === slug) return;
-    sessionStorage.removeItem(catFiltersKey(prevSlugRef.current));
-    prevSlugRef.current = slug;
-    const saved = readSavedCatFilters(slug);
-    setSubcat(saved?.subcategory || '');
-    setSelectedTags(saved?.tags || []);
-    setBrands(saved?.brands || []);
-    setAvailability(saved?.availability || []);
-    setPromoOnly(saved?.promoOnly || false);
-    setPriceRange(saved?.priceRange || '');
-    setSort(saved?.sort || 'pertinence');
-    setBookAuthor(saved?.bookAuthor || '');
-    setBookPublisher(saved?.bookPublisher || '');
-    setBookGenre(saved?.bookGenre || '');
-    setBookLanguage(saved?.bookLanguage || '');
-  }, [slug]);
-
-  // A breadcrumb link from the product page (e.g. /categories/fournitures-scolaires?sub=Cahiers)
-  // carries the subcategory name in the URL — resolve it to the internal subcat
-  // value once categories have loaded, overriding whatever was restored above.
-  const appliedSubParamRef = useRef(false);
-  useEffect(() => {
-    if (appliedSubParamRef.current || catLoading) return;
-    appliedSubParamRef.current = true;
-    const subParam = searchParams.get('sub');
-    if (!subParam) return;
-    if (subcategoryDocs.length > 0) {
-      const match = subcategoryDocs.find(s => s.id === subParam || s.name === subParam);
-      if (match) setSubcat(match.id);
-    } else if (fallbackSubNames.includes(subParam)) {
-      setSubcat(subParam);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catLoading]);
-
-  // Restore scroll position once the product grid has actually rendered.
-  const scrollRestoredRef = useRef(false);
-  useEffect(() => {
-    if (scrollRestoredRef.current || loading || catLoading) return;
-    scrollRestoredRef.current = true;
-    const saved = readSavedCatFilters(slug);
-    if (saved?.scrollPosition) {
-      requestAnimationFrame(() => window.scrollTo(0, saved.scrollPosition));
-    }
-  }, [loading, catLoading, slug]);
-
-  // Capture the exact scroll position right before the user leaves for a
-  // product page, so the back button lands in the same spot.
-  function handleProductGridClick() {
-    sessionStorage.setItem(catFiltersKey(slug), JSON.stringify(snapshotFilters(window.scrollY)));
-  }
-
-  const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
-  const paged = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-  const activeFilterCount = isBookCategory
-    ? [bookAuthor, bookPublisher, bookGenre, bookLanguage, priceRange].filter(Boolean).length + (selectedTags.length > 0 ? 1 : 0)
-    : (brands.length > 0 ? 1 : 0) + (priceRange ? 1 : 0) + (availability.length > 0 ? 1 : 0) + (promoOnly ? 1 : 0) + (selectedTags.length > 0 ? 1 : 0);
-
-  function toggleTag(tag) {
-    setSelectedTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]);
-  }
-
-  function toggleBrand(b) {
-    setBrands(prev => prev.includes(b) ? prev.filter(x => x !== b) : [...prev, b]);
-  }
-
-  function toggleAvailability(state) {
-    setAvailability(prev => prev.includes(state) ? prev.filter(x => x !== state) : [...prev, state]);
-  }
-
-  function resetFilters() {
-    setSubcat(''); setSelectedTags([]);
-    setBrands([]); setPriceRange(''); setAvailability([]); setPromoOnly(false);
-    setBookAuthor(''); setBookPublisher(''); setBookGenre(''); setBookLanguage('');
-  }
-
-  // Removable chips shown below the pills row for filters applied via the panel
-  const filterChips = [];
-  if (isBookCategory) {
-    if (bookAuthor) filterChips.push({ id: 'author', label: bookAuthor, onRemove: () => setBookAuthor('') });
-    if (bookPublisher) filterChips.push({ id: 'publisher', label: bookPublisher, onRemove: () => setBookPublisher('') });
-    if (bookGenre) filterChips.push({ id: 'genre', label: bookGenre, onRemove: () => setBookGenre('') });
-    if (bookLanguage) filterChips.push({ id: 'language', label: bookLanguage, onRemove: () => setBookLanguage('') });
-  } else {
-    brands.forEach(b => filterChips.push({ id: `brand-${b}`, label: b, onRemove: () => toggleBrand(b) }));
-    availability.forEach(a => filterChips.push({ id: `avail-${a}`, label: STOCK_LABELS[a], onRemove: () => toggleAvailability(a) }));
-    if (promoOnly) filterChips.push({ id: 'promo', label: 'Promotions', onRemove: () => setPromoOnly(false) });
-  }
-  if (priceRange) filterChips.push({ id: 'price', label: PRICE_RANGE_LABELS[priceRange], onRemove: () => setPriceRange('') });
-  selectedTags.forEach(t => filterChips.push({ id: `tag-${t}`, label: t, onRemove: () => toggleTag(t) }));
+  const stripLink = (on, to, label, key) => <Link key={key} to={to} aria-current={on ? 'page' : undefined} className={`press shrink-0 h-11 rounded-[13px] flex items-center text-[16px] whitespace-nowrap ${on ? 'px-4 bg-white text-blue font-black' : 'px-3 text-white font-bold'}`}>{label}</Link>;
+  const tab = 'flex items-center min-h-[46px] text-[16px]';
 
   return (
-    <PageTransition className="flex flex-col gap-5 px-4 lg:px-0 py-4">
-      <div className="flex items-center gap-1.5 text-[12px] text-txt-2 overflow-x-auto whitespace-nowrap">
-        <Link to="/" className="hover:text-txt-1">Accueil</Link>
-        <ChevronRight size={12} className="shrink-0" />
-        <Link to="/categories" className="hover:text-txt-1">Catégories</Link>
-        <ChevronRight size={12} className="shrink-0" />
-        <span className="text-txt-1 font-medium">{category?.name || 'Catégorie'}</span>
+    <>
+      {/* Phone: the subcategories, under the top bar */}
+      <nav ref={strip} aria-label="Sous-catégories" className="lg:hidden bg-[#0D47A1] rounded-b-[22px] px-4 pb-3.5 pt-0.5 flex gap-1 overflow-x-auto scrollbar-hide min-h-[60px]">
+        {cat?.children.length > 0 && stripLink(!sub, linkTo(cat), 'Tout', 'all')}
+        {cat?.children.map(s => stripLink(sub?.id === s.id, linkTo(cat, s), s.name, s.id))}
+      </nav>
+
+      <div className="px-4 lg:px-0 pt-5 lg:pt-8 flex gap-10">
+        {/* Computer: the same, on the side, opened on the current one */}
+        {cat?.children.length > 0 && (
+          <nav aria-label="Sous-catégories" className="hidden lg:block w-[252px] shrink-0 font-bold">
+            <Link to={linkTo(cat)} aria-current={!sub ? 'page' : undefined} className={`${tab} px-5 rounded-2xl ${!sub ? 'bg-blue-light text-blue font-black' : 'hover:text-blue'}`}>Tout</Link>
+            {cat.children.map(s => (
+              <div key={s.id} className={sub?.id === s.id ? 'rounded-[18px] bg-blue-light p-2 my-1' : ''}>
+                <Link to={linkTo(cat, s)} aria-current={sub?.id === s.id && !type ? 'page' : undefined} className={`${tab} ${sub?.id === s.id ? 'px-3 text-blue font-black' : 'px-5 hover:text-blue'}`}>{s.name}</Link>
+                {sub?.id === s.id && s.children.map(t => <Link key={t.id} to={linkTo(cat, s, t)} aria-current={type?.id === t.id ? 'page' : undefined} className={`flex items-center min-h-11 px-3 rounded-xl text-[16px] font-extrabold ${type?.id === t.id ? 'bg-[#0D47A1] text-white' : 'hover:text-blue'}`}>{t.name}</Link>)}
+              </div>
+            ))}
+          </nav>
+        )}
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-baseline justify-between lg:justify-start gap-3.5">
+            <h1 className="text-[30px] lg:text-[40px] font-black leading-tight">{(sub || cat)?.name || ' '}</h1>
+            <span aria-live="polite" className="shrink-0 text-[15px] lg:text-[17px] font-bold text-txt-2">{cat && `${list.length} article${list.length > 1 ? 's' : ''}`}</span>
+          </div>
+
+          <div className="mt-3.5 flex flex-col gap-2.5">
+            {sub?.children.length > 0 && (
+              <div role="group" aria-label="Type" className="lg:hidden flex flex-wrap gap-2">
+                <button aria-pressed={!type} onClick={() => set('type', '')} className={pill(!type)}>Tous</button>
+                {sub.children.map(t => <button key={t.id} aria-pressed={type?.id === t.id} onClick={() => set('type', t.slug || t.id)} className={pill(type?.id === t.id)}>{t.name}</button>)}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {rulings.length > 1 && rulings.map(r => <button key={r} aria-pressed={get('carreaux') === r} onClick={() => set('carreaux', get('carreaux') === r ? '' : r)} className={pill(get('carreaux') === r)}>{r}</button>)}
+              {sub && formats.length > 1 && formats.map(f => <button key={f} aria-label={`Format ${f}`} aria-pressed={get('format') === f} onClick={() => set('format', get('format') === f ? '' : f)} className={`${pill(get('format') === f)} min-w-[54px]`}>{f}</button>)}
+              <span className="hidden lg:block flex-1" />
+              {wide?.length > 6 && <button onClick={() => setPanel(true)} className={`${pill(false)} flex items-center gap-2`}><SlidersHorizontal size={18} /> Filtres{extra.length > 0 && ` (${extra.length})`}</button>}
+              {wide?.length > 6 && <select value={get('tri')} onChange={e => set('tri', e.target.value)} aria-label="Trier" className={`${pill(false)} hidden lg:block pr-2 outline-none`}>{Object.entries(SORTS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>}
+            </div>
+            {extra.length > 0 && <div className="flex flex-wrap gap-2">{extra.map(([k, l]) => <button key={k} onClick={() => set(k, '')} aria-label={`Enlever ${l}`} className="press min-h-10 pl-3.5 pr-2.5 rounded-full bg-blue-light text-blue text-[15px] font-extrabold flex items-center gap-1.5"><bdi>{l}</bdi><X size={17} /></button>)}</div>}
+          </div>
+
+          <div className="mt-5 lg:mt-6">
+            {loading && !cat ? <GridSkeleton /> : list.length ? <ProductGrid products={list.slice(0, shown)} /> : <p className="py-10 text-[17px] font-bold text-txt-2">Aucun article avec ces choix. <button onClick={() => setParams(sub ? { sub: get('sub') } : {}, { replace: true })} className="text-blue font-extrabold underline">Tout afficher</button></p>}
+            {list.length > shown && <button onClick={() => set('n', String(shown + STEP))} className="press block mx-auto mt-8 h-[52px] px-7 rounded-[14px] border-2 border-blue text-blue text-[17px] font-extrabold">Voir plus</button>}
+          </div>
+        </div>
       </div>
 
-      {!catLoading && !category ? (
-        <p className="text-[13px] text-txt-3">
-          Catégorie introuvable. <Link to="/categories" className="text-blue">Retour aux catégories</Link>
-        </p>
-      ) : (
-        <>
-          <div>
-            <h1 className="text-xl font-bold text-txt-1 flex items-center gap-2">
-              <span>{emoji}</span>{category?.name || 'Catégorie'}
-            </h1>
-            <p className="text-[13px] text-txt-2 mt-0.5">
-              {baseItems.length} produit{baseItems.length !== 1 ? 's' : ''}
-            </p>
-          </div>
-
-          {/* Subcategory pills — horizontally scrollable, no visible scrollbar, edge fades */}
-          {(subcategoryDocs.length > 0 || fallbackSubNames.length > 0) && (
-            <div className="relative">
-              <div
-                ref={pillsRef}
-                onScroll={updatePillsFade}
-                className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-hide"
-              >
-                <button type="button" onClick={() => setSubcat('')} className={pillCls(subcat === '')}>
-                  Tous
-                </button>
-                {subcategoryDocs.length > 0
-                  ? subcategoryDocs.map(sub => (
-                      <button key={sub.id} type="button" onClick={() => setSubcat(sub.id)} className={pillCls(subcat === sub.id)}>
-                        {isBookCategory && sub.nameAr ? (
-                          <span>{sub.name} <span className="opacity-60" dir="rtl">· {sub.nameAr}</span></span>
-                        ) : sub.name}
-                      </button>
-                    ))
-                  : fallbackSubNames.map(name => (
-                      <button key={name} type="button" onClick={() => setSubcat(name)} className={pillCls(subcat === name)}>
-                        {name}
-                      </button>
-                    ))}
-              </div>
-              {canScrollLeft && (
-                <div className="pointer-events-none absolute left-0 inset-y-0 w-8 bg-gradient-to-r from-surface-0 to-transparent" />
-              )}
-              {canScrollRight && (
-                <div className="pointer-events-none absolute right-0 inset-y-0 w-8 bg-gradient-to-l from-surface-0 to-transparent" />
-              )}
-            </div>
-          )}
-
-          {/* Filtres button + Trier par */}
-          <div className="flex items-center justify-end gap-2">
-            <FilterTriggerButton count={activeFilterCount} onClick={() => setPanelOpen(true)} />
-            <select value={sort} onChange={e => setSort(e.target.value)} className={selectCls}>
-              <option value="pertinence">Pertinence</option>
-              <option value="asc">Prix croissant</option>
-              <option value="desc">Prix décroissant</option>
-              <option value="new">Nouveautés</option>
-            </select>
-          </div>
-
-          {/* Applied filters — removable chips */}
-          {filterChips.length > 0 && (
-            <div className="flex items-center gap-2 flex-wrap">
-              {filterChips.map(chip => (
-                <FilterChip key={chip.id} label={chip.label} onRemove={chip.onRemove} />
-              ))}
-            </div>
-          )}
-
-          <FilterPanel
-            open={panelOpen}
-            onClose={() => setPanelOpen(false)}
-            onReset={resetFilters}
-            resultCount={sorted.length}
-            resultLabel={`produit${sorted.length !== 1 ? 's' : ''}`}
-          >
-            {isBookCategory ? (
-              <>
-                <FilterSection title="Auteur">
-                  <label className="flex items-center gap-2 text-[12px] text-txt-1 cursor-pointer">
-                    <input type="radio" name="bookAuthor" checked={bookAuthor === ''} onChange={() => setBookAuthor('')} className="accent-blue" />
-                    Tous les auteurs
-                  </label>
-                  {uniqueAuthors.map(a => (
-                    <label key={a} className="flex items-center gap-2 text-[12px] text-txt-1 cursor-pointer">
-                      <input type="radio" name="bookAuthor" checked={bookAuthor === a} onChange={() => setBookAuthor(a)} className="accent-blue" />
-                      {a}
-                    </label>
-                  ))}
-                </FilterSection>
-                <FilterSection title="Éditeur">
-                  <label className="flex items-center gap-2 text-[12px] text-txt-1 cursor-pointer">
-                    <input type="radio" name="bookPublisher" checked={bookPublisher === ''} onChange={() => setBookPublisher('')} className="accent-blue" />
-                    Tous les éditeurs
-                  </label>
-                  {uniquePublishers.map(p => (
-                    <label key={p} className="flex items-center gap-2 text-[12px] text-txt-1 cursor-pointer">
-                      <input type="radio" name="bookPublisher" checked={bookPublisher === p} onChange={() => setBookPublisher(p)} className="accent-blue" />
-                      {p}
-                    </label>
-                  ))}
-                </FilterSection>
-                {uniqueGenres.length > 0 && (
-                  <FilterSection title="Genre">
-                    <label className="flex items-center gap-2 text-[12px] text-txt-1 cursor-pointer">
-                      <input type="radio" name="bookGenre" checked={bookGenre === ''} onChange={() => setBookGenre('')} className="accent-blue" />
-                      Tous les genres
-                    </label>
-                    {uniqueGenres.map(g => (
-                      <label key={g} className="flex items-center gap-2 text-[12px] text-txt-1 cursor-pointer">
-                        <input type="radio" name="bookGenre" checked={bookGenre === g} onChange={() => setBookGenre(g)} className="accent-blue" />
-                        {g}
-                      </label>
-                    ))}
-                  </FilterSection>
-                )}
-                <FilterSection title="Langue">
-                  <label className="flex items-center gap-2 text-[12px] text-txt-1 cursor-pointer">
-                    <input type="radio" name="bookLanguage" checked={bookLanguage === ''} onChange={() => setBookLanguage('')} className="accent-blue" />
-                    Toutes les langues
-                  </label>
-                  {BOOK_LANGUAGES.map(l => (
-                    <label key={l} className="flex items-center gap-2 text-[12px] text-txt-1 cursor-pointer">
-                      <input type="radio" name="bookLanguage" checked={bookLanguage === l} onChange={() => setBookLanguage(l)} className="accent-blue" />
-                      {l}
-                    </label>
-                  ))}
-                </FilterSection>
-              </>
-            ) : (
-              <>
-                {uniqueBrands.length > 0 && (
-                  <FilterSection title="Marque">
-                    {uniqueBrands.map(b => (
-                      <label key={b} className="flex items-center gap-2 text-[12px] text-txt-1 cursor-pointer">
-                        <input type="checkbox" checked={brands.includes(b)} onChange={() => toggleBrand(b)} className="accent-blue" />
-                        {b}
-                      </label>
-                    ))}
-                  </FilterSection>
-                )}
-                <FilterSection title="Disponibilité">
-                  {AVAILABILITY_ORDER.map(state => (
-                    <label key={state} className="flex items-center gap-2 text-[12px] text-txt-1 cursor-pointer">
-                      <input type="checkbox" checked={availability.includes(state)} onChange={() => toggleAvailability(state)} className="accent-blue" />
-                      {STOCK_LABELS[state]}
-                    </label>
-                  ))}
-                </FilterSection>
-                <FilterSection title="Promotions">
-                  <label className="flex items-center gap-2 text-[12px] text-txt-1 cursor-pointer">
-                    <input type="checkbox" checked={promoOnly} onChange={e => setPromoOnly(e.target.checked)} className="accent-blue" />
-                    Uniquement les promos
-                  </label>
-                </FilterSection>
-              </>
-            )}
-
-            <FilterSection title="Prix">
-              {[
-                ['', 'Tous les prix'],
-                ['lt10', 'Moins de 10 DH'],
-                ['10-50', '10-50 DH'],
-                ['50-100', '50-100 DH'],
-                ['gt100', 'Plus de 100 DH'],
-              ].map(([value, label]) => (
-                <label key={value || 'all'} className="flex items-center gap-2 text-[12px] text-txt-1 cursor-pointer">
-                  <input type="radio" name="priceRange" checked={priceRange === value} onChange={() => setPriceRange(value)} className="accent-blue" />
-                  {label}
-                </label>
-              ))}
-            </FilterSection>
-
-            {availableTags.length > 0 && (
-              <FilterSection title="Tags">
-                {availableTags.map(tag => (
-                  <label key={tag} className="flex items-center gap-2 text-[12px] text-txt-1 cursor-pointer">
-                    <input type="checkbox" checked={selectedTags.includes(tag)} onChange={() => toggleTag(tag)} className="accent-blue" />
-                    {tag}
-                  </label>
-                ))}
-              </FilterSection>
-            )}
-          </FilterPanel>
-
-          {showSkeleton ? (
-            <SkeletonRow />
-          ) : sorted.length === 0 ? (
-            <p className="text-[13px] text-txt-3">Aucun produit ne correspond à ces filtres.</p>
-          ) : (
-            <>
-              <StaggeredFadeIn className="grid grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5" onClick={handleProductGridClick}>
-                {paged.map(p => <ProductCard key={p.id} product={p} />)}
-              </StaggeredFadeIn>
-
-              {totalPages > 1 && (
-                <div className="flex items-center justify-center gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setPage(p => Math.max(1, p - 1))}
-                    disabled={page === 1}
-                    className="w-8 h-8 rounded-full border border-bord bg-surface-1 flex items-center justify-center text-txt-2 disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <ChevronLeft size={15} />
-                  </button>
-                  <span className="text-[12px] text-txt-2 font-medium">Page {page} / {totalPages}</span>
-                  <button
-                    type="button"
-                    onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                    disabled={page === totalPages}
-                    className="w-8 h-8 rounded-full border border-bord bg-surface-1 flex items-center justify-center text-txt-2 disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <ChevronRight size={15} />
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </>
-      )}
-    </PageTransition>
+      <FilterPanel open={panel} onClose={() => setPanel(false)} onReset={clear} resultCount={list.length} resultLabel={`article${list.length > 1 ? 's' : ''}`}>
+        <div className="lg:hidden"><FilterSection title="Trier"><Choices items={Object.entries(SORTS)} value={get('tri')} onPick={v => set('tri', v)} /></FilterSection></div>
+        <Check on={!!get('dispo')} onClick={() => set('dispo', get('dispo') ? '' : '1')} label="Disponible seulement" />
+        <Check on={!!get('promo')} onClick={() => set('promo', get('promo') ? '' : '1')} label="En promotion seulement" />
+        <FilterSection title="Prix"><Choices items={Object.entries(PRICES).map(([v, [l]]) => [v, l])} value={get('prix')} onPick={v => set('prix', v)} /></FilterSection>
+        {Object.keys(READ).map(k => {
+          const items = options(k);
+          return items.length > 1 || get(k) ? <FilterSection key={k} title={READ[k][0]}><Choices items={items.map(([v, n]) => [v, v, n])} value={get(k)} onPick={v => set(k, v)} /></FilterSection> : null;
+        })}
+      </FilterPanel>
+    </>
   );
 }
+
+const Check = ({ on, onClick, label }) => <label className="flex items-center gap-3 min-h-11 text-[16px] font-extrabold cursor-pointer"><input type="checkbox" checked={on} onChange={onClick} className="w-5 h-5 accent-[#0D47A1]" />{label}</label>;
+const Choices = ({ items, value, onPick }) => (
+  <div className="flex flex-wrap gap-2">{items.map(([v, l, n]) => <button key={v} aria-pressed={value === v} onClick={() => onPick(value === v ? '' : v)} className={`press min-h-11 px-3.5 rounded-xl text-[15px] font-extrabold ${value === v ? 'bg-[#0D47A1] text-white' : 'bg-surface-2'}`}><bdi>{l}</bdi>{n && <span className={value === v ? '' : 'text-txt-2'}> {n}</span>}</button>)}</div>
+);

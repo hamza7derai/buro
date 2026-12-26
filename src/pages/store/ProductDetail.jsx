@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ShoppingCart, Minus, Plus, Package, Check, ChevronRight, Truck, Wallet, RotateCcw, ShieldCheck } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { ShoppingCart, Minus, Plus, Package, Check, ChevronRight, Truck, Wallet, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useProduct } from '../../hooks/useProduct';
 import { useProducts } from '../../hooks/useProducts';
 import { useCategories } from '../../hooks/useCategories';
@@ -11,7 +11,7 @@ import { useMinLoadingTime } from '../../hooks/useMinLoadingTime';
 import { getPrice, formatPrice } from '../../lib/pricing';
 import { getStockState, STOCK_LABELS, STOCK_DOT_CLASS, STOCK_TEXT_CLASS, variantStock } from '../../lib/stock';
 import { getDeliveryDetailMessage } from '../../lib/delivery';
-import { resolveCategoryLabel } from '../../lib/categoryIcons';
+import { hasPrice, linkTo, pathOf } from '../../lib/shop';
 import { genreLabel } from '../../lib/bookMeta';
 import ProductCard from '../../components/store/ProductCard';
 import CachedImage from '../../components/CachedImage';
@@ -21,12 +21,11 @@ import PageTransition from '../../components/PageTransition';
 
 export default function ProductDetail() {
   const { slug } = useParams();
-  const navigate = useNavigate();
   const toast = useToast();
   const { product, variants, loading, notFound } = useProduct(slug);
   const { products: allProducts, fetchVariants } = useProducts();
   const { categories, subCategoriesOf } = useCategories();
-  const { addToCart, cartCount } = useCart();
+  const { addToCart } = useCart();
   const { recentlyViewedIds, addRecentlyViewed } = useRecentlyViewed();
   const showSkeleton = useMinLoadingTime(loading);
 
@@ -77,20 +76,22 @@ export default function ProductDetail() {
     );
   }
 
-  const categoryLabel = resolveCategoryLabel(categories, product.categoryPath?.[0]);
-  const categoryObj = categories.find(c => c.id === product.categoryPath?.[0] || c.name === product.categoryPath?.[0]);
-  const subcategoryRaw = product.categoryPath?.[1] || product.subcategory || '';
-  const subDoc = categoryObj && subcategoryRaw
-    ? subCategoriesOf(categoryObj.id).find(s => s.id === subcategoryRaw || s.name === subcategoryRaw)
-    : null;
-  const subcategoryLabel = subDoc?.name || subcategoryRaw;
+  const [mainKey, subKey, typeKey] = pathOf(product);
+  const at = (list, key) => (key ? list.find(c => c.id === key || c.name === key) : null) || null;
+  const categoryObj = at(categories.filter(c => !c.parentId), mainKey);
+  const subDoc = categoryObj && at(subCategoriesOf(categoryObj.id), subKey);
+  const typeDoc = subDoc && at(subCategoriesOf(subDoc.id), typeKey);
+  const crumbs = product.isManuel ? [['/manuels', 'Manuels scolaires']]
+    : [categoryObj && [linkTo(categoryObj), categoryObj.name], subDoc && [linkTo(categoryObj, subDoc), subDoc.name], typeDoc && [linkTo(categoryObj, subDoc, typeDoc), typeDoc.name]].filter(Boolean);
+  const categoryLabel = crumbs.at(-1)?.[1] || '';
   const { price, oldPrice } = getPrice(product, selectedVariant);
   const discountPct = oldPrice ? Math.round((1 - price / oldPrice) * 100) : null;
 
   const anyVariantInStock = variants.some(v => variantStock(product, v) > 0);
-  const inStock = product.hasVariants
+  // Without a price it can't be ordered: 0 DH would be taken for a gift.
+  const inStock = (price > 0 || (product.hasVariants && !selectedVariant)) && hasPrice(product) && (product.hasVariants
     ? (selectedVariant ? variantStock(product, selectedVariant) > 0 : anyVariantInStock)
-    : (product.totalStock ?? 0) > 0;
+    : (product.totalStock ?? 0) > 0);
   const stockValue = product.hasVariants ? (selectedVariant ? variantStock(product, selectedVariant) : null) : (product.totalStock ?? 0);
   const stockState = stockValue != null ? getStockState(stockValue, product.lowStockThreshold ?? 3) : (inStock ? 'ok' : 'out');
 
@@ -168,34 +169,8 @@ export default function ProductDetail() {
       <div className="px-4 lg:px-0 flex items-center gap-1.5 text-[12px] text-txt-2 overflow-x-auto whitespace-nowrap pt-2">
         <Link to="/" className="hover:text-txt-1">Accueil</Link>
         <ChevronRight size={12} className="shrink-0" />
-        {categoryObj && (
-          <>
-            <Link to={`/categories/${categoryObj.slug}`} className="hover:text-txt-1">{categoryLabel}</Link>
-            <ChevronRight size={12} className="shrink-0" />
-            {subcategoryLabel && (
-              <>
-                <Link to={`/categories/${categoryObj.slug}?sub=${encodeURIComponent(subcategoryLabel)}`} className="hover:text-txt-1">{subcategoryLabel}</Link>
-                <ChevronRight size={12} className="shrink-0" />
-              </>
-            )}
-          </>
-        )}
+        {crumbs.map(([to, name]) => <span key={to} className="flex items-center gap-1.5"><Link to={to} className="hover:text-blue">{name}</Link><ChevronRight size={14} className="shrink-0" /></span>)}
         <span className="text-txt-1 font-medium truncate max-w-[240px]">{product.name}</span>
-      </div>
-
-      {/* Mobile sub-header */}
-      <div className="lg:hidden flex items-center justify-between px-4 -mt-2">
-        <button onClick={() => navigate(-1)} className="w-9 h-9 rounded-full bg-surface-1 border border-bord flex items-center justify-center text-txt-1">
-          <ArrowLeft size={18} />
-        </button>
-        <Link to="/panier" className="relative w-9 h-9 rounded-full bg-surface-1 border border-bord flex items-center justify-center text-navy">
-          <ShoppingCart size={18} />
-          {cartCount > 0 && (
-            <span key={cartCount} className="cart-badge-pulse absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-brand-500 text-[9px] font-bold text-white flex items-center justify-center">
-              {cartCount}
-            </span>
-          )}
-        </Link>
       </div>
 
       <div className="px-4 lg:px-0 lg:grid lg:grid-cols-2 lg:gap-10">
@@ -269,7 +244,7 @@ export default function ProductDetail() {
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
-            <span className="font-mono font-bold text-navy text-2xl">{formatPrice(price)}</span>
+            <span className="font-mono font-bold text-navy text-2xl">{price > 0 ? formatPrice(price) : product.variantMinPrice > 0 ? `À partir de ${formatPrice(product.variantMinPrice)}` : 'Prix en boutique'}</span>
             {oldPrice && (
               <>
                 <span className="font-mono text-txt-3 line-through text-[14px]">{formatPrice(oldPrice)}</span>

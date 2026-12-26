@@ -1,89 +1,35 @@
 import { Link } from 'react-router-dom';
-import { useState } from 'react';
-import { Search, ChevronRight, Package } from 'lucide-react';
-import { useCategories } from '../../hooks/useCategories';
-import { useProducts } from '../../hooks/useProducts';
+import { BookOpen, ListChecks, Package } from 'lucide-react';
 import { Skeleton } from '../../components/Skeleton';
-import PageTransition from '../../components/PageTransition';
-import { getCategoryVisual, getCategoryDescription, DEFAULT_CATEGORIES } from '../../lib/categoryIcons';
+import { useShopTree } from '../../hooks/useShopTree';
+import { categoryImage } from '../../lib/categoryIcons';
+import { linkTo } from '../../lib/shop';
 
+const chip = 'press min-h-11 px-3.5 rounded-[13px] bg-white flex items-center text-[15px] font-extrabold hover:text-blue';
+
+// Everything at once: a client goes straight to the subcategory.
 export default function Categories() {
-  const { mainCategories, loading } = useCategories();
-  const { products } = useProducts();
-  const [search, setSearch] = useState('');
-
-  const categories = mainCategories.length > 0 ? mainCategories : DEFAULT_CATEGORIES;
-
-  function matchesCategory(p, cat) {
-    const value = p.categoryPath?.[0];
-    return value === cat.id || value === cat.name;
-  }
-
-  function countFor(cat) {
-    return products.filter(p => p.isVisible !== false && !p.isManuel && matchesCategory(p, cat)).length;
-  }
-
-  const filtered = categories
-    .filter(c => c.name.toLowerCase().includes(search.toLowerCase()))
-    .map(cat => ({ cat, count: countFor(cat) }))
-    .filter(({ count }) => count > 0);
-
+  const { tree, loading } = useShopTree();
   return (
-    <PageTransition className="flex flex-col gap-5 px-4 lg:px-0 py-4">
-      <div>
-        <h1 className="text-xl font-bold text-txt-1">Catégories</h1>
-        <p className="text-[13px] text-txt-2 mt-0.5">Trouvez tout ce dont vous avez besoin.</p>
-      </div>
-
-      <div className="flex items-center gap-2 bg-surface-1 border border-bord rounded-full px-4 py-2.5">
-        <Search size={16} className="text-txt-3 shrink-0" />
-        <input
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="Rechercher une catégorie..."
-          className="flex-1 bg-transparent outline-none text-[13px] text-txt-1 placeholder:text-txt-3"
-        />
-      </div>
-
-      {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="flex flex-col items-center gap-2 rounded-xl p-6 h-[230px] shadow-sm bg-white">
-              <Skeleton className="w-16 h-16 rounded-2xl mt-1" />
-              <Skeleton className="h-4 w-2/3 mt-3" />
-              <Skeleton className="h-3 w-5/6" />
-              <Skeleton className="h-5 w-20 mt-auto rounded-full" />
-            </div>
-          ))}
-        </div>
-      ) : filtered.length === 0 ? (
-        <p className="text-[13px] text-txt-3">Aucune catégorie trouvée.</p>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map(({ cat, count }, i) => {
-            const { image } = getCategoryVisual(cat.name);
-            const description = cat.description || getCategoryDescription(cat.name);
-            return (
-              <Link
-                key={cat.slug || i}
-                to={`/categories/${cat.slug}`}
-                className="relative flex flex-col items-center text-center gap-1 bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow p-6 h-[230px]"
-              >
-                <ChevronRight size={18} className="absolute top-4 right-4 text-txt-3" />
-
-                <span className="w-16 h-16 flex items-center justify-center overflow-hidden mt-1">
-                  {image ? <img src={import.meta.env.BASE_URL + image} alt="" className="w-16 h-16 object-contain" /> : <Package size={28} className="text-gray-400" />}
-                </span>
-                <h3 className="text-[15px] font-bold text-txt-1 leading-snug mt-3">{cat.name}</h3>
-                <p className="text-[12px] text-txt-2 line-clamp-2 leading-snug px-2">{description}</p>
-                <span className="mt-auto text-[11px] font-semibold text-txt-1 bg-surface-2 rounded-full px-3 py-1">
-                  {count} produit{count !== 1 ? 's' : ''}
-                </span>
+    <div className="px-4 lg:px-0 pt-5 lg:pt-8 flex flex-col gap-3 lg:gap-4">
+      <h1 className="text-[30px] lg:text-[40px] font-black leading-tight">Catégories</h1>
+      {loading && !tree.length && Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-40 !rounded-[20px]" />)}
+      <div className="grid lg:grid-cols-2 gap-3 lg:gap-4">
+        {tree.map(c => {
+          const image = categoryImage(c);
+          return (
+            <section key={c.id} className="rounded-[20px] bg-blue-light p-3.5 lg:p-5">
+              <Link to={linkTo(c)} className="press flex items-center gap-3.5">
+                <span className="w-[72px] h-[66px] shrink-0 grid place-items-center">{image ? <img src={image} alt="" className="w-full h-full object-contain mix-blend-multiply" /> : <Package size={38} strokeWidth={1.5} className="text-blue" />}</span>
+                <span className="min-w-0"><h2 className="text-[20px] lg:text-[22px] font-black leading-tight">{c.name}</h2><span className="text-[15px] font-semibold text-txt-2">{c.count} article{c.count > 1 ? 's' : ''}</span></span>
               </Link>
-            );
-          })}
-        </div>
-      )}
-    </PageTransition>
+              {c.children.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{c.children.map(s => <Link key={s.id} to={linkTo(c, s)} className={chip}>{s.name}</Link>)}</div>}
+            </section>
+          );
+        })}
+        <Link to="/manuels" className="press rounded-[20px] bg-[#0D47A1] text-white p-5 flex items-center gap-4 text-[20px] font-black"><BookOpen size={32} className="text-[#FFC107]" /> Manuels scolaires</Link>
+        <Link to="/packs" className="press rounded-[20px] bg-[#FFC107] p-5 flex items-center gap-4 text-[20px] font-black"><ListChecks size={32} /> Ma liste scolaire</Link>
+      </div>
+    </div>
   );
 }

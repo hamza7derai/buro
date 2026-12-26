@@ -1,25 +1,36 @@
-@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 
+/* Kept with the app: the caisse has the right letters without internet too */
+@font-face {
+  font-family: 'Nunito'; font-style: normal; font-weight: 200 1000; font-display: swap;
+  src: url('@fontsource-variable/nunito/files/nunito-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0;
+}
+@font-face {
+  font-family: 'Nunito'; font-style: normal; font-weight: 200 1000; font-display: swap;
+  src: url('@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @theme {
-  --color-surface-0: #fafbfd;
+  --color-surface-0: #ffffff;
   --color-surface-1: #ffffff;
-  --color-surface-2: #f8f9fc;
-  --color-surface-3: #eef0f5;
-  --color-bord: #e5e7eb;
+  --color-surface-2: #F3F6FB;
+  --color-surface-3: #E6EDF7;
+  --color-bord: #DCE5F2;
   --color-brand-500: #F5A623;
   --color-brand-600: #d6890f;
-  --color-success: #22c55e;
+  --color-success: #1B7F45;
   --color-warn: #F5A623;
-  --color-danger: #ef4444;
-  --color-txt-1: #1a1a2e;
-  --color-txt-2: #6b7280;
-  --color-txt-3: #9ca3af;
-  --color-navy: #1e3a5f;
-  --color-blue: #2563eb;
-  --color-blue-light: #eff6ff;
+  --color-danger: #C62828;
+  --color-txt-1: #14213D;
+  --color-txt-2: #46556E;
+  --color-txt-3: #5F6E87;
+  --color-navy: #14213D;
+  --color-blue: #0D47A1;
+  --color-blue-light: #EAF2FD;
   --font-sans: 'Nunito', sans-serif;
-  --font-mono: 'DM Mono', monospace;
+  --font-mono: ui-monospace, Consolas, monospace;
 }
 
 * { box-sizing: border-box; }
@@ -123,6 +134,11 @@ body {
   .facture footer div { text-align: right; padding-bottom: 1mm; border-bottom: 1.5px solid #000; margin-bottom: 2mm; }
   .facture footer p { margin: 0; }
 }
+
+/* Shop: prices use the font of the page, same width digits */
+.shop { font-variant-numeric: tabular-nums; }
+.shop .font-mono { font-family: 'Nunito', sans-serif; }
+.shop h1, .shop h2 { letter-spacing: -0.01em; }
 
 /* Cart row feedback when a scanned/clicked item lands in the POS cart */
 @keyframes cart-row-flash {
