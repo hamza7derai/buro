@@ -15,6 +15,8 @@ const Packs = lazy(() => import('./pages/Packs'));
 const PackBuilder = lazy(() => import('./pages/PackBuilder'));
 const Clients = lazy(() => import('./pages/Clients'));
 const ClientAccount = lazy(() => import('./pages/ClientAccount'));
+const Bags = lazy(() => import('./pages/Bags'));
+const Bag = lazy(() => import('./pages/Bag'));
 const SchoolLists = lazy(() => import('./pages/SchoolLists'));
 const SchoolList = lazy(() => import('./pages/SchoolList'));
 const Invoices = lazy(() => import('./pages/Invoices'));
@@ -130,6 +132,8 @@ export default function App() {
             <Route path="packs/:id" element={<Only admin><PackBuilder /></Only>} />
             <Route path="clients" element={<Only><Clients /></Only>} />
             <Route path="clients/:id" element={<Only><ClientAccount /></Only>} />
+            <Route path="preparations" element={<Bags />} />
+            <Route path="preparations/:id" element={<Bag />} />
             <Route path="listes" element={<SchoolLists />} />
             <Route path="listes/:id" element={<SchoolList />} />
             <Route path="factures" element={<Only><Invoices /></Only>} />

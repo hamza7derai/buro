@@ -1,0 +1,154 @@
+import { useEffect, useState } from 'react';
+import { collection, doc, onSnapshot, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
+import { db } from '../firebase';
+import { useAuth } from '../context/AuthContext';
+import { useProducts } from './useProducts';
+import { bagCode, bagId, bagState, cents, gotOf, fillAll, handoverMoney, scanInto, setsGot, takeOut, toGive } from '../lib/bags';
+import { nextTicketNumber } from '../lib/desk';
+
+export function useBags(season) {
+  const [state, setState] = useState({ bags: [], loading: true, failed: false });
+  useEffect(() => onSnapshot(
+    query(collection(db, 'bags'), where('season', '==', season)),
+    s => setState({ bags: s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.number - b.number), loading: false, failed: false }),
+    err => { console.error(err); setState({ bags: [], loading: false, failed: true }); },
+  ), [season]);
+  return state;
+}
+
+export function useBag(id) {
+  const [state, setState] = useState({ bag: null, loading: true });
+  useEffect(() => onSnapshot(doc(db, 'bags', id),
+    s => setState({ bag: s.exists() ? { id: s.id, ...s.data() } : null, loading: false }),
+    err => { console.error(err); setState({ bag: null, loading: false }); }), [id]);
+  return state;
+}
+
+// Everything that changes a bag reads it again first: two people can fill the
+// same bag, or two desks take a new number, at the same time.
+export function useBagActions() {
+  const { user, userData } = useAuth();
+  const { products, moveStock } = useProducts();
+  const by = userData?.displayName || user?.email || '';
+
+  async function createBag(data) {
+    return runTransaction(db, async tx => {
+      const counter = doc(db, 'counters', `bags-${data.season}`);
+      const snap = await tx.get(counter);
+      const number = (snap.exists() ? snap.data().seq : 0) + 1;
+      const ref = doc(db, 'bags', bagId(data.season, number));
+      if ((await tx.get(ref)).exists()) throw new Error('number');
+      const paid = data.advance || 0;
+      const bag = {
+        ...data, number, status: 'open', paid, spent: 0, discount: 0,
+        payments: paid ? [{ amount: paid, at: Date.now(), by, kind: 'advance' }] : [],
+        createdBy: by,
+      };
+      tx.set(counter, { seq: number, updatedAt: serverTimestamp() });
+      tx.set(ref, { ...bag, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      return { id: ref.id, ...bag };
+    });
+  }
+
+  // fn(bag) → { data, stock } or throws
+  const change = (id, fn) => runTransaction(db, async tx => {
+    const ref = doc(db, 'bags', id);
+    const snap = await tx.get(ref);
+    if (!snap.exists() || snap.data().status === 'cancelled') throw new Error('gone');
+    const bag = { id, ...snap.data() };
+    const { data, stock = [], result } = fn(bag);
+    const meta = { refId: id, ref: `Sac ${bagCode(bag.number)}`, note: bag.name };
+    const out = stock.filter(s => s.delta < 0);
+    const back = stock.filter(s => s.delta > 0);
+    if (out.length) moveStock(tx, out, { type: 'bag', ...meta });
+    if (back.length) moveStock(tx, back, { type: 'bag_out', ...meta });
+    tx.update(ref, { ...data, updatedAt: serverTimestamp() });
+    return result;
+  });
+
+  const onLine = (id, index, key, fn) => change(id, bag => {
+    const l = bag.lines[index];
+    if (!l || (l.productId || l.name) !== key) throw new Error('changed');
+    const r = fn(l);
+    if (!r) throw new Error('nothing');
+    const lines = r.line ? bag.lines.map((x, i) => (i === index ? r.line : x)) : bag.lines.filter((_, i) => i !== index);
+    return { data: { lines }, stock: r.stock };
+  });
+
+  return {
+    createBag,
+    scan: (id, productId) => change(id, bag => {
+      const r = scanInto(bag.lines, productId);
+      if (r.error) throw new Error(r.error);
+      return { data: { lines: bag.lines.map((x, i) => (i === r.index ? r.line : x)) }, stock: r.stock, result: { index: r.index, count: r.count, line: r.line } };
+    }),
+    fillLine: (id, index, key) => onLine(id, index, key, l => fillAll(l, pid => products.find(p => p.id === pid)?.totalStock || 0)),
+    emptyLine: (id, index, key) => onLine(id, index, key, takeOut),
+    // New product, quantity or price. What was in the bag goes back to the shelf
+    // when the product changes.
+    editLine: (id, index, key, next) => onLine(id, index, key, l => {
+      const out = next.productId !== l.productId || gotOf(l) > next.quantity ? takeOut(l) : null;
+      const base = out?.line || l;
+      return { line: { ...base, ...next }, stock: out?.stock || [] };
+    }),
+    removeLine: (id, index, key) => onLine(id, index, key, l => ({ line: null, stock: takeOut(l)?.stock || [] })),
+    addLine: (id, line) => change(id, bag => ({ data: { lines: [...bag.lines, line] } })),
+    editInfo: (id, data) => change(id, () => ({ data })),
+    addPayment: (id, amount) => change(id, bag => ({
+      data: { paid: cents((bag.paid || 0) + amount), payments: [...(bag.payments || []), { amount, at: Date.now(), by, kind: 'advance' }] },
+    })),
+    cancelBag: id => change(id, bag => {
+      if (bag.spent) throw new Error('given');
+      const outs = bag.lines.map(l => takeOut(l));
+      return {
+        data: {
+          status: 'cancelled', lines: bag.lines.map((l, i) => outs[i]?.line || l), paid: 0,
+          payments: bag.paid ? [...(bag.payments || []), { amount: -bag.paid, at: Date.now(), by, kind: 'refund' }] : bag.payments || [],
+        },
+        stock: outs.flatMap(o => o?.stock || []),
+      };
+    }),
+
+    // The parent takes what is in the bag: it becomes a sale. The stock already
+    // left when the bag was filled, so it doesn't move here.
+    async handOver(id, { amount, discount = 0, desk, expected }) {
+      const number = await nextTicketNumber(desk);
+      const saleRef = doc(collection(db, 'sales'));
+      return runTransaction(db, async tx => {
+        const ref = doc(db, 'bags', id);
+        const snap = await tx.get(ref);
+        const bag = snap.exists() && snap.data();
+        if (!bag || bag.status === 'cancelled') throw new Error('gone');
+        const money = handoverMoney(bag, discount);
+        const given = toGive(bag.lines);
+        if (!given.length || money.now !== expected) throw new Error('changed');
+        if (amount < money.min || (money.finishes && amount !== money.due)) throw new Error('money');
+        const total = cents(money.now - discount);
+        const items = given.map(l => {
+          const sets = setsGot(l) - (l.givenSets || 0);
+          return {
+            saleId: saleRef.id, productId: l.productId, variantId: null, name: l.name, variantLabel: '', barcode: '',
+            kind: 'sale', quantity: l.now, units: 1, unitPrice: l.unitPrice, discountPercent: 0, totalPrice: cents(l.now * l.unitPrice),
+            // Sold as separate books: a refund must put those back, not a sealed pack.
+            ...(sets > 0 && sets === l.now && { components: l.parts.map(p => ({ productId: p, quantity: 1 })) }),
+          };
+        });
+        const sale = {
+          saleNumber: number, desk, cashierName: by, clientId: null, clientName: bag.name, clientPhone: bag.phone || '', clientICE: '', clientType: 'retail',
+          subtotal: money.now, discountAmount: discount, discountPercent: money.now ? cents(discount / money.now * 100) : 0, total,
+          paymentMethod: 'Espèce', paymentStatus: 'paid', paidAmount: total, dueAmount: 0, amountReceived: total, change: 0,
+          itemsCount: items.reduce((s, i) => s + i.quantity, 0), status: 'completed', source: 'bag', bagId: id, bagNumber: bag.number,
+        };
+        tx.set(saleRef, { ...sale, createdAt: serverTimestamp() });
+        items.forEach(i => tx.set(doc(collection(db, 'sales', saleRef.id, 'saleItems')), i));
+        const lines = bag.lines.map(l => ({ ...l, givenWhole: l.whole || 0, givenSets: setsGot(l) }));
+        const next = {
+          lines, spent: cents((bag.spent || 0) + total), discount: cents((bag.discount || 0) + discount), paid: cents((bag.paid || 0) + amount),
+          payments: amount ? [...(bag.payments || []), { amount, at: Date.now(), by, kind: 'handover' }] : bag.payments || [],
+        };
+        tx.update(ref, { ...next, takenAt: serverTimestamp(), updatedAt: serverTimestamp() });
+        return { sale: { ...sale, id: saleRef.id }, items, bag: { id, ...bag, ...next }, state: bagState({ ...bag, ...next }) };
+      });
+    },
+  };
+}

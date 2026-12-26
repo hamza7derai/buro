@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useState, useEffect } from 'react';
-import { LayoutDashboard, Package, Gift, ClipboardList, Truck, Users, BarChart3, Bell, X, DatabaseBackup, Search, ClipboardCheck, ScanBarcode, Ellipsis, FileText, School } from 'lucide-react';
+import { LayoutDashboard, Package, Gift, ClipboardList, Truck, Users, BarChart3, Bell, X, DatabaseBackup, Search, ClipboardCheck, ScanBarcode, Ellipsis, FileText, School, Backpack } from 'lucide-react';
 import { db } from '../firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { keepAppOffline } from '../lib/offline';
@@ -18,6 +18,7 @@ const NAV_ITEMS = [
   { to: '/admin/comptage', icon: ClipboardCheck, label: 'Comptage', access: 'manager' },
   { to: '/admin/produits', icon: Package, label: 'Produits', access: 'manager' },
   { to: '/admin/commandes', icon: ClipboardList, label: 'Commandes' },
+  { to: '/admin/preparations', icon: Backpack, label: 'Préparations' },
   { to: '/admin/achats', icon: Truck, label: 'Achats', access: 'admin' },
   { to: '/admin/clients', icon: Users, label: 'Clients', access: 'manager' },
   { to: '/admin/factures', icon: FileText, label: 'Factures', access: 'manager' },

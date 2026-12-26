@@ -15,11 +15,14 @@ export const MOVE_LABELS = {
   correction: 'Correction',
   loss: 'Perte',
   brought: 'Reçu du client',
+  bag: 'Mis dans un sac',
+  bag_out: "Retiré d'un sac",
+  open: 'Pack ouvert',
 };
 
 export const KIND_LABELS = { return: 'RETOUR', brought: 'REÇU' };
 
-const SOLD = { sale: 1, order: 1, return: -1, order_cancel: -1 };
+const SOLD = { sale: 1, order: 1, bag: 1, return: -1, order_cancel: -1, bag_out: -1 };
 
 function movement(product, variant, delta, meta) {
   return {

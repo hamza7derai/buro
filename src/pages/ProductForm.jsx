@@ -47,7 +47,7 @@ function emptyForm() {
     manuelInfo: { level: '', grade: '', subject: '', edition: '', year: '' },
     bookInfo: { author: '', publisher: '', genres: [], language: '', pages: '', isbn: '' },
     badge: null, isFeatured: false, isVisible: true,
-    relatedProductIds: [], frequentlyBoughtWith: [],
+    relatedProductIds: [], frequentlyBoughtWith: [], setParts: [],
   };
 }
 
@@ -135,6 +135,7 @@ export default function ProductForm() {
       f.isFeatured = d.isFeatured || false;
       f.isVisible = d.isVisible !== false;
       f.relatedProductIds = d.relatedProductIds || [];
+      f.setParts = d.setParts || [];
       f.frequentlyBoughtWith = d.frequentlyBoughtWith || [];
     }
     return f;
@@ -268,7 +269,7 @@ export default function ProductForm() {
           return { author: bi.author || '', publisher: bi.publisher || '', genres, language: bi.language || '', pages: bi.pages ?? '', isbn: bi.isbn || '' };
         })(),
         badge: data.badge || null, isFeatured: data.isFeatured || false, isVisible: data.isVisible !== false,
-        relatedProductIds: data.relatedProductIds || [], frequentlyBoughtWith: data.frequentlyBoughtWith || [],
+        setParts: data.setParts || [], relatedProductIds: data.relatedProductIds || [], frequentlyBoughtWith: data.frequentlyBoughtWith || [],
       }));
 
       const varSnap = await getDocs(collection(db, 'products', id, 'variants'));
@@ -625,6 +626,7 @@ export default function ProductForm() {
         isFeatured: form.isFeatured,
         badge: form.badge,
         relatedProductIds: form.relatedProductIds,
+        setParts: form.setParts,
         frequentlyBoughtWith: form.frequentlyBoughtWith,
       };
 
@@ -1182,6 +1184,16 @@ export default function ProductForm() {
 
         {/* SECTION 9 — Produits associés */}
         <Section title="Produits associés">
+          <Field label="Pack de livres : les livres qu'il contient">
+            <ProductPicker
+              allProducts={products}
+              excludeId={productId}
+              selectedIds={form.setParts}
+              onAdd={pid => set('setParts', [...form.setParts, pid])}
+              onRemove={pid => set('setParts', form.setParts.filter(x => x !== pid))}
+              placeholder="Rechercher un livre du pack..."
+            />
+          </Field>
           <Field label="Produits liés">
             <ProductPicker
               allProducts={products}

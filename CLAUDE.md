@@ -192,6 +192,8 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/admin/packs/:id` | Pack builder — edit (private) |
 | `/admin/commandes` | Orders (private) |
 | `/admin/clients` | Clients (private) |
+| `/admin/preparations` | School bags: list, arrivals, what to order (private, all staff) |
+| `/admin/preparations/:id` | One bag (private, all staff) |
 | `/admin/listes` | School lists (private, all staff) |
 | `/admin/listes/:id` | One list and its pack (private) |
 | `/admin/factures` | Factures (private) |
@@ -348,6 +350,15 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Prepared list files (`{ younasser: 'listes', school, year, pages: [{ grade, image, lines }] }`) and PDFs are read by `src/lib/listFiles.js`.
 - Pack prices are recalculated from today's product prices when saving.
 - Link to a product with `product.path`: Arabic names all give the same slug.
+
+## Préparations (school bags)
+- One document per child in `/bags/{year}-{number}`. Numbers restart at 0001 each school year (from March, `currentSchoolYear()`), given in a transaction. Lowest number = first served.
+- `src/lib/bags.js` holds all the logic (pure), `useBagActions` every change (always a transaction that reads the bag again). Never write `lines` any other way.
+- Stock leaves when an article goes in the bag (`bag`), and returns when it is taken out (`bag_out`). The pickup creates a sale (`source: 'bag'`) without moving stock.
+- `paid` = money received, `spent` = value already taken. Pickup can be partial: the rest stays in "Pris, incomplets". Prices are those of the day of the order.
+- Book sets: `products.setParts` = the books inside a sealed pack. The pack and each book have their own code, price and quantity. A list line is complete with one sealed pack or all its books. "Ouvrir un pack" (Stock) turns one into the other.
+- `planBags()` shares the stock by number: which bags still wait, which arrived book goes where, what to order. `products.hardToFind` warns the parent when ordering.
+- Helpers fill and hand over bags; only a manager cancels one.
 
 ## Factures
 - One document per facture in `/invoices/{year}-{seq}`, number `FA000023/26`. `createInvoice` saves number, facture and bons in one transaction: no gap, no duplicate. The counter is `/counters/invoices-{year}` and restarts each year; its first value is typed once, to continue the old system.

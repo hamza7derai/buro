@@ -13,6 +13,7 @@ import ClientPicker from '../components/caisse/ClientPicker';
 import Sheet from '../components/caisse/Sheet';
 import InvoiceSheet from '../components/invoices/InvoiceSheet';
 import { fieldCls, labelCls } from '../components/caisse/styles';
+import { beep } from '../lib/beep';
 import { searchProducts } from '../lib/codes';
 import { DESKS, commitSale, getDesk, nextTicketNumber, saveDesk } from '../lib/desk';
 import { printTickets, saleCopies } from '../lib/printTickets';
@@ -25,21 +26,6 @@ const num = v => parseFloat(String(v).replace(',', '.')) || 0;
 const cents = n => Math.round(n * 100) / 100;
 const lineTotal = i => cents(signOf(i) * i.priceSell * i.qty * (1 - (i.remise || 0) / 100));
 const plain = n => formatPrice(n).replace(' DH', '');
-
-function beep() {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.value = 440;
-    gain.gain.value = 0.15;
-    osc.connect(gain).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.25);
-    osc.onended = () => ctx.close();
-  } catch { /* no sound on this computer */ }
-}
 
 function DeskChoice({ onPick }) {
   return (

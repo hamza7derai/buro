@@ -118,6 +118,15 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // School lists prepared for parents. Helpers fill them; only a manager cancels.
+    match /bags/{docId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && request.resource.data.status == 'open';
+      allow update: if resource.data.status == 'open'
+        && (isManager() || (isStaff() && request.resource.data.status == 'open'));
+      allow delete: if false;
+    }
+
     // History of every quantity change. Written once, never edited.
     match /stockMovements/{docId} {
       allow create: if isStaff();

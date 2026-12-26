@@ -6,36 +6,15 @@ import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { usePacks } from '../hooks/usePacks';
 import { useProducts } from '../hooks/useProducts';
-import Sheet from '../components/caisse/Sheet';
-import { fieldCls } from '../components/caisse/styles';
 import Thumb from '../components/Thumb';
 import { useToast } from '../components/Toast';
+import PickProduct from '../components/lists/PickProduct';
 import { printList } from '../components/lists/printList';
 import { formatPrice } from '../lib/pricing';
-import { findProducts, itemOf, mergeLines, packTotals, shortGrade, suggest, withPrices } from '../lib/schoolLists';
+import { itemOf, mergeLines, packTotals, shortGrade, withPrices } from '../lib/schoolLists';
 
 const noProduct = i => !i.productId && !i.unitPrice; // an old typed line with a price is fine
 const ready = i => !noProduct(i) && !i.check;
-
-function PickProduct({ line, products, onPick, onClose }) {
-  const [q, setQ] = useState('');
-  const found = useMemo(() => (q.trim() ? findProducts(q, products) : suggest(line?.listText || '', products)), [q, line, products]);
-  return (
-    <Sheet title={line?.listText || 'Ajouter un article'} onClose={onClose} wide>
-      <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Nom, marque ou code" aria-label="Chercher un produit" className={fieldCls} />
-      <div className="flex flex-col gap-2 h-[50vh] overflow-y-auto">
-        {found.map(p => (
-          <button key={p.id} onClick={() => onPick(p)} className="press shrink-0 rounded-xl bg-[#F3F6FB] px-3 py-2 flex items-center gap-3 text-left">
-            <Thumb src={p.mainImage} className="w-11 h-11" />
-            <span className="flex-1 min-w-0 text-[17px] font-extrabold leading-tight"><bdi>{p.name}</bdi>{p.brand && <span className="block text-[14px] font-bold text-[#52617A]"><bdi>{p.brand}</bdi></span>}</span>
-            <span className="text-[16px] font-black tabular-nums shrink-0">{formatPrice(p.basePriceSell)}</span>
-          </button>
-        ))}
-        {!found.length && <p className="py-4 text-[16px] font-bold text-[#52617A]">{q ? 'Aucun produit trouvé.' : 'Rien de ressemblant. Cherchez par nom, ou créez le produit dans Produits.'}</p>}
-      </div>
-    </Sheet>
-  );
-}
 
 function Line({ item, canEdit, onChange, onPick, onRemove }) {
   const missing = noProduct(item);

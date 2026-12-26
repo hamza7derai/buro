@@ -107,6 +107,38 @@ function LossForm({ product, onDone }) {
   );
 }
 
+// A sealed pack has its own code and quantity. Opening one turns it into the
+// separate books it holds.
+function SetParts({ product }) {
+  const { products, moveStock } = useProducts();
+  const { isManager } = useAuth();
+  const toast = useToast();
+  const [saving, setSaving] = useState(false);
+  const parts = product.setParts.map(id => products.find(p => p.id === id)).filter(Boolean);
+
+  async function open() {
+    if (!window.confirm('Ouvrir un pack ? Il sera remplacé par ses livres, à vendre séparément.')) return;
+    setSaving(true);
+    try {
+      const batch = writeBatch(db);
+      moveStock(batch, [{ productId: product.id, delta: -1 }, ...parts.map(p => ({ productId: p.id, delta: 1 }))], { type: 'open', note: product.name });
+      await batch.commit();
+      toast('Pack ouvert');
+    } catch (err) {
+      console.error(err);
+      toast("Le pack n'a pas été ouvert. Vérifiez internet.", 'error');
+    } finally { setSaving(false); }
+  }
+
+  return (
+    <div className="bg-[#F3F6FB] rounded-2xl p-4 flex flex-col gap-2">
+      <h3 className="text-[16px] font-black">Ses livres vendus séparément</h3>
+      {parts.map(p => <div key={p.id} className="flex justify-between gap-3 text-[16px] font-bold"><bdi>{p.name}</bdi><span className="font-black tabular-nums">{isCounted(p) ? (p.totalStock ?? 0) : '?'}</span></div>)}
+      {isManager && <button disabled={saving} onClick={open} className="press h-12 mt-1 rounded-xl bg-white border border-[#C9D5E8] font-extrabold text-[16px] disabled:opacity-50">Ouvrir un pack</button>}
+    </div>
+  );
+}
+
 function Sheet({ product, onClose }) {
   const { isManager } = useAuth();
   const [loss, setLoss] = useState(false);
@@ -138,6 +170,7 @@ function Sheet({ product, onClose }) {
             <button onClick={() => setLoss(true)} className="press h-[52px] rounded-xl border border-[#C9D5E8] font-extrabold text-[16px]">Perte</button>
           </div>
         ))}
+        {product.setParts?.length > 0 && <SetParts product={product} />}
         {isManager && <div><h3 className="text-[17px] font-black mb-1">Historique</h3><History product={product} /></div>}
       </section>
     </div>

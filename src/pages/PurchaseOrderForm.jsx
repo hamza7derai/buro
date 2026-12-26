@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { db } from '../firebase';
 import { doc, collection, Timestamp, serverTimestamp } from 'firebase/firestore';
 import { useProducts } from '../hooks/useProducts';
@@ -40,7 +40,8 @@ export default function PurchaseOrderForm() {
   const [showNewSupplier, setShowNewSupplier] = useState(false);
   const [newSupplier, setNewSupplier] = useState({ name: '', phone: '', email: '' });
 
-  const [items, setItems] = useState([]);
+  const location = useLocation();
+  const [items, setItems] = useState(() => (id ? [] : location.state?.items || []));
   const [search, setSearch] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
