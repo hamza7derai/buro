@@ -294,7 +294,8 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 
 ## School Lists
 - One pack = one school, class and year. `listImage` is the school's own page (a picture of the PDF page), shown and printed from `/admin/listes`, and linked on the public pack page.
-- The pencil of a school (`SchoolSheet`): `schools.photo` (copied on its packs as `mainImage`, for the cart), its name, one discount for all its lists. The discount of one list is at the bottom of its page. `discountOf()` reads it, also for old packs with a fixed price.
+- The pencil of a school (`SchoolSheet`): `schools.photo` (copied on its packs as `mainImage`, for the cart), its name, one discount for all its lists. The discount of one list is at the bottom of its page. `discountOf()` reads it, also for old packs with a fixed price. It is for the website only: Sacs keeps normal prices, a discount there is typed by hand (owner's choice).
+- A list always belongs to a school: each school chooses its own books, so no general packs and no suggested lists.
 - `packItems.listText` = the line as the school wrote it; `check: true` = product guessed by `matchProduct()`, a person must confirm it. A pack can't go online while a line has no product or is not confirmed.
 - `listLines` on a pack = lines read from the paper, waiting to be merged into a pack that already had items (`mergeLines()` never changes what is there).
 - Prepared list files (`{ younasser: 'listes', school, year, pages: [{ grade, image, lines }] }`) and PDFs are read by `src/lib/listFiles.js`.
