@@ -3,14 +3,14 @@ import { collection, doc, onSnapshot, query, runTransaction, serverTimestamp, wh
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { useProducts } from './useProducts';
-import { bagCode, bagId, bagState, cents, gotOf, fillAll, handoverMoney, putExtra, scanInto, setCount, setsGot, takeOut, toGive } from '../lib/bags';
+import { bagCode, bagState, cents, gotOf, fillAll, handoverMoney, isStarted, numberKey, putExtra, scanInto, setCount, setsGot, takeOut, toGive } from '../lib/bags';
 import { nextTicketNumber } from '../lib/desk';
 
 export function useBags(season) {
   const [state, setState] = useState({ bags: [], loading: true, failed: false });
   useEffect(() => onSnapshot(
     query(collection(db, 'bags'), where('season', '==', season)),
-    s => setState({ bags: s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.number - b.number), loading: false, failed: false }),
+    s => setState({ bags: s.docs.map(d => ({ id: d.id, ...d.data() })).filter(b => !b.merged).sort((a, b) => a.number - b.number), loading: false, failed: false }),
     err => { console.error(err); setState({ bags: [], loading: false, failed: true }); },
   ), [season]);
   return state;
@@ -31,14 +31,58 @@ export function useBagActions() {
   const { products, moveStock } = useProducts();
   const by = userData?.displayName || user?.email || '';
 
-  // The number comes from the paper ticket. One already used is refused.
+  // A number belongs to one bag. A list typed ahead from the pile and not started
+  // gives its number to the bag really gathered.
+  async function takeNumber(tx, season, number, id) {
+    const key = doc(db, 'counters', numberKey(season, number));
+    const snap = await tx.get(key);
+    const other = snap.exists() && snap.data().bagId;
+    let ahead = null;
+    if (other && other !== id) {
+      const o = await tx.get(doc(db, 'bags', other));
+      if (o.exists() && o.data().status === 'open') {
+        if (!id || isStarted(o.data())) throw new Error('used');
+        ahead = o.ref;
+      }
+    }
+    return () => {
+      tx.set(key, { bagId: id });
+      if (ahead) tx.update(ahead, { merged: true, number: null, lines: [], updatedAt: serverTimestamp() });
+    };
+  }
+
+  // The number is typed at the end, from the paper ticket. It is there from the
+  // start only for the lists of the pile.
   async function createBag(data) {
     return runTransaction(db, async tx => {
-      const ref = doc(db, 'bags', bagId(data.season, data.number));
-      if ((await tx.get(ref)).exists()) throw new Error('used');
-      const bag = { ...data, status: 'open', closed: false, paid: 0, spent: 0, discount: 0, payments: [], createdBy: by };
+      const ref = doc(collection(db, 'bags'));
+      if (data.number) {
+        const key = doc(db, 'counters', numberKey(data.season, data.number));
+        await takeNumber(tx, data.season, data.number, null);
+        tx.set(key, { bagId: ref.id });
+      }
+      const bag = { ...data, number: data.number || null, status: 'open', closed: false, paid: 0, spent: 0, discount: 0, payments: [], createdBy: by };
       tx.set(ref, { ...bag, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
       return { id: ref.id, ...bag };
+    });
+  }
+
+  // The bag is gathered: what is on the paper ticket is typed, the total printed.
+  async function closeBag(id, info, advance) {
+    return runTransaction(db, async tx => {
+      const ref = doc(db, 'bags', id);
+      const snap = await tx.get(ref);
+      if (!snap.exists() || snap.data().status === 'cancelled') throw new Error('gone');
+      const bag = { id, ...snap.data() };
+      const take = await takeNumber(tx, bag.season, info.number, id);
+      const data = {
+        ...info, closed: true,
+        ...(advance > 0 && { paid: cents((bag.paid || 0) + advance), payments: [...(bag.payments || []), { amount: advance, at: Date.now(), by, kind: 'advance' }] }),
+      };
+      take();
+      if (bag.number && bag.number !== info.number) tx.set(doc(db, 'counters', numberKey(bag.season, bag.number)), { bagId: null });
+      tx.update(ref, { ...data, updatedAt: serverTimestamp() });
+      return { ...bag, ...data };
     });
   }
 
@@ -49,7 +93,7 @@ export function useBagActions() {
     if (!snap.exists() || snap.data().status === 'cancelled') throw new Error('gone');
     const bag = { id, ...snap.data() };
     const { data, stock = [], result } = fn(bag);
-    const meta = { refId: id, ref: `Sac ${bagCode(bag.number)}`, note: bag.name || bag.schoolName || '' };
+    const meta = { refId: id, ref: bag.number ? `Sac ${bagCode(bag.number)}` : 'Sac', note: bag.name || bag.schoolName || '' };
     const out = stock.filter(s => s.delta < 0);
     const back = stock.filter(s => s.delta > 0);
     if (out.length) moveStock(tx, out, { type: 'bag', ...meta });
@@ -68,7 +112,7 @@ export function useBagActions() {
   });
 
   return {
-    createBag,
+    createBag, closeBag,
     scan: (id, productId) => change(id, bag => {
       const r = scanInto(bag.lines, productId);
       const product = products.find(p => p.id === productId);
@@ -89,14 +133,6 @@ export function useBagActions() {
       const r = at >= 0 && setCount(bag.lines[at], n);
       if (!r) throw new Error('nothing');
       return { data: { lines: bag.lines.map((x, i) => (i === at ? r.line : x)) }, stock: r.stock, result: r.line };
-    }),
-    // The bag is gathered: what is on the paper ticket is typed, the total printed.
-    closeBag: (id, info, advance) => change(id, bag => {
-      const data = {
-        ...info, closed: true,
-        ...(advance > 0 && { paid: cents((bag.paid || 0) + advance), payments: [...(bag.payments || []), { amount: advance, at: Date.now(), by, kind: 'advance' }] }),
-      };
-      return { data, result: { ...bag, ...data } };
     }),
     fillLine: (id, index, key) => onLine(id, index, key, l => fillAll(l, pid => products.find(p => p.id === pid)?.totalStock || 0)),
     emptyLine: (id, index, key) => onLine(id, index, key, takeOut),
@@ -149,7 +185,7 @@ export function useBagActions() {
           };
         });
         const sale = {
-          saleNumber: number, desk, cashierName: by, clientId: null, clientName: bag.name || `Sac ${bagCode(bag.number)}`, clientPhone: bag.phone || '', clientICE: '', clientType: 'retail',
+          saleNumber: number, desk, cashierName: by, clientId: null, clientName: bag.name || (bag.number ? `Sac ${bagCode(bag.number)}` : 'CLIENT COMPTOIR'), clientPhone: bag.phone || '', clientICE: '', clientType: 'retail',
           subtotal: money.now, discountAmount: discount, discountPercent: money.now ? cents(discount / money.now * 100) : 0, total,
           paymentMethod: 'Espèce', paymentStatus: 'paid', paidAmount: total, dueAmount: 0, amountReceived: total, change: 0,
           itemsCount: items.reduce((s, i) => s + i.quantity, 0), status: 'completed', source: 'bag', bagId: id, bagNumber: bag.number,

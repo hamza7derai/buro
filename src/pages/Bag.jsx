@@ -23,7 +23,7 @@ import { shortGrade } from '../lib/schoolLists';
 const num = v => parseFloat(String(v).replace(',', '.')) || 0;
 const keyOf = l => l.productId || l.name;
 const WHY = {
-  gone: 'Cette préparation a été annulée', changed: 'La liste vient de changer sur un autre poste, réessayez',
+  used: 'Ce numéro est déjà sur un autre sac. Vérifiez le ticket.', gone: 'Cette préparation a été annulée', changed: 'La liste vient de changer sur un autre poste, réessayez',
   money: 'Le montant ne correspond pas', given: 'Le parent a déjà pris des articles', nothing: '',
 };
 
@@ -70,27 +70,37 @@ function EditLine({ line, onSave, onRemove, onChangeProduct, onClose }) {
   );
 }
 
-// What was written on the paper ticket. Only the advance changes the total; the
-// name and phone are there to find the bag without its number.
+// What was written on the paper ticket. Only the number is required; the name and
+// phone are there to find the bag without it.
 function CloseBag({ bag, busy, onSave, onClose }) {
+  const [number, setNumber] = useState(bag.number ? bagCode(bag.number) : '');
   const [name, setName] = useState(bag.name || '');
   const [phone, setPhone] = useState(bag.phone || '');
   const [advance, setAdvance] = useState('');
   const missing = bag.lines.filter(l => missingOf(l) > 0);
   const first = !bag.paid;
+  const n = parseInt(number, 10) || 0;
+  // Enter goes to the next field, and prints from the last one.
+  function next(e) {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    const fields = [...e.currentTarget.querySelectorAll('input')];
+    const after = fields[fields.indexOf(e.target) + 1];
+    if (after) { e.preventDefault(); after.focus(); }
+  }
   const rest = totalOf(bag) - (bag.paid || 0) - (first ? num(advance) : 0);
   return (
-    <Sheet title={`Sac ${bagCode(bag.number)}`} onClose={onClose}>
+    <Sheet title="Ce qui est sur le ticket" onClose={onClose}>
       {missing.length > 0 && <p className="bg-[#FFF1C2] rounded-xl px-4 py-3 text-[16px] font-extrabold">Manque : <bdi>{missing.map(l => l.name).join(', ')}</bdi></p>}
-      <form className="contents" onSubmit={e => { e.preventDefault(); if (!busy) onSave({ name: name.trim(), phone: phone.trim() }, first ? num(advance) : 0); }}>
-        {first ? <label className={labelCls}>Avance écrite sur le ticket (DH)<input autoFocus inputMode="decimal" value={advance} onChange={e => setAdvance(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="0" className={fieldCls} /></label>
-          : <p className="text-[16px] font-bold text-[#52617A]">Avance déjà enregistrée : {formatPrice(bag.paid)}</p>}
+      <form className="contents" onKeyDown={next} onSubmit={e => { e.preventDefault(); if (!busy && n) onSave({ number: n, name: name.trim(), phone: phone.trim() }, first ? num(advance) : 0); }}>
+        <label className={labelCls}>Numéro<input autoFocus inputMode="numeric" value={number} onChange={e => setNumber(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="0001" className="h-[68px] w-full rounded-xl border-2 border-[#0D47A1] px-5 text-[36px] font-black tabular-nums text-[#14213D] placeholder:text-[#C9D5E8] outline-none" /></label>
         <div className="grid grid-cols-2 gap-3">
-          <label className={labelCls}>Nom (facultatif)<input value={name} onChange={e => setName(e.target.value)} className={fieldCls} /></label>
-          <label className={labelCls}>Téléphone (facultatif)<input type="tel" value={phone} onChange={e => setPhone(e.target.value)} className={fieldCls} /></label>
+          <label className={labelCls}>Téléphone<input type="tel" inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} className={fieldCls} /></label>
+          <label className={labelCls}>Nom<input value={name} onChange={e => setName(e.target.value)} className={fieldCls} /></label>
         </div>
+        {first ? <label className={labelCls}>Avance (DH)<input inputMode="decimal" value={advance} onChange={e => setAdvance(e.target.value.replace(/[^\d.,]/g, ''))} placeholder="0" className={fieldCls} /></label>
+          : <p className="text-[16px] font-bold text-[#52617A]">Avance déjà enregistrée : {formatPrice(bag.paid)}</p>}
         <div className="bg-[#F3F6FB] rounded-2xl px-5 py-4 flex items-baseline justify-between gap-3"><span className="text-[16px] font-bold text-[#52617A]">{rest < 0 ? 'À rendre' : 'Reste à payer'}</span><span className="text-[30px] font-black tabular-nums">{formatPrice(Math.abs(rest))}</span></div>
-        <button disabled={busy} className="press h-16 shrink-0 rounded-2xl bg-[#FFC107] text-[19px] font-black flex items-center justify-center gap-2.5 disabled:opacity-50"><Printer size={22} /> Imprimer le total</button>
+        <button disabled={busy || !n} className="press h-16 shrink-0 rounded-2xl bg-[#FFC107] text-[19px] font-black flex items-center justify-center gap-2.5 disabled:opacity-50"><Printer size={22} /> Imprimer le total</button>
       </form>
     </Sheet>
   );
@@ -125,7 +135,7 @@ function HandOver({ bag, onDone, onClose, handOver }) {
   }
 
   return (
-    <Sheet title={`Remettre le sac ${bagCode(bag.number)}`} onClose={onClose}>
+    <Sheet title={bag.number ? `Remettre le sac ${bagCode(bag.number)}` : 'Remettre au parent'} onClose={onClose}>
       {missing.length > 0 && <p className="bg-[#FFF1C2] rounded-xl px-4 py-3 text-[16px] font-extrabold">Il manquera : <bdi>{missing.map(l => l.name).join(', ')}</bdi></p>}
       <div className="flex flex-col gap-1.5 text-[16px] font-bold text-[#52617A]">
         <div className="flex justify-between"><span>{given.reduce((s, l) => s + l.now, 0)} articles pris maintenant</span><span className="tabular-nums">{formatPrice(m.now)}</span></div>
@@ -237,7 +247,7 @@ export default function Bag() {
 
   function handed(r) {
     printTickets([{
-      ticketNumber: r.sale.saleNumber, date: new Date(), clientName: `${bag.name} (sac ${bagCode(bag.number)})`.trim(), desk: r.sale.desk,
+      ticketNumber: r.sale.saleNumber, date: new Date(), clientName: [bag.name, bag.number && `sac ${bagCode(bag.number)}`].filter(Boolean).join(', '), desk: r.sale.desk,
       items: r.items.map(i => ({ name: i.name, qty: i.quantity, unitPrice: i.unitPrice, totalPrice: i.totalPrice })),
       subtotal: r.sale.subtotal, discountAmount: r.sale.discountAmount, total: r.sale.total, paymentMethod: 'Espèce',
     }]);
@@ -249,7 +259,7 @@ export default function Bag() {
       <header className="shrink-0 bg-[#0D47A1] text-white px-3 py-3 md:px-6">
         <div className="max-w-[900px] mx-auto flex items-center gap-3">
           <Link to="/admin/preparations" aria-label="Toutes les préparations" className="press w-11 h-11 shrink-0 grid place-items-center rounded-xl"><ArrowLeft size={24} /></Link>
-          <span className="text-[40px] leading-none font-black tabular-nums">{bagCode(bag.number)}</span>
+          {bag.number && <span className="text-[40px] leading-none font-black tabular-nums">{bagCode(bag.number)}</span>}
           <h1 className="flex-1 min-w-0 text-[19px] font-black leading-tight"><bdi>{bag.schoolName || 'Sans liste'}</bdi>{bag.grade && ` ${shortGrade(bag.grade)}`}{(bag.name || bag.phone) && <span className="block text-[15px] font-bold text-[#DCE8FA]"><bdi>{bag.name}</bdi> {bag.phone}</span>}</h1>
         </div>
       </header>
@@ -282,7 +292,7 @@ export default function Bag() {
           {!locked && <button onClick={() => setSheet({ pick: 'new' })} className="press h-14 rounded-2xl border-2 border-dashed border-[#0D47A1] text-[#0D47A1] text-[17px] font-extrabold flex items-center justify-center gap-2"><Plus size={21} /> Ajouter ce qui manque</button>}
           {bag.listImage && <a href={bag.listImage} target="_blank" rel="noopener noreferrer" className="min-h-11 inline-flex items-center text-[16px] font-extrabold text-[#0D47A1] underline">Voir la feuille de l'école</a>}
           {bag.payments?.length > 0 && <section className="bg-white rounded-2xl p-4"><h2 className="text-[17px] font-black mb-1">Argent reçu</h2>{bag.payments.map((p, i) => <div key={i} className="flex justify-between gap-3 py-1.5 text-[16px] font-bold"><span>{new Date(p.at).toLocaleDateString('fr-FR')} · {p.kind === 'advance' ? 'Avance' : p.kind === 'refund' ? 'Rendu' : p.amount < 0 ? 'Rendu' : 'Remise du sac'}{p.by && <span className="text-[#52617A]"> · {p.by}</span>}</span><span className="font-black tabular-nums">{formatPrice(p.amount)}</span></div>)}</section>}
-          {!locked && isManager && !bag.spent && <button onClick={async () => { if (window.confirm(`Annuler le sac ${bagCode(bag.number)} ?${bag.paid ? ` Rendez ${formatPrice(bag.paid)} au parent.` : ''} Les articles du sac retournent au stock.`) && await run(() => actions.cancelBag(id))) toast('Sac annulé'); }} className="press self-start h-11 text-[15px] font-extrabold text-[#B3261E]">Annuler ce sac</button>}
+          {!locked && isManager && !bag.spent && <button onClick={async () => { if (window.confirm(`Annuler ce sac ?${bag.paid ? ` Rendez ${formatPrice(bag.paid)} au parent.` : ''} Les articles du sac retournent au stock.`) && await run(() => actions.cancelBag(id))) toast('Sac annulé'); }} className="press self-start h-11 text-[15px] font-extrabold text-[#B3261E]">Annuler ce sac</button>}
         </div>
       </div>
 
@@ -291,7 +301,7 @@ export default function Bag() {
           <div className="flex-1 min-w-[150px]"><div className="text-[14px] font-bold text-[#52617A]">Total {formatPrice(total)} · payé {formatPrice(bag.paid)}</div><div className="text-[23px] leading-tight font-black tabular-nums">{total - bag.paid < 0 ? 'En trop' : 'Reste'} {formatPrice(Math.abs(total - bag.paid))}</div></div>
           {!locked && bag.closed && <button onClick={() => { setAdvance(''); setSheet({ advance: true }); }} className="press h-14 px-4 rounded-2xl border border-[#C9D5E8] text-[16px] font-extrabold">+ Avance</button>}
           {!locked && <button disabled={!canGive || busy} onClick={() => setSheet({ give: true })} className={`press h-14 px-5 rounded-2xl text-[17px] font-black disabled:opacity-50 ${bag.closed ? 'bg-[#FFC107]' : 'border border-[#C9D5E8]'}`}>Remettre au parent</button>}
-          {!locked && !bag.closed && <button disabled={!canGive || busy} onClick={() => setSheet({ close: true })} className="press h-14 px-5 rounded-2xl bg-[#FFC107] text-[17px] font-black disabled:opacity-50">Terminer le sac</button>}
+          {!locked && !bag.closed && <button disabled={!bag.lines.length || busy} onClick={() => setSheet({ close: true })} className="press h-14 px-5 rounded-2xl bg-[#FFC107] text-[17px] font-black disabled:opacity-50">Terminer le sac</button>}
         </div>
       </footer>
 
@@ -322,7 +332,7 @@ export default function Bag() {
       {sheet?.give && <HandOver bag={bag} handOver={actions.handOver} onDone={handed} onClose={close} />}
       {sheet?.handed && (
         <Sheet title={sheet.handed.state === 'done' ? 'Sac terminé' : 'Sac remis, incomplet'} onClose={close}>
-          <div className="flex flex-col items-center gap-3 text-center"><DoneDrawing /><p className="text-[18px] font-extrabold">Ticket {sheet.handed.sale.saleNumber}</p>{sheet.handed.state !== 'done' && <p className="text-[16px] font-bold text-[#52617A]">Le parent garde son ticket {bagCode(bag.number)} pour le reste.</p>}</div>
+          <div className="flex flex-col items-center gap-3 text-center"><DoneDrawing /><p className="text-[18px] font-extrabold">Ticket {sheet.handed.sale.saleNumber}</p>{sheet.handed.state !== 'done' && <p className="text-[16px] font-bold text-[#52617A]">Le parent garde son ticket pour le reste.</p>}</div>
           {isManager && sheet.handed.sale.total > 0 && <button onClick={() => setSheet({ invoice: sheet.handed.sale })} className="press h-14 rounded-2xl border border-[#C9D5E8] text-[17px] font-extrabold">Facture</button>}
           <button autoFocus onClick={close} className="press h-14 rounded-2xl bg-[#FFC107] text-[18px] font-black">Terminé</button>
         </Sheet>

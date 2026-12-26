@@ -13,7 +13,7 @@ import ClientPicker from '../components/caisse/ClientPicker';
 import Sheet from '../components/caisse/Sheet';
 import InvoiceSheet from '../components/invoices/InvoiceSheet';
 import { fieldCls, labelCls } from '../components/caisse/styles';
-import { bagId } from '../lib/bags';
+import { numberKey } from '../lib/bags';
 import { beep } from '../lib/beep';
 import { searchProducts } from '../lib/codes';
 import { DESKS, commitSale, getDesk, nextTicketNumber, saveDesk } from '../lib/desk';
@@ -202,8 +202,8 @@ export default function POS() {
     }
     // The number of a bag, from the client's ticket
     if (/^\d{4}$/.test(q)) {
-      const bag = await getDoc(doc(db, 'bags', bagId(currentSchoolYear(), Number(q)))).catch(() => null);
-      if (bag?.exists()) { navigate(`/admin/preparations/${bag.id}`); return; }
+      const taken = await getDoc(doc(db, 'counters', numberKey(currentSchoolYear(), Number(q)))).catch(() => null);
+      if (taken?.data()?.bagId) { navigate(`/admin/preparations/${taken.data().bagId}`); return; }
     }
     // A name, or the end of a damaged barcode
     if (/[^\d]/.test(q) ? !/\d/.test(q) || searchProducts(q, products).length > 0 : q.length >= 4 && products.some(p => p.barcode?.endsWith(q))) {

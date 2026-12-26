@@ -15,10 +15,10 @@ import { formatPrice } from '../lib/pricing';
 import { currentSchoolYear, shortGrade } from '../lib/schoolLists';
 
 const GROUPS = [
-  ['todo', 'À préparer'], ['wait', 'Attendent un livre'], ['short', 'Incomplets'], ['ready', 'Prêts'], ['taken', 'Pris, incomplets'], ['done', 'Terminés'],
+  ['now', 'En cours'],  ['todo', 'En pile'], ['wait', 'Attendent un livre'], ['short', 'Incomplets'], ['ready', 'Prêts'], ['taken', 'Pris, incomplets'], ['done', 'Terminés'],
 ];
-const LABELS = { ...Object.fromEntries(GROUPS), todo: 'À préparer', wait: 'Attend un livre', short: 'Incomplet', ready: 'Prêt', taken: 'Pris, incomplet', done: 'Terminé', cancelled: 'Annulé' };
-const COLORS = { todo: '#0D47A1', wait: '#A33B00', short: '#A33B00', ready: '#1B6B3A', taken: '#A33B00', done: '#52617A', cancelled: '#B3261E' };
+const LABELS = { ...Object.fromEntries(GROUPS), now: 'Ticket pas encore tapé', todo: 'En pile', wait: 'Attend un livre', short: 'Incomplet', ready: 'Prêt', taken: 'Pris, incomplet', done: 'Terminé', cancelled: 'Annulé' };
+const COLORS = { now: '#A33B00', todo: '#0D47A1', wait: '#A33B00', short: '#A33B00', ready: '#1B6B3A', taken: '#A33B00', done: '#52617A', cancelled: '#B3261E' };
 const Empty = ({ children }) => <div className="py-12 px-6 flex flex-col items-center gap-3.5 text-center"><NotFoundDrawing /><div className="text-[18px] font-extrabold">{children}</div></div>;
 
 function BagCard({ bag, group, lacks }) {
@@ -128,7 +128,7 @@ export default function Bags() {
   const navigate = useNavigate();
   const toast = useToast();
   const [tab, setTab] = useState('bags');
-  const [group, setGroup] = useState('todo');
+  const [group, setGroup] = useState(null);
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(!!useLocation().state?.new);
   // Asked once by the caisse: refreshing the page must not open it again.
@@ -138,9 +138,11 @@ export default function Bags() {
   const groups = useMemo(() => bags.map(b => [b, groupOf(b, waiting)]), [bags, waiting]);
   const count = g => groups.filter(([, x]) => x === g).length;
 
+  const shownGroup = group || (count('now') ? 'now' : 'todo');
+
   const text = flat(q).trim();
   const shown = useMemo(() => {
-    if (!text) return groups.filter(([, g]) => g === group);
+    if (!text) return groups.filter(([, g]) => g === shownGroup);
     const digits = text.replace(/\D/g, '');
     if (/^\d{1,4}$/.test(text)) return groups.filter(([b]) => b.number === Number(text));
     const people = groups.filter(([b]) => text.split(/\s+/).every(w => flat(`${b.name} ${b.schoolName} ${b.grade}`).includes(w)) || (digits.length >= 5 && (b.phone || '').replace(/\D/g, '').includes(digits)));
@@ -148,7 +150,7 @@ export default function Bags() {
     // A book: the bags that still wait for it
     const ids = new Set(searchProducts(text, products).map(p => p.id));
     return groups.filter(([b, g]) => g !== 'done' && g !== 'cancelled' && b.lines.some(l => missingOf(l) > 0 && (ids.has(l.productId) || l.parts?.some(id => ids.has(id)))));
-  }, [text, groups, group, products]);
+  }, [text, groups, shownGroup, products]);
 
   function enter(code) {
     setTab('bags');
@@ -166,7 +168,7 @@ export default function Bags() {
         <div className="max-w-[860px] mx-auto flex flex-col gap-3.5">
           <div className="flex items-center justify-between gap-3">
             <h1 className="text-[28px] font-black leading-none tracking-tight">Sacs<span className="text-[#FFC107]">.</span></h1>
-            <button onClick={() => setAdding(true)} className="press h-12 px-5 rounded-xl bg-[#FFC107] text-[#14213D] font-black text-[17px] flex items-center gap-2"><Plus size={21} /> Ticket</button>
+            <button onClick={() => setAdding(true)} className="press h-12 px-5 rounded-xl bg-[#FFC107] text-[#14213D] font-black text-[17px] flex items-center gap-2"><Plus size={21} /> Sac</button>
           </div>
           <SearchField value={q} onChange={v => { setQ(v); setTab('bags'); }} onCode={enter} placeholder="Numéro, nom, téléphone ou livre" />
           <nav className="flex gap-1 -mb-px overflow-x-auto">
@@ -181,19 +183,19 @@ export default function Bags() {
           <>
             {!text && (
               <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filtrer">
-                {GROUPS.map(([v, l]) => <button key={v} aria-pressed={group === v} onClick={() => setGroup(v)} className={`press h-11 px-4 rounded-full text-[15px] font-extrabold whitespace-nowrap ${group === v ? 'bg-[#14213D] text-white' : 'bg-white'}`}>{l} {count(v)}</button>)}
+                {GROUPS.filter(([v]) => v !== 'now' || count(v) > 0).map(([v, l]) => <button key={v} aria-pressed={shownGroup === v} onClick={() => setGroup(v)} className={`press h-11 px-4 rounded-full text-[15px] font-extrabold whitespace-nowrap ${shownGroup === v ? 'bg-[#14213D] text-white' : 'bg-white'}`}>{l} {count(v)}</button>)}
               </div>
             )}
             {!shown.length && <Empty>{text ? 'Aucun sac trouvé' : bags.length ? 'Aucun sac ici' : 'Pas encore de sac cette année'}</Empty>}
             {shown.slice(0, 150).map(([b, g]) => <BagCard key={b.id} bag={b} group={g} lacks={waiting.get(b.id) || []} />)}
             {shown.length > 150 && <p className="text-center text-[15px] font-bold text-[#52617A] py-2">Les 150 premiers sur {shown.length}. Cherchez par numéro ou par nom.</p>}
-            {!text && group === 'taken' && shown.length > 0 && <p className="text-[15px] font-bold text-[#52617A] text-center">Reste à recevoir : {formatPrice(shown.reduce((s, [b]) => s + Math.max(0, b.lines.reduce((t, l) => t + l.quantity * l.unitPrice, 0) - (b.discount || 0) - b.paid), 0))}</p>}
+            {!text && shownGroup === 'taken' && shown.length > 0 && <p className="text-[15px] font-bold text-[#52617A] text-center">Reste à recevoir : {formatPrice(shown.reduce((s, [b]) => s + Math.max(0, b.lines.reduce((t, l) => t + l.quantity * l.unitPrice, 0) - (b.discount || 0) - b.paid), 0))}</p>}
           </>
         )}
         {!loading && !failed && tab === 'arrived' && <Arrived needs={needs} />}
         {!loading && !failed && tab === 'order' && (isAdmin ? <ToOrderWithSuppliers needs={needs} /> : <ToOrder needs={needs} />)}
       </main>
-      {adding && <NewBag season={season} bags={bags} onClose={() => setAdding(false)} onOpen={id => navigate(`/admin/preparations/${id}`)} />}
+      {adding && <NewBag season={season} onClose={() => setAdding(false)} onOpen={id => navigate(`/admin/preparations/${id}`)} />}
     </div>
   );
 }

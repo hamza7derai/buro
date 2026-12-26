@@ -7,8 +7,10 @@ import { flat } from './codes';
 // (`whole`) or its books scanned one by one (`partsGot`).
 
 export const cents = n => Math.round((n + Number.EPSILON) * 100) / 100;
-export const bagCode = n => String(n).padStart(4, '0');
-export const bagId = (season, n) => `${season.slice(0, 4)}-${bagCode(n)}`;
+export const bagCode = n => (n ? String(n).padStart(4, '0') : '—');
+// `/counters/{numberKey}` = { bagId }: who has this ticket number this year.
+export const numberKey = (season, n) => `bag-${season.slice(0, 4)}-${bagCode(n)}`;
+export const isStarted = bag => bag.closed || !!bag.paid || bag.lines.some(l => l.whole || Object.values(l.partsGot || {}).some(Boolean));
 
 export const setsGot = l => (l.parts?.length ? Math.min(...l.parts.map(id => l.partsGot?.[id] || 0)) : 0);
 export const gotOf = l => (l.whole || 0) + setsGot(l);
@@ -178,6 +180,7 @@ export function setCount(l, n) {
 
 export function groupOf(bag, waiting) {
   const s = bagState(bag);
+  if (!bag.number && (s === 'open' || s === 'ready')) return 'now'; // being scanned, ticket not typed yet
   if (s !== 'open') return s;
   if (bag.closed) return 'short';
   return waiting.get(bag.id)?.length ? 'wait' : 'todo';

@@ -352,9 +352,10 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Link to a product with `product.path`: Arabic names all give the same slug.
 
 ## Sacs (school bags, `/admin/preparations`)
-- The counter works on paper: a two-part numbered ticket book. One half is clipped to the list, the other goes to the parent. **The number comes from the ticket, the app never gives one**, and refuses one already used this school year (from March, `currentSchoolYear()`). Lowest number = first served. One number per child.
-- Only the number is required. School and class load the list (`free: true` = no list, everything scanned is added). Name, phone and advance are typed at the end ("Terminer le sac", `closed: true`), which prints the total ticket clipped to the list.
-- "Enregistrer, ticket suivant" enters the waiting pile quickly, so "À commander" counts its books. Typing a 4-digit bag number in the caisse opens the bag.
+- The counter works on paper: a two-part numbered ticket book. One half is clipped to the list, the other goes to the parent. One number per child; lowest number = first served.
+- Order of work: school and class, scan, then "Terminer le sac": ticket number, phone, name, advance, and the total ticket prints. **The number comes from the paper ticket, the app never gives one.** Until then `number` is null (group "En cours"). `free: true` = no list, everything scanned is added.
+- A number belongs to one bag per school year (from March, `currentSchoolYear()`): `/counters/bag-{year}-{number}` = `{ bagId }`. Bag ids are random. Typing a 4-digit number in the caisse opens the bag.
+- Lists of the pile can be typed ahead with their number, so "À commander" counts their books. If someone then gathers that ticket as a new bag, the pile entry gives up its number (`merged: true`, hidden).
 - `src/lib/bags.js` holds all the logic (pure), `useBagActions` every change (always a transaction that reads the bag again). Never write `lines` any other way.
 - Stock leaves when an article goes in the bag (`bag`), and returns when it is taken out (`bag_out`). The pickup creates a sale (`source: 'bag'`) without moving stock.
 - `paid` = money received, `spent` = value already taken. Pickup can be partial: the rest stays in "Pris, incomplets". Prices are those of the day of the order.
