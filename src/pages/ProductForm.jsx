@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useProducts } from '../hooks/useProducts';
 import { useCategories } from '../hooks/useCategories';
 import { TVA_RATES } from '../lib/invoices';
+import { similarNames } from '../lib/productSmart';
 import { useToast } from '../components/Toast';
 import { uploadProductImage } from '../lib/uploadImage';
 import BarcodeIcon from '../components/BarcodeIcon';
@@ -98,6 +99,7 @@ export default function ProductForm() {
   const [form, setForm] = useState(() => {
     const f = emptyForm();
     if (!isEditing && location.state?.prefillBarcode) f.barcode = location.state.prefillBarcode;
+    if (!isEditing && location.state?.prefill) Object.assign(f, location.state.prefill);
     if (duplicateFrom) {
       const d = duplicateFrom;
       f.name = d.name + ' (copie)';
@@ -551,6 +553,15 @@ export default function ProductForm() {
         toast(`Le code ${code} est déjà utilisé par ${used.product.name}`, 'error');
         return;
       }
+    }
+    const code = form.barcode.trim();
+    if (code && code !== (loadedRef.current?.barcode || '')) {
+      const used = findCode(code);
+      if (used && used.product.id !== productId) { toast(`Ce code-barres est déjà celui de ${used.product.name}`, 'error'); return; }
+    }
+    if (!isEditing || form.name.trim() !== loadedRef.current?.name) {
+      const twin = similarNames(form.name, products, productId).find(s => s.same)?.product;
+      if (twin && !window.confirm(`« ${twin.name} » existe déjà. Enregistrer quand même ?`)) return;
     }
     // Saving without them would replace the real buy prices with empty ones.
     if (isAdmin && (!costsLoaded || (isEditing && !costsFilledRef.current))) {

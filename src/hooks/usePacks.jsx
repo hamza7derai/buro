@@ -35,7 +35,7 @@ export function usePacks() {
 
   const packs = useMemo(() => stored.map(p => {
     const items = p.contents || older[p.id];
-    return items?.length && products.length ? { ...p, ...packTotals(withPrices(items, products, variantBarcodeIndex), p) } : p;
+    return items?.length && products.length ? { ...p, contents: items, ...packTotals(withPrices(items, products, variantBarcodeIndex), p) } : p;
   }), [stored, older, products, variantBarcodeIndex]);
 
   const createPack = async (packId, data) => {

@@ -134,6 +134,12 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // History of every sell price. Written once, never edited.
+    match /priceChanges/{docId} {
+      allow read, create: if isManager();
+      allow update, delete: if false;
+    }
+
     // Ticket numbers: one counter per day.
     match /counters/{docId} {
       allow read, create, update: if isStaff();

@@ -5,6 +5,7 @@ import { resolveCost } from '../lib/productCosts';
 import { applyStock, setCounted } from '../lib/stockMoves';
 import { findByCode, productCodes } from '../lib/codes';
 import { isCounted } from '../lib/stock';
+import { planChanges } from '../lib/productSmart';
 import {
   collection, collectionGroup, query, orderBy, onSnapshot,
   doc, updateDoc, serverTimestamp,
@@ -119,6 +120,58 @@ export function ProductsProvider({ children }) {
     return items;
   }, [products]);
 
+  const { user, userData } = useAuth();
+  const by = userData?.displayName || user?.email || '';
+
+  // Every change of a sell price leaves a line, written with the price itself.
+  const notePrice = (batch, product, before, after, variantLabel = '') => {
+    if (Math.abs((before || 0) - (after || 0)) < 0.005) return;
+    batch.set(doc(collection(db, 'priceChanges')), {
+      productId: product.id, name: product.name || '', variantLabel, before: before || 0, after: after || 0, by, createdAt: serverTimestamp(),
+    });
+  };
+
+  // A few hundred writes at most go together; each product stays whole.
+  // Returns how many products were saved.
+  const inBatches = async (list, size, write) => {
+    let done = 0;
+    for (let i = 0; i < list.length;) {
+      const batch = writeBatch(db);
+      let weight = 0;
+      const from = i;
+      while (i < list.length && (i === from || weight + size(list[i]) <= 450)) { weight += size(list[i]); write(batch, list[i]); i += 1; }
+      try { await batch.commit(); } catch (err) { err.done = done; throw err; }
+      done = i;
+    }
+    return done;
+  };
+
+  const savePrices = plans => inBatches(plans.filter(planChanges), p => 2 + 2 * p.colors.length, (batch, plan) => {
+    const { product, before, after, colors } = plan;
+    const prices = colors.map(c => c.after);
+    batch.update(doc(db, 'products', product.id), {
+      basePriceSell: after,
+      ...(colors.length && { variantMinPrice: Math.min(...prices), variantPricesVary: Math.min(...prices) !== Math.max(...prices) }),
+      ...(product.bulkOffers?.length && { bulkOffers: product.bulkOffers.map(l => ({ ...l, savingsPercent: after > 0 ? Math.max(0, Math.round((1 - (l.unitPrice || 0) / after) * 100)) : 0 })) }),
+      updatedAt: serverTimestamp(),
+    });
+    notePrice(batch, product, before, after);
+    colors.forEach(c => {
+      if (c.before === c.after) return;
+      batch.update(doc(db, 'products', product.id, 'variants', c.id), { priceSell: c.after, updatedAt: serverTimestamp() });
+      notePrice(batch, product, c.before, c.after, c.label || '');
+    });
+  });
+
+  const updateMany = changes => inBatches(changes, () => 1, (batch, { id, data }) =>
+    batch.update(doc(db, 'products', id), { ...data, updatedAt: serverTimestamp() }));
+
+  // `list`: [{ id, data, cost, counted }]. `cost` is null without access to buy prices.
+  const createProducts = list => inBatches(list, () => 2, (batch, { id, data, cost, counted }) => {
+    batch.set(doc(db, 'products', id), { ...data, ...(counted && { countedAt: serverTimestamp() }), createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    if (cost !== null && cost !== undefined) batch.set(doc(db, 'productCosts', id), { basePriceCost: cost, variants: {}, updatedAt: serverTimestamp() });
+  });
+
   // Update a product
   const updateProduct = async (productId, data) => {
     const ref = doc(db, 'products', productId);
@@ -144,6 +197,8 @@ export function ProductsProvider({ children }) {
   // Full overwrite-merge update (used by the full ProductForm)
   const updateProductFull = async (productId, data, basePriceCost = null) => {
     const batch = writeBatch(db);
+    const old = products.find(p => p.id === productId);
+    if (old && data.basePriceSell !== undefined) notePrice(batch, { ...old, name: data.name || old.name }, old.basePriceSell, data.basePriceSell);
     batch.set(doc(db, 'products', productId), {
       ...data,
       ...(basePriceCost !== null && { basePriceCost: deleteField() }),
@@ -189,6 +244,8 @@ export function ProductsProvider({ children }) {
         updatedAt: serverTimestamp(),
       };
       if (v.id) {
+        const was = variantBarcodeIndex.find(x => x.id === v.id && x.productId === productId);
+        if (was) notePrice(batch, products.find(p => p.id === productId) || { id: productId }, was.priceSell, priceSell, v.label);
         // `stockDelta` is only there when the quantity was edited in the form.
         batch.update(ref, {
           ...fields,
@@ -222,9 +279,6 @@ export function ProductsProvider({ children }) {
     });
   };
 
-  const { user, userData } = useAuth();
-  const by = userData?.displayName || user?.email || '';
-
   // Adds the stock changes of a sale, return, order... to a batch or transaction.
   const moveStock = (writer, lines, meta) =>
     applyStock(writer, { products, variants: variantBarcodeIndex }, lines, { by, ...meta });
@@ -245,7 +299,7 @@ export function ProductsProvider({ children }) {
     products, searchableItems, loading, updateProduct,
     moveStock, countProduct, findCode, addCode,
     getCost, costsLoaded, deleteProduct,
-    createProductFull, updateProductFull, saveVariants,
+    createProductFull, updateProductFull, saveVariants, savePrices, updateMany, createProducts,
     fetchVariants, variantBarcodeIndex, variantsByProduct,
   };
 

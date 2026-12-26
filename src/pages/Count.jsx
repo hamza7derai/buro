@@ -187,7 +187,7 @@ export default function Count() {
                 <p className="text-[15px] font-semibold">S'il existe déjà, cherchez-le ci-dessous et touchez-le : le code lui sera ajouté.</p>
                 <div className="grid grid-cols-2 gap-2.5">
                   <button onClick={() => setUnknownCode('')} className="press h-12 rounded-xl border border-[#C9D5E8] bg-white font-extrabold text-[15px]">Ignorer</button>
-                  <button onClick={() => navigate('/admin/produits/nouveau', { state: { prefillBarcode: unknownCode } })} className="press h-12 rounded-xl bg-[#14213D] text-white font-extrabold text-[15px]">Nouveau produit</button>
+                  <button onClick={() => navigate('/admin/produits', { state: { newCode: unknownCode } })} className="press h-12 rounded-xl bg-[#14213D] text-white font-extrabold text-[15px]">Nouveau produit</button>
                 </div>
               </div>
             )}

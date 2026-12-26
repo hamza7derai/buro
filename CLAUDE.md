@@ -327,6 +327,14 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Supplier orders: `quantityReceived` adds up over deliveries. Status goes envoyée → partielle → reçue, or clôturée (no stock change).
 - `isOutOfStock` is an old field: ignore it.
 
+## Products page (`/admin/produits`)
+- `src/lib/productSmart.js` (pure) works everything out: class and subject read in a French or Arabic name, shelf and publisher taken from the closest products, look-alike names, duplicates, what is missing, new prices.
+- One field: a known code opens the product (`ProductSheet`), an unknown one starts a new product. The caisse and the counting page send unknown codes here with `state.newCode`. `ProductForm` stays the full form.
+- Lists to fix (`VIEWS`): no price, code, photo, category, duplicates, sold under the buy price. The list is fixed when the filter changes, so a corrected row stays in place, in green.
+- Sell prices are changed only with `savePrices(pricePlan(...))` or the full form: both write `/priceChanges` (never edited) in the same batch. A product with colors is sold at the price of each color, so they change too. Box prices don't.
+- `products.dupOk` = keys of duplicate groups someone said are different articles. A product used in a pack, an open bag or a book set can't be deleted.
+- `code` typed: 8 digits or more goes in `barcode`, otherwise in `codes`.
+
 ## Caisse
 - Each computer has a desk number (1, 2, 3) kept in its browser (`src/lib/desk.js`). It is printed large on its tickets. The seller's name is saved on the sale, never printed.
 - Sale number: desk-day-sequence (`2-251226-014`), one sequence per desk, so it works without internet.
@@ -373,7 +381,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 ## Back Office Design
 - Blue `#0D47A1`, yellow `#FFC107` (main action, dark text on it), ink `#14213D`, grey text `#52617A`, ground `#F3F6FB`. Font Nunito, heavy weights, large numbers.
 - Computer: blue side menu. Phone: bottom tabs. Touch targets at least 44px. Short animations only (`press`, `item-rise`, `sheet-up` in `src/index.css`).
-- Done so far: menu, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, receiving an order, clients. Other pages get it when they are rebuilt.
+- Done so far: menu, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, receiving an order, clients, lists, bags, factures, products. Other pages get it when they are rebuilt.
 
 ## Key Technical Notes
 - Tailwind v4: colors defined in `@theme` block in `src/index.css`

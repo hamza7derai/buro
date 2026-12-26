@@ -27,22 +27,22 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={show}>
       {children}
       {toast && (
-        <div className={`fixed bottom-6 right-6 z-50 px-5 py-3 rounded-xl text-sm font-medium border ${leaving ? 'animate-slideOut' : 'animate-slideUp'}
-          ${toast.type === 'success' ? 'bg-surface-3 border-success/50 text-success' : ''}
-          ${toast.type === 'error' ? 'bg-surface-3 border-danger/50 text-danger' : ''}
-          ${toast.type === 'info' ? 'bg-surface-3 border-brand-500/50 text-brand-500' : ''}
+        <div className={`fixed top-4 inset-x-4 mx-auto w-fit max-w-[92vw] z-[95] px-5 py-3 rounded-xl text-[16px] font-extrabold text-center text-white shadow-lg ${leaving ? 'animate-slideOut' : 'animate-slideUp'}
+          ${toast.type === 'success' ? 'bg-[#1B6B3A]' : ''}
+          ${toast.type === 'error' ? 'bg-[#B3261E]' : ''}
+          ${toast.type === 'info' ? 'bg-[#14213D]' : ''}
         `}>
           {toast.message}
         </div>
       )}
       <style>{`
         @keyframes slideUp {
-          from { transform: translate(20px, 20px); opacity: 0; }
+          from { transform: translateY(-16px); opacity: 0; }
           to { transform: translate(0, 0); opacity: 1; }
         }
         @keyframes slideOut {
           from { transform: translate(0, 0); opacity: 1; }
-          to { transform: translate(20px, 20px); opacity: 0; }
+          to { transform: translateY(-16px); opacity: 0; }
         }
         .animate-slideUp { animation: slideUp 0.2s ease-out; }
         .animate-slideOut { animation: slideOut 0.2s ease-in forwards; }

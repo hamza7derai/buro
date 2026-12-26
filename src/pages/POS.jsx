@@ -573,7 +573,7 @@ export default function POS() {
             <p className="text-[24px] font-black break-all">{missing}</p>
             <p className="text-[17px] font-semibold">Cet article n'a pas été ajouté.</p>
             <button onClick={() => { setMissing(''); focusCode(); }} className="press h-14 rounded-2xl bg-[#14213D] text-white text-[18px] font-extrabold">Compris</button>
-            {isManager && <button onClick={() => navigate('/admin/produits/nouveau', { state: { prefillBarcode: missing } })} className="press h-14 rounded-2xl border border-[#C9D5E8] text-[17px] font-extrabold">Créer ce produit</button>}
+            {isManager && <button onClick={() => navigate('/admin/produits', { state: { newCode: missing } })} className="press h-14 rounded-2xl border border-[#C9D5E8] text-[17px] font-extrabold">Créer ce produit</button>}
           </section>
         </div>
       )}
