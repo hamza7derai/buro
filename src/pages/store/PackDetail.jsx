@@ -8,6 +8,7 @@ import { useCategories } from '../../hooks/useCategories';
 import { useCart } from '../../context/CartContext';
 import { useToast } from '../../components/Toast';
 import { formatPrice } from '../../lib/pricing';
+import { packTotals, withPrices } from '../../lib/schoolLists';
 import ProductCard from '../../components/store/ProductCard';
 import CachedImage from '../../components/CachedImage';
 import PageTransition from '../../components/PageTransition';
@@ -83,8 +84,10 @@ export default function PackDetail() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
-  const { pack, items, loading, notFound } = usePackDetail(slug);
-  const { products: allProducts } = useProducts();
+  const { pack: stored, items: storedItems, loading, notFound } = usePackDetail(slug);
+  const { products: allProducts, variantBarcodeIndex } = useProducts();
+  const items = useMemo(() => withPrices(storedItems, allProducts, variantBarcodeIndex), [storedItems, allProducts, variantBarcodeIndex]);
+  const pack = useMemo(() => stored && (items.length ? { ...stored, ...packTotals(items, stored) } : stored), [stored, items]);
   const { getCategoryName } = useCategories();
   const { addToCart } = useCart();
 
@@ -94,7 +97,7 @@ export default function PackDetail() {
     const initial = {};
     items.forEach(item => { initial[item.id] = true; });
     setChecked(initial);
-  }, [items]);
+  }, [storedItems]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groups = useMemo(() => {
     const order = [];
@@ -127,7 +130,8 @@ export default function PackDetail() {
       { id: pack.id, slug: pack.slug, name: pack.name, mainImage: pack.mainImage },
       null, 1, selectedTotal,
       items.filter(i => checked[i.id] !== false && i.productId)
-        .map(i => ({ productId: i.productId, variantId: i.variantId || null, quantity: i.quantity || 1 }))
+        .map(i => ({ productId: i.productId, variantId: i.variantId || null, quantity: i.quantity || 1, unitPrice: i.unitPrice || 0 })),
+      items.filter(i => checked[i.id] !== false && !i.productId).reduce((s, i) => s + (i.quantity || 1) * (i.unitPrice || 0), 0)
     );
     toast('Pack ajouté au panier', 'success');
   }

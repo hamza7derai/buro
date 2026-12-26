@@ -74,10 +74,12 @@ export function mergeLines(items, lines, products) {
 }
 
 // Prices are always the ones of today, never those of the day the pack was made.
-export function withPrices(items, products) {
+export function withPrices(items, products, variants = []) {
   return items.map(i => {
-    const p = i.productId && !i.variantId && products.find(x => x.id === i.productId);
-    return p ? { ...i, unitPrice: p.basePriceSell || 0 } : i;
+    const p = i.productId && products.find(x => x.id === i.productId);
+    const v = i.variantId && variants.find(x => x.id === i.variantId);
+    const price = i.variantId ? v?.priceSell || (v && p?.basePriceSell) : p?.basePriceSell;
+    return price && price !== i.unitPrice ? { ...i, unitPrice: price } : i;
   });
 }
 

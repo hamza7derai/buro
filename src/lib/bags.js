@@ -41,7 +41,23 @@ export function bagState(bag) {
   return lines.every(l => missingOf(l) === 0) ? 'ready' : 'open';
 }
 
-export const totalOf = bag => cents((bag.lines || []).reduce((s, l) => s + l.quantity * l.unitPrice, 0) - (bag.discount || 0));
+// What was already taken keeps the price it was sold at (`spent`).
+export const totalOf = bag => cents((bag.spent || 0) + (bag.lines || []).reduce((s, l) => s + Math.max(0, l.quantity - givenOf(l)) * l.unitPrice, 0));
+export const unpricedOf = bag => (bag.lines || []).filter(l => !l.unitPrice && givenOf(l) < l.quantity);
+
+// The bag at the prices of today, except what the parent already took and the
+// prices typed by hand for this bag (`priceFixed`).
+export function todayPrices(bag, products) {
+  if (!bag?.lines || bag.status === 'cancelled') return bag;
+  const byId = new Map(products.map(p => [p.id, p.basePriceSell]));
+  return {
+    ...bag,
+    lines: bag.lines.map(l => {
+      const price = byId.get(l.productId);
+      return price && !l.priceFixed && givenOf(l) < l.quantity ? { ...l, unitPrice: price } : l;
+    }),
+  };
+}
 export const toGive = lines => lines.map(l => ({ ...l, now: gotOf(l) - givenOf(l) })).filter(l => l.now > 0);
 
 // What the parent pays when taking what is in the bag now. Money already paid
@@ -105,13 +121,13 @@ export function fillAll(l, stockOf) {
   return put && { line: put.line, stock: [...stock, ...put.stock] };
 }
 
-// A scan: which line does this product complete?
-export function scanInto(lines, productId) {
+// A scan puts one article in the bag (`units`: a whole box). Which line is it for?
+export function scanInto(lines, productId, units = 1) {
   const known = lines.findIndex(l => l.productId === productId && missingOf(l) > 0);
   if (known >= 0) {
     const l = lines[known];
     // Loose books of this set would be left over: they go back first.
-    const n = l.book ? 1 : missingOf(l);
+    const n = Math.min(units, missingOf(l));
     const loose = l.parts?.some(id => (l.partsGot?.[id] || 0) > setsGot(l)) && l.quantity - gotOf(l) <= n;
     if (loose) {
       const out = takeOut(l);
@@ -162,11 +178,11 @@ export function planBags(bags, products) {
 }
 
 // An article that is not on the list, put straight in the bag.
-export function putExtra(lines, product) {
+export function putExtra(lines, product, units = 1) {
   const at = lines.findIndex(l => l.productId === product.id && l.extra);
-  const stock = [{ productId: product.id, delta: -1 }];
-  if (at < 0) return { lines: [...lines, { ...newLine(product), extra: true, whole: 1 }], stock };
-  return { lines: lines.map((l, i) => (i === at ? { ...l, quantity: l.quantity + 1, whole: (l.whole || 0) + 1 } : l)), stock };
+  const stock = [{ productId: product.id, delta: -units }];
+  if (at < 0) return { lines: [...lines, { ...newLine(product, { quantity: units }), extra: true, whole: units }], stock };
+  return { lines: lines.map((l, i) => (i === at ? { ...l, quantity: l.quantity + units, whole: (l.whole || 0) + units } : l)), stock };
 }
 
 // "Code then quantity", like the caisse: how many of the last article are in.

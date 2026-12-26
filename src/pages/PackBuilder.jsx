@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useProducts } from '../hooks/useProducts';
 import { usePacks } from '../hooks/usePacks';
@@ -11,6 +11,7 @@ import { doc, getDoc, collection, getDocs, query, orderBy } from 'firebase/fires
 import { Search, GripVertical, X, Plus, Check } from 'lucide-react';
 import { MANUEL_NIVEAUX, MANUEL_CLASSES } from '../lib/manuelLevels';
 import { Section, Field, Pill, Dropzone, ProductPicker, inputCls } from '../components/FormUI';
+import { withPrices } from '../lib/schoolLists';
 import Thumb from '../components/Thumb';
 import BarcodeIcon from '../components/BarcodeIcon';
 import { formatPrice } from '../lib/pricing';
@@ -58,7 +59,7 @@ export default function PackBuilder() {
   const isEditing = Boolean(id);
   const navigate = useNavigate();
   const toast = useToast();
-  const { products, fetchVariants } = useProducts();
+  const { products, fetchVariants, variantBarcodeIndex } = useProducts();
   const { createPack, updatePack, savePackItems } = usePacks();
   const { schools, addSchool } = useSchools();
   const { getCategoryName } = useCategories();
@@ -67,7 +68,8 @@ export default function PackBuilder() {
   const packId = packIdRef.current;
 
   const [form, setForm] = useState(emptyForm());
-  const [items, setItems] = useState([]);
+  const [stored, setItems] = useState([]);
+  const items = useMemo(() => withPrices(stored, products, variantBarcodeIndex), [stored, products, variantBarcodeIndex]);
   const originalItemIds = useRef([]);
   const [loading, setLoading] = useState(isEditing);
   const [saving, setSaving] = useState(false);

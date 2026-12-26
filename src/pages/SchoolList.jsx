@@ -24,7 +24,7 @@ function Line({ item, canEdit, onChange, onPick, onRemove }) {
       <button disabled={!canEdit} onClick={onPick} className="flex-1 min-w-0 min-h-11 text-left">
         {item.listText && <span className="block text-[14px] font-bold text-[#52617A] leading-snug"><bdi>{item.listText}</bdi></span>}
         <span className={`block text-[16px] font-extrabold leading-snug ${missing ? 'text-[#A33B00]' : ''}`}><bdi>{missing ? 'Choisir le produit' : [item.name, item.variantLabel].filter(Boolean).join(' ')}</bdi></span>
-        {!missing && <span className="block text-[14px] font-bold text-[#52617A] tabular-nums">{formatPrice(item.unitPrice)}{item.added && ' · absent du pack avant'}</span>}
+        {!missing && <span className="block text-[14px] font-bold text-[#52617A] tabular-nums">{item.unitPrice ? formatPrice(item.unitPrice) : <span className="font-extrabold text-[#A33B00]">Sans prix</span>}{item.added && ' · absent du pack avant'}</span>}
       </button>
       {canEdit && item.check && !missing && <button onClick={() => onChange({ check: false })} aria-label={`${item.name} est correct`} className="press w-11 h-11 shrink-0 rounded-xl bg-[#FFC107] grid place-items-center"><Check size={22} /></button>}
       {canEdit ? (
@@ -41,7 +41,7 @@ export default function SchoolList() {
   const { id } = useParams();
   const { isAdmin } = useAuth();
   const { packs, loading, updatePack, savePackItems } = usePacks();
-  const { products, loading: loadingProducts } = useProducts();
+  const { products, variantBarcodeIndex, loading: loadingProducts } = useProducts();
   const toast = useToast();
   const [saved, setSaved] = useState(null); // items as stored
   const [edited, setEdited] = useState(null);
@@ -70,12 +70,12 @@ export default function SchoolList() {
   }
   if (!pack) return <div className="h-full grid place-items-center bg-[#F3F6FB]"><Link to="/admin/listes" className="text-[19px] font-extrabold text-[#0D47A1] underline">Cette liste n'existe plus</Link></div>;
 
-  const items = edited || start;
+  const items = withPrices(edited || start, products, variantBarcodeIndex);
   const set = next => setEdited(next);
   const change = (n, data) => set(items.map((i, x) => (x === n ? { ...i, ...data } : i)));
   const todo = items.filter(i => !ready(i)).length;
   const totals = packTotals(items, pack);
-  const priceChanged = saved.length > 0 && Math.abs((pack.packPrice || 0) - packTotals(withPrices(saved, products), pack).packPrice) > 0.004;
+  const unpriced = items.filter(i => !noProduct(i) && !i.unitPrice).length;
   const live = pack.status !== 'draft';
 
   function pick(product) {
@@ -123,7 +123,7 @@ export default function SchoolList() {
         </section>
         <section aria-label="Articles" className="p-3.5 pt-0 lg:p-6 lg:pl-0 lg:overflow-y-auto">
           {isAdmin && items.length > 0 && <p className="mb-2.5 text-[16px] font-extrabold">{todo ? <span className="text-[#A33B00]">{todo} ligne{todo > 1 ? 's' : ''} à vérifier, en jaune</span> : <span className="text-[#1B6B3A]">Toutes les lignes ont leur produit</span>}</p>}
-          {isAdmin && priceChanged && <p className="mb-2.5 bg-[#FFF1C2] rounded-xl px-4 py-3 text-[15px] font-extrabold">Vos prix ont changé depuis ce pack ({formatPrice(pack.packPrice)}). Enregistrez pour le mettre à jour.</p>}
+          {isAdmin && unpriced > 0 && <p className="mb-2.5 bg-[#FFF1C2] rounded-xl px-4 py-3 text-[15px] font-extrabold">{unpriced} article{unpriced > 1 ? 's' : ''} sans prix : le total est trop bas. Mettez le prix dans Produits, il s'ajoute ici tout seul.</p>}
           {!items.length && <p className="bg-white rounded-2xl p-6 text-center text-[16px] font-bold text-[#52617A]">Pas encore d'articles.</p>}
           <ul className="flex flex-col gap-2">
             {items.map((i, n) => <Line key={i.id || `${n}-${i.listText}`} item={i} canEdit={isAdmin} onChange={d => change(n, d)} onPick={() => setPicking(n)} onRemove={() => set(items.filter((_, x) => x !== n))} />)}

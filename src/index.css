@@ -59,6 +59,17 @@ body {
   .print-root .ticket-receipt * { color: #000 !important; border-color: #000 !important; }
 }
 
+/* Articles of a ticket: a narrow font so that most names fit on one line */
+.ticket-lines { width: 100%; table-layout: fixed; border-collapse: collapse; font-family: 'Roboto Condensed', 'Arial Narrow', Arial, sans-serif; font-size: 13px; line-height: 1.08; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ticket-lines th { font-size: 11px; font-weight: 700; text-align: right; border-bottom: 2px solid #000; padding: 0 0 1px; }
+.ticket-lines td { vertical-align: top; text-align: right; border-bottom: 1px solid #000; padding: 1px 0; white-space: nowrap; }
+.ticket-lines .unit { white-space: nowrap; }
+.ticket-lines tr { break-inside: avoid; }
+.ticket-lines tbody tr:last-child td { border-bottom: none; }
+.ticket-lines th:first-child, .ticket-lines td:first-child { text-align: left; }
+.ticket-lines th:nth-child(2), .ticket-lines td:nth-child(2) { text-align: start; white-space: normal; overflow-wrap: anywhere; padding-inline: 2px; }
+.ticket-sum { break-inside: avoid; border-top: 2px solid #000; margin-top: 3px; padding-top: 3px; }
+
 /* A school's list, full page */
 @media print {
   .list-page { page: facture; width: 210mm; height: 296mm; }

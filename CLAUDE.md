@@ -332,7 +332,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Sale number: desk-day-sequence (`2-251226-014`), one sequence per desk, so it works without internet.
 - Lines have a `kind`: `sale`, `return` (client gives back) or `brought` (a shop owner supplies it). The last two are saved with a negative quantity.
 - Unpaid bons ("Sur le compte") need a registered client: `paymentStatus` (paid / partial / unpaid), `paidAmount`, `dueAmount` (negative = in the client's favor). They print twice: CLIENT and MAGASIN.
-- Tickets are printed with `printTickets()`, one page each so the printer cuts. Print full product names.
+- Tickets are printed with `printTickets()`, one page each so the printer cuts. Print full product names, one row per article (`TicketLines`: narrow font, bundled).
 - Cash only. Discounts: admin and manager, not cashier.
 - No internet: Firestore keeps writes on the computer (`commitSale`), and `public/sw.js` opens the app. Never `await` a plain write in the caisse: it only answers once online.
 
@@ -348,17 +348,17 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - `packItems.listText` = the line as the school wrote it; `check: true` = product guessed by `matchProduct()`, a person must confirm it. A pack can't go online while a line has no product or is not confirmed.
 - `listLines` on a pack = lines read from the paper, waiting to be merged into a pack that already had items (`mergeLines()` never changes what is there).
 - Prepared list files (`{ younasser: 'listes', school, year, pages: [{ grade, image, lines }] }`) and PDFs are read by `src/lib/listFiles.js`.
-- Pack prices are recalculated from today's product prices when saving.
+- Pack prices always follow today's product prices (`withPrices()`, `usePacks`). `packs.contents` = short copy of the items, written by `savePackItems`, so a list of packs can be priced without reading `packItems`.
 - Link to a product with `product.path`: Arabic names all give the same slug.
 
 ## Sacs (school bags, `/admin/preparations`)
 - The counter works on paper: a two-part numbered ticket book. One half is clipped to the list, the other goes to the parent. One number per child; lowest number = first served.
-- Order of work: school and class, scan, then "Terminer le sac": ticket number, phone, name, advance, and the total ticket prints. **The number comes from the paper ticket, the app never gives one.** Until then `number` is null (group "En cours"). `free: true` = no list, everything scanned is added.
+- Order of work: school and class, scan, then "Terminer le sac": ticket number, phone, name, advance, and the total ticket prints. **The number comes from the paper ticket, the app never gives one.** Until then `number` is null (group "En cours"). `free: true` = no list, everything scanned is added. A scan adds one article (a box code: its quantity); a number typed after it sets the count; the tick fills the line.
 - A number belongs to one bag per school year (from March, `currentSchoolYear()`): `/counters/bag-{year}-{number}` = `{ bagId }`. Bag ids are random. Typing a 4-digit number in the caisse opens the bag.
 - Lists of the pile can be typed ahead with their number, so "À commander" counts their books. If someone then gathers that ticket as a new bag, the pile entry gives up its number (`merged: true`, hidden).
 - `src/lib/bags.js` holds all the logic (pure), `useBagActions` every change (always a transaction that reads the bag again). Never write `lines` any other way.
 - Stock leaves when an article goes in the bag (`bag`), and returns when it is taken out (`bag_out`). The pickup creates a sale (`source: 'bag'`) without moving stock.
-- `paid` = money received, `spent` = value already taken. Pickup can be partial: the rest stays in "Pris, incomplets". Prices are those of the day of the order.
+- `paid` = money received, `spent` = value already taken. Pickup can be partial: the rest stays in "Pris, incomplets". Prices are those of today (`todayPrices()`), except articles already taken and a price typed by hand (`priceFixed`). `printedTotal` = what the paper ticket says; the page warns when it changed.
 - Book sets: `products.setParts` = the books inside a sealed pack. The pack and each book have their own code, price and quantity. A list line is complete with one sealed pack or all its books. "Ouvrir un pack" (Stock) turns one into the other.
 - `planBags()` shares the stock by number: which bags still wait, which arrived book goes where, what to order. `products.hardToFind` warns the parent when ordering.
 - Helpers fill and hand over bags; only a manager cancels one.

@@ -1,4 +1,5 @@
 import { formatPrice } from '../lib/pricing';
+import TicketLines from './TicketLines';
 
 function fmtDateTime(d) {
   if (!d) return '—';
@@ -65,24 +66,19 @@ export default function TicketReceipt({
       {isOnline && clientPhone && <div>Tél: {clientPhone}</div>}
       {isOnline && clientAddress && <div className="break-words">Adresse: {clientAddress}</div>}
 
-      <div className="my-1 border-t border-dashed border-gray-500" />
-
       {/* Items — full names: unpaid bons are counted by hand from them */}
-      {items.map((item, i) => (
-        <div key={i}>
-          <div className="break-words">
-            {item.kindLabel && `${item.kindLabel} `}{item.qty}x <bdi>{item.name + (item.variantLabel ? ` — ${item.variantLabel}` : '')}</bdi>
-          </div>
-          <div className="text-right">{item.qty !== 1 && `${formatPrice(item.unitPrice)} `}= {formatPrice(item.totalPrice ?? item.unitPrice * item.qty)}</div>
-        </div>
-      ))}
-
-      <div className="my-1 border-t border-dashed border-gray-500" />
-
-      {/* Totals */}
-      <div className="flex justify-between">
-        <span>Sous-total:</span><span>{formatPrice(subtotal)}</span>
+      <div className="my-1">
+        <TicketLines lines={items.map(i => ({
+          qty: i.qty, label: i.kindLabel, name: i.name + (i.variantLabel ? ` — ${i.variantLabel}` : ''),
+          price: i.unitPrice, total: i.totalPrice ?? i.unitPrice * i.qty,
+        }))} />
       </div>
+
+      <div className="ticket-sum">
+      {/* Totals */}
+      {(isOnline || discountAmount > 0) && <div className="flex justify-between">
+        <span>Sous-total:</span><span>{formatPrice(subtotal)}</span>
+      </div>}
       {isOnline && (
         <div className="flex justify-between">
           <span>Livraison:</span><span>{deliveryFee ? formatPrice(deliveryFee) : 'Gratuite'}</span>
@@ -114,7 +110,10 @@ export default function TicketReceipt({
         <div className="mt-0.5">Paiement: {paymentLabel(paymentMethod)}</div>
       )}
 
+      </div>
+
       {/* Footer */}
+      {!isOnline && <div dir="rtl" className="text-[12px] text-center leading-tight mt-1.5">المقررات والأدوات المدرسية تباع بطلب من الزبون ولا نقبل تغييرها إلا خلال أجل 48 ساعة كحد أقصى مع الإدلاء بالوصل</div>}
       <div className="text-center mt-1 font-semibold">Merci!</div>
       <div className="text-center text-[13px]">younasser.ma | 07 06 44 75 25</div>
     </div>

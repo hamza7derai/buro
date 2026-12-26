@@ -13,7 +13,7 @@ import PickProduct from '../components/lists/PickProduct';
 import ScanButton from '../components/ScanButton';
 import Thumb from '../components/Thumb';
 import { useToast } from '../components/Toast';
-import { bagCode, bagState, givenOf, gotOf, handoverMoney, missingOf, missingParts, newLine, toGive, totalOf, whatsappTo } from '../lib/bags';
+import { bagCode, bagState, givenOf, gotOf, handoverMoney, missingOf, missingParts, newLine, toGive, totalOf, unpricedOf, whatsappTo } from '../lib/bags';
 import { beep } from '../lib/beep';
 import { DESKS, getDesk, saveDesk } from '../lib/desk';
 import { formatPrice } from '../lib/pricing';
@@ -50,7 +50,7 @@ function Row({ line, products, locked, busy, onFill, onEmpty, onOpen }) {
   );
 }
 
-function EditLine({ line, onSave, onRemove, onChangeProduct, onClose }) {
+function EditLine({ line, normal, onSave, onRemove, onChangeProduct, onClose }) {
   const [quantity, setQuantity] = useState(String(line.quantity));
   const [price, setPrice] = useState(String(line.unitPrice || ''));
   const n = parseInt(quantity, 10) || 0;
@@ -61,6 +61,7 @@ function EditLine({ line, onSave, onRemove, onChangeProduct, onClose }) {
         <label className={labelCls}>Quantité<input inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 3))} className={fieldCls} /></label>
         <label className={labelCls}>Prix (DH)<input inputMode="decimal" disabled={givenOf(line) > 0} value={price} onChange={e => setPrice(e.target.value.replace(/[^\d.,]/g, ''))} className={fieldCls} /></label>
       </div>
+      {normal > 0 && num(price) !== normal && <p className="text-[16px] font-bold text-[#52617A]">Prix du produit : {formatPrice(normal)}. Le prix que vous tapez reste fixe pour ce sac.</p>}
       <button disabled={n < min} onClick={() => onSave({ quantity: n, unitPrice: num(price) })} className="press h-14 rounded-2xl bg-[#FFC107] text-[18px] font-black disabled:opacity-50">Enregistrer</button>
       {!givenOf(line) && <>
         <button onClick={onChangeProduct} className="press h-12 rounded-xl border border-[#C9D5E8] text-[16px] font-extrabold">Mettre un autre produit</button>
@@ -78,6 +79,7 @@ function CloseBag({ bag, busy, onSave, onClose }) {
   const [phone, setPhone] = useState(bag.phone || '');
   const [advance, setAdvance] = useState('');
   const missing = bag.lines.filter(l => missingOf(l) > 0);
+  const unpriced = unpricedOf(bag);
   const first = !bag.paid;
   const n = parseInt(number, 10) || 0;
   // Enter goes to the next field, and prints from the last one.
@@ -91,6 +93,7 @@ function CloseBag({ bag, busy, onSave, onClose }) {
   return (
     <Sheet title="Ce qui est sur le ticket" onClose={onClose}>
       {missing.length > 0 && <p className="bg-[#FFF1C2] rounded-xl px-4 py-3 text-[16px] font-extrabold">Manque : <bdi>{missing.map(l => l.name).join(', ')}</bdi></p>}
+      {unpriced.length > 0 && <p className="bg-[#FFF1C2] rounded-xl px-4 py-3 text-[16px] font-extrabold">Sans prix, le total est trop bas : <bdi>{unpriced.map(l => l.name).join(', ')}</bdi></p>}
       <form className="contents" onKeyDown={next} onSubmit={e => { e.preventDefault(); if (!busy && n) onSave({ number: n, name: name.trim(), phone: phone.trim() }, first ? num(advance) : 0); }}>
         <label className={labelCls}>Numéro<input autoFocus inputMode="numeric" value={number} onChange={e => setNumber(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="0001" className="h-[68px] w-full rounded-xl border-2 border-[#0D47A1] px-5 text-[36px] font-black tabular-nums text-[#14213D] placeholder:text-[#C9D5E8] outline-none" /></label>
         <div className="grid grid-cols-2 gap-3">
@@ -215,21 +218,23 @@ export default function Bag() {
     if (!hit && /^\d{1,3}$/.test(raw) && Number(raw) > 0 && last) {
       queue.current = queue.current.then(async () => {
         const l = await run(() => actions.setCount(id, last.id, Number(raw)));
-        if (l) setMessage(`${last.name} : ${gotOf(l)}`);
+        if (l) setMessage(`${last.name} : ${gotOf(l)}${l.extra ? '' : ` sur ${l.quantity}`}`);
       });
       return;
     }
     if (!hit) { beep(); setAlert({ title: 'Code inconnu', name: raw }); return; }
+    const units = hit.lot?.quantity || 1; // the code of a box
     if (!navigator.onLine) { beep(); toast('Il faut internet pour remplir un sac', 'error'); return; }
     queue.current = queue.current.then(async () => {
       try {
-        const r = await actions.scan(id, hit.product.id);
+        const r = await actions.scan(id, hit.product.id, units);
         lastRef.current = hit.product;
-        setMessage(`${hit.product.name}${r.count > 1 ? ` × ${r.count}` : ''} dans le sac`);
+        const l = r.line;
+        setMessage(l && l.quantity > 1 ? `${hit.product.name} : ${gotOf(l)} sur ${l.quantity}` : `${hit.product.name}${r.count > 1 ? ` × ${r.count}` : ''} dans le sac`);
       } catch (err) {
         beep();
-        if (err.message === 'wrong') setAlert({ title: "Ce n'est pas sur la liste", name: hit.product.name, extra: hit.product });
-        else if (err.message === 'already') setAlert({ title: 'Il y est déjà', name: hit.product.name, extra: hit.product });
+        if (err.message === 'wrong') setAlert({ title: "Ce n'est pas sur la liste", name: hit.product.name, extra: hit.product, units });
+        else if (err.message === 'already') setAlert({ title: 'Il y est déjà', name: hit.product.name, extra: hit.product, units });
         else { console.error(err); toast(WHY[err.message] || "Le scan n'est pas enregistré, recommencez", 'error'); }
       }
     });
@@ -274,6 +279,7 @@ export default function Bag() {
             </div>
           )}
 
+          {bag.closed && !locked && !bag.spent && bag.printedTotal != null && Math.abs(bag.printedTotal - total) > 0.004 && <p className="bg-[#FFF1C2] rounded-xl px-4 py-3 text-[16px] font-extrabold">Le total a changé depuis le ticket imprimé : {formatPrice(bag.printedTotal)} avant, {formatPrice(total)} maintenant. Réimprimez le ticket du total.</p>}
           {!locked && (
             <form onSubmit={e => { e.preventDefault(); if (code.trim()) scan(code.trim()); }} className="flex items-center gap-2 bg-white border-2 border-[#0D47A1] rounded-xl pl-4 pr-1.5 h-[60px]">
               <input ref={inputRef} value={code} onChange={e => setCode(e.target.value)} placeholder="Scanner, ou code puis quantité" aria-label="Code" autoComplete="off" spellCheck={false} className="flex-1 min-w-0 h-11 bg-transparent text-[18px] font-bold outline-none placeholder:text-[#52617A] placeholder:font-semibold" />
@@ -307,7 +313,7 @@ export default function Bag() {
 
       {sheet?.close && <CloseBag bag={bag} onClose={close} onSave={async (info, amount) => { const r = await run(() => actions.closeBag(id, info, amount)); if (r) { close(); printTotal(r, nameOf); } }} busy={busy} />}
       {sheet?.edit !== undefined && bag.lines[sheet.edit] && (
-        <EditLine line={bag.lines[sheet.edit]} onClose={close}
+        <EditLine line={bag.lines[sheet.edit]} normal={products.find(p => p.id === bag.lines[sheet.edit].productId)?.basePriceSell || 0} onClose={close}
           onSave={async d => { if (await run(() => actions.editLine(id, sheet.edit, keyOf(bag.lines[sheet.edit]), { productId: bag.lines[sheet.edit].productId, ...d }))) close(); }}
           onRemove={async () => { if (await run(() => actions.removeLine(id, sheet.edit, keyOf(bag.lines[sheet.edit])))) close(); }}
           onChangeProduct={() => setSheet({ pick: sheet.edit })} />
@@ -344,7 +350,7 @@ export default function Bag() {
             <div className="text-[38px] md:text-[52px] font-black leading-tight">{alert.title}</div>
             <div className="text-[23px] font-extrabold leading-snug break-words"><bdi>{alert.name}</bdi></div>
             <button onClick={() => { setAlert(null); focus(); }} className="press h-16 px-12 rounded-2xl bg-white text-[#8C1D18] text-[21px] font-black">Compris</button>
-            {alert.extra && !locked && <button onClick={() => { const p = alert.extra; setAlert(null); focus(); run(() => actions.addExtra(id, p), `${p.name} ajouté en plus`); lastRef.current = p; }} className="press min-h-12 px-5 text-[17px] font-extrabold underline">Le client le veut en plus</button>}
+            {alert.extra && !locked && <button onClick={() => { const p = alert.extra; setAlert(null); focus(); run(() => actions.addExtra(id, p, alert.units), `${p.name} ajouté en plus`); lastRef.current = p; }} className="press min-h-12 px-5 text-[17px] font-extrabold underline">Le client le veut en plus</button>}
           </div>
         </div>
       )}

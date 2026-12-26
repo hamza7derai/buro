@@ -1,27 +1,31 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, onSnapshot, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { useProducts } from './useProducts';
-import { bagCode, bagState, cents, gotOf, fillAll, handoverMoney, isStarted, numberKey, putExtra, scanInto, setCount, setsGot, takeOut, toGive } from '../lib/bags';
+import { bagCode, bagState, cents, gotOf, fillAll, handoverMoney, isStarted, numberKey, putExtra, scanInto, setCount, setsGot, takeOut, todayPrices, toGive, totalOf } from '../lib/bags';
 import { nextTicketNumber } from '../lib/desk';
 
 export function useBags(season) {
+  const { products } = useProducts();
   const [state, setState] = useState({ bags: [], loading: true, failed: false });
   useEffect(() => onSnapshot(
     query(collection(db, 'bags'), where('season', '==', season)),
     s => setState({ bags: s.docs.map(d => ({ id: d.id, ...d.data() })).filter(b => !b.merged).sort((a, b) => a.number - b.number), loading: false, failed: false }),
     err => { console.error(err); setState({ bags: [], loading: false, failed: true }); },
   ), [season]);
-  return state;
+  const bags = useMemo(() => state.bags.map(b => todayPrices(b, products)), [state.bags, products]);
+  return { ...state, bags };
 }
 
 export function useBag(id) {
+  const { products } = useProducts();
   const [state, setState] = useState({ bag: null, loading: true });
   useEffect(() => onSnapshot(doc(db, 'bags', id),
     s => setState({ bag: s.exists() ? { id: s.id, ...s.data() } : null, loading: false }),
     err => { console.error(err); setState({ bag: null, loading: false }); }), [id]);
-  return state;
+  const bag = useMemo(() => todayPrices(state.bag, products), [state.bag, products]);
+  return { ...state, bag };
 }
 
 // Everything that changes a bag reads it again first: two people can fill the
@@ -73,10 +77,10 @@ export function useBagActions() {
       const ref = doc(db, 'bags', id);
       const snap = await tx.get(ref);
       if (!snap.exists() || snap.data().status === 'cancelled') throw new Error('gone');
-      const bag = { id, ...snap.data() };
+      const bag = todayPrices({ id, ...snap.data() }, products);
       const take = await takeNumber(tx, bag.season, info.number, id);
       const data = {
-        ...info, closed: true,
+        ...info, closed: true, lines: bag.lines, printedTotal: totalOf(bag), // what the paper says
         ...(advance > 0 && { paid: cents((bag.paid || 0) + advance), payments: [...(bag.payments || []), { amount: advance, at: Date.now(), by, kind: 'advance' }] }),
       };
       take();
@@ -91,7 +95,7 @@ export function useBagActions() {
     const ref = doc(db, 'bags', id);
     const snap = await tx.get(ref);
     if (!snap.exists() || snap.data().status === 'cancelled') throw new Error('gone');
-    const bag = { id, ...snap.data() };
+    const bag = todayPrices({ id, ...snap.data() }, products);
     const { data, stock = [], result } = fn(bag);
     const meta = { refId: id, ref: bag.number ? `Sac ${bagCode(bag.number)}` : 'Sac', note: bag.name || bag.schoolName || '' };
     const out = stock.filter(s => s.delta < 0);
@@ -113,19 +117,19 @@ export function useBagActions() {
 
   return {
     createBag, closeBag,
-    scan: (id, productId) => change(id, bag => {
-      const r = scanInto(bag.lines, productId);
+    scan: (id, productId, units = 1) => change(id, bag => {
+      const r = scanInto(bag.lines, productId, units);
       const product = products.find(p => p.id === productId);
       // Without a list, everything scanned belongs in the bag.
       if (r.error && bag.free) {
-        const e = putExtra(bag.lines, product);
-        return { data: { lines: e.lines }, stock: e.stock, result: { count: 1 } };
+        const e = putExtra(bag.lines, product, units);
+        return { data: { lines: e.lines }, stock: e.stock, result: { count: units } };
       }
       if (r.error) throw new Error(r.error);
       return { data: { lines: bag.lines.map((x, i) => (i === r.index ? r.line : x)) }, stock: r.stock, result: { index: r.index, count: r.count, line: r.line } };
     }),
-    addExtra: (id, product) => change(id, bag => {
-      const e = putExtra(bag.lines, product);
+    addExtra: (id, product, units = 1) => change(id, bag => {
+      const e = putExtra(bag.lines, product, units);
       return { data: { lines: e.lines }, stock: e.stock };
     }),
     setCount: (id, productId, n) => change(id, bag => {
@@ -141,7 +145,9 @@ export function useBagActions() {
     editLine: (id, index, key, next) => onLine(id, index, key, l => {
       const out = next.productId !== l.productId || gotOf(l) > next.quantity ? takeOut(l) : null;
       const base = out?.line || l;
-      return { line: { ...base, ...next }, stock: out?.stock || [] };
+      // A price typed by hand stays; otherwise the line follows the product.
+      const normal = products.find(p => p.id === next.productId)?.basePriceSell;
+      return { line: { ...base, ...next, priceFixed: !!normal && next.unitPrice !== normal }, stock: out?.stock || [] };
     }),
     removeLine: (id, index, key) => onLine(id, index, key, l => ({ line: null, stock: takeOut(l)?.stock || [] })),
     addLine: (id, line) => change(id, bag => ({ data: { lines: [...bag.lines, line] } })),
@@ -168,7 +174,7 @@ export function useBagActions() {
       return runTransaction(db, async tx => {
         const ref = doc(db, 'bags', id);
         const snap = await tx.get(ref);
-        const bag = snap.exists() && snap.data();
+        const bag = snap.exists() && todayPrices(snap.data(), products);
         if (!bag || bag.status === 'cancelled') throw new Error('gone');
         const money = handoverMoney(bag, discount);
         const given = toGive(bag.lines);

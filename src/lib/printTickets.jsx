@@ -1,6 +1,11 @@
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
+import '@fontsource/roboto-condensed/latin-700.css';
+import '@fontsource/roboto-condensed/latin-ext-700.css';
 import TicketReceipt from '../components/TicketReceipt';
+
+// Loaded in advance: printing does not wait for a font.
+document.fonts?.load("700 13px 'Roboto Condensed'").catch(() => {});
 
 // Prints one page per ticket, so the printer cuts between them. The tickets are
 // drawn outside the app and removed afterwards.

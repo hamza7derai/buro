@@ -9,7 +9,7 @@ import NewBag from '../components/bags/NewBag';
 import { NotFoundDrawing } from '../components/Drawings';
 import SearchField from '../components/SearchField';
 import { useToast } from '../components/Toast';
-import { bagCode, groupOf, missingOf, planBags } from '../lib/bags';
+import { bagCode, groupOf, missingOf, planBags, totalOf } from '../lib/bags';
 import { flat, searchProducts } from '../lib/codes';
 import { formatPrice } from '../lib/pricing';
 import { currentSchoolYear, shortGrade } from '../lib/schoolLists';
@@ -189,7 +189,7 @@ export default function Bags() {
             {!shown.length && <Empty>{text ? 'Aucun sac trouvé' : bags.length ? 'Aucun sac ici' : 'Pas encore de sac cette année'}</Empty>}
             {shown.slice(0, 150).map(([b, g]) => <BagCard key={b.id} bag={b} group={g} lacks={waiting.get(b.id) || []} />)}
             {shown.length > 150 && <p className="text-center text-[15px] font-bold text-[#52617A] py-2">Les 150 premiers sur {shown.length}. Cherchez par numéro ou par nom.</p>}
-            {!text && shownGroup === 'taken' && shown.length > 0 && <p className="text-[15px] font-bold text-[#52617A] text-center">Reste à recevoir : {formatPrice(shown.reduce((s, [b]) => s + Math.max(0, b.lines.reduce((t, l) => t + l.quantity * l.unitPrice, 0) - (b.discount || 0) - b.paid), 0))}</p>}
+            {!text && shownGroup === 'taken' && shown.length > 0 && <p className="text-[15px] font-bold text-[#52617A] text-center">Reste à recevoir : {formatPrice(shown.reduce((s, [b]) => s + Math.max(0, totalOf(b) - b.paid), 0))}</p>}
           </>
         )}
         {!loading && !failed && tab === 'arrived' && <Arrived needs={needs} />}
