@@ -9,6 +9,8 @@ import { useToast } from '../Toast';
 import { getPrice, formatPrice, isPromoActive } from '../../lib/pricing';
 import { getStockState, STOCK_LABELS, STOCK_DOT_CLASS } from '../../lib/stock';
 
+const BADGE_TEXT = { nouveau: 'Nouveau', vedette: 'Vedette' };
+
 export default function ProductCard({ product, className = '', style }) {
   const { addToCart } = useCart();
   const { isFavorite, toggleFavorite } = useFavorites();
@@ -34,7 +36,7 @@ export default function ProductCard({ product, className = '', style }) {
   const categoryLabel = getCategoryName(subcategoryRaw) || getCategoryName(product.categoryPath?.[0]) || '';
   const href = `/produit/${product.path || product.slug || product.id}`;
 
-  const hasSizeVariants = product.variantTypes?.some(t => t === 'taille' || t === 'size');
+  const hasSizeVariants = product.variantTypes?.some(t => /taille|size/i.test(t));
   const showStartingFrom = !!product.variantPricesVary && !!hasSizeVariants;
   const displayPrice = showStartingFrom ? (product.variantMinPrice ?? price) : price;
 
@@ -82,6 +84,9 @@ export default function ProductCard({ product, className = '', style }) {
           <span className="absolute top-2 left-2 bg-red-50 text-red-500 text-[10px] font-semibold px-1.5 py-0.5 rounded-full leading-none">
             -{discountPct}%
           </span>
+        )}
+        {!(promoActive && discountPct > 0) && BADGE_TEXT[product.badge] && (
+          <span className="absolute top-2 left-2 bg-[#1e3a5f] text-white text-[10px] font-semibold px-2 py-1 rounded-full leading-none">{BADGE_TEXT[product.badge]}</span>
         )}
         <button
           type="button"

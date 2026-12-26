@@ -378,7 +378,7 @@ export default function PurchaseOrderForm() {
               <textarea
                 value={notes}
                 onChange={e => setNotes(e.target.value)}
-                className={`${inputCls} resize-none h-24`}
+                className={`${inputCls} resize-none !h-24 py-3`}
                 placeholder="Instructions particulières, conditions de livraison..."
               />
             </Field>

@@ -6,7 +6,7 @@ export const COMPANY = {
   activity: 'Librairie - Papeterie - Fourniture de bureau - Matériel informatique - Impression numérique',
   address: 'Magaz N°1, N°40, Quartier Industriel Syba, Marrakech',
   phones: '06 66 86 90 23 / 08 08 68 18 63',
-  legal: 'ICE : 002948838000041 - IF : 50655999 - R.C : 120433 - Patente : 45201203 - CNSS : 2935521',
+  legal: 'ICE : 002948838000041 - IF : 50855999 - R.C : 120433 - Patente : 45201203 - CNSS : 2935521',
 };
 
 export const CASH_LIMIT = 5000;

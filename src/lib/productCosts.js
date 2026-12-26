@@ -3,6 +3,16 @@
 // Products saved before the move may still carry the old fields, so both
 // readers fall back to them until the move on /admin/sauvegarde has run.
 
+// A supplier's invoice gives a price and a discount: `listPrice`, `discount` (%).
+export const buyPrice = (listPrice, discount) => Math.round((listPrice * (1 - (discount || 0) / 100) + Number.EPSILON) * 100) / 100;
+
+// Both are kept next to the buy price they gave. If that one changed since (an
+// order was received at another price), they no longer say anything.
+export function supplierPrice(own) {
+  if (!own?.listPrice || Math.abs(buyPrice(own.listPrice, own.discount) - (own.basePriceCost || 0)) > 0.011) return { listPrice: 0, discount: 0 };
+  return { listPrice: own.listPrice, discount: own.discount || 0 };
+}
+
 export function resolveCost(costs, product, variant = null) {
   const own = costs?.[product?.id];
   if (variant) {

@@ -55,7 +55,7 @@ export default function SeriesSheet({ onClose, onDone }) {
       await createProducts(chosen.map(r => {
         const quantity = r.quantity === '' ? null : parseInt(r.quantity, 10);
         return {
-          id: doc(collection(db, 'products')).id, cost: isAdmin ? 0 : null, counted: quantity !== null,
+          id: doc(collection(db, 'products')).id, cost: isAdmin ? { basePriceCost: 0 } : null, counted: quantity !== null,
           data: newProduct({ name: r.name, code: r.code, price: toNumber(r.price), quantity, manuel: true, level, grade: r.grade, subject: theSubject, edition: theEdition.trim(), brand: guess?.brand || '' }),
         };
       }));

@@ -4,34 +4,34 @@ import { useAuth } from '../context/AuthContext';
 import { useProducts } from '../hooks/useProducts';
 import { useCategories } from '../hooks/useCategories';
 import { TVA_RATES } from '../lib/invoices';
-import { similarNames } from '../lib/productSmart';
+import { digits, similarNames, toNumber } from '../lib/productSmart';
+import { shrinkImage } from '../lib/shrinkImage';
+import { formatPrice } from '../lib/pricing';
 import { useToast } from '../components/Toast';
 import { uploadProductImage } from '../lib/uploadImage';
-import BarcodeIcon from '../components/BarcodeIcon';
+import ScanButton from '../components/ScanButton';
+import PriceFields from '../components/products/PriceFields';
+import ShelfFields from '../components/products/ShelfFields';
+import { labelCls } from '../components/caisse/styles';
 import BrandDropdown from '../components/BrandDropdown';
 import { db } from '../firebase';
 import { doc, getDoc, collection, getDocs, serverTimestamp, writeBatch } from 'firebase/firestore';
-import { Plus, X, Check } from 'lucide-react';
-import { MANUEL_NIVEAUX, MANUEL_CLASSES, MANUEL_MATIERES } from '../lib/manuelLevels';
+import { ArrowLeft, Plus, X, Check } from 'lucide-react';
+import Sheet from '../components/caisse/Sheet';
 import { BOOK_LANGUAGES, isBookCategoryName, genreKey } from '../lib/bookMeta';
 import { useBookGenres } from '../hooks/useBookGenres';
 import { Section, Field, Toggle, Pill, ChipInput, Dropzone, ProductPicker, inputCls } from '../components/FormUI';
 
 const PRODUCT_DRAFT_KEY = 'younasser_product_draft';
 
-const PRODUCT_TYPES = [
-  { v: 'standard', l: 'Standard' },
-  { v: 'manuel', l: 'Manuel scolaire' },
-  { v: 'pack', l: 'Pack' },
-];
-
 const BADGES = [
   { v: null, l: 'Aucun' },
-  { v: 'vedette', l: 'Vedette' },
   { v: 'nouveau', l: 'Nouveau' },
-  { v: 'promo', l: 'Promo' },
+  { v: 'vedette', l: 'Vedette' },
 ];
-
+const COLORS = { Bleu: '#1d4ed8', Rouge: '#dc2626', Noir: '#111827', Vert: '#16a34a', Jaune: '#facc15', Rose: '#ec4899', Orange: '#f97316', Violet: '#7c3aed', Marron: '#78350f', Gris: '#9ca3af', Blanc: '#ffffff', 'Bleu ciel': '#7dd3fc', Beige: '#e7d8b8' };
+const num = v => toNumber(v) || 0;
+const comma = n => (n || n === 0 ? String(n).replace('.', ',') : '');
 const VARIANT_TYPE_PRESETS = ['Couleur', 'Taille'];
 
 function emptyForm() {
@@ -40,7 +40,7 @@ function emptyForm() {
     type: 'standard',
     mainImage: '', gallery: [],
     categoryId: '', subcategoryId: '', tags: [], brand: '',
-    basePriceSell: '', basePriceCost: '', basePriceWholesale: '', tvaRate: 0,
+    basePriceSell: '', basePriceCost: '', listPrice: '', discount: '', basePriceWholesale: '', tvaRate: 0,
     promo: { enabled: false, promoPrice: '', startDate: '', endDate: '' },
     totalStock: '', lowStockThreshold: 3,
     bulkOffersEnabled: false, bulkOffers: [],
@@ -67,12 +67,11 @@ function buildCombos(variantTypes, variantOptions) {
   return combos.map(options => ({ options, key: variantTypes.map(t => options[t]).join(' / ') }));
 }
 
-function stockStatus(stock, threshold) {
-  const s = parseInt(stock) || 0;
-  const min = parseInt(threshold) || 3;
-  if (s <= 0) return { label: 'Épuisé', cls: 'bg-[#ef4444]/15 text-[#ef4444]' };
-  if (s <= min) return { label: `Faible (${s})`, cls: 'bg-[#F5A623]/15 text-[#F5A623]' };
-  return { label: `En stock (${s})`, cls: 'bg-[#22c55e]/15 text-[#22c55e]' };
+// A percentage that follows a price, and the price that follows it.
+function PercentInput({ value, onChange, label, className }) {
+  const [text, setText] = useState(null); // while typing
+  return <input inputMode="decimal" aria-label={label} value={text ?? (value > 0 ? comma(Math.round(value * 10) / 10) : '')} className={className}
+    onChange={e => { const v = digits(e.target.value); setText(v); if (num(v) <= 100) onChange(num(v)); }} onBlur={() => setText(null)} />;
 }
 
 export default function ProductForm() {
@@ -82,8 +81,8 @@ export default function ProductForm() {
   const location = useLocation();
   const toast = useToast();
   const { isAdmin } = useAuth();
-  const { products, createProductFull, updateProductFull, saveVariants, getCost, costsLoaded, countProduct, findCode, moveStock } = useProducts();
-  const { mainCategories, subCategoriesOf, addCategory } = useCategories();
+  const { products, createProductFull, updateProductFull, saveVariants, getCost, getSupplierPrice, costsLoaded, countProduct, findCode, moveStock } = useProducts();
+  const { mainCategories } = useCategories();
 
   const productIdRef = useRef(id || doc(collection(db, 'products')).id);
   const productId = productIdRef.current;
@@ -106,7 +105,7 @@ export default function ProductForm() {
       f.barcode = '';
       f.sku = '';
       f.shortDescription = d.shortDescription || d.description || '';
-      f.type = d.type || 'standard';
+      f.type = d.isManuel ? 'manuel' : 'standard';
       f.mainImage = d.mainImage || '';
       f.gallery = d.gallery || [];
       f.categoryId = d.categoryPath?.[0] || '';
@@ -153,13 +152,6 @@ export default function ProductForm() {
   const [galleryUploading, setGalleryUploading] = useState(false);
   const [galleryProgress, setGalleryProgress] = useState(0);
 
-  const [showNewMainCat, setShowNewMainCat] = useState(false);
-  const [newMainCatName, setNewMainCatName] = useState('');
-  const [newMainCatNameAr, setNewMainCatNameAr] = useState('');
-  const [showNewSubCat, setShowNewSubCat] = useState(false);
-  const [newSubCatName, setNewSubCatName] = useState('');
-  const [newSubCatNameAr, setNewSubCatNameAr] = useState('');
-
   const { genres: bookGenres, addGenre: addBookGenre } = useBookGenres();
   const [genreSearch, setGenreSearch] = useState('');
   const [showGenreDropdown, setShowGenreDropdown] = useState(false);
@@ -176,6 +168,7 @@ export default function ProductForm() {
   const formRef = useRef(form);
   const variantRowsRef = useRef(variantRows);
   const flashTimeoutRef = useRef(null);
+  const draftOffRef = useRef(false);
 
   useEffect(() => { formRef.current = form; }, [form]);
   useEffect(() => { variantRowsRef.current = variantRows; }, [variantRows]);
@@ -194,7 +187,7 @@ export default function ProductForm() {
   }, []);
 
   function writeDraft() {
-    if (isEditing || pendingDraftRef.current) return;
+    if (isEditing || draftOffRef.current || pendingDraftRef.current) return;
     try {
       localStorage.setItem(PRODUCT_DRAFT_KEY, JSON.stringify({ form: formRef.current, variantRows: variantRowsRef.current }));
       setDraftSavedFlash(true);
@@ -218,7 +211,7 @@ export default function ProductForm() {
   }, [isEditing]);
 
   function handleResumeDraft() {
-    if (pendingDraft?.form) setForm(pendingDraft.form);
+    if (pendingDraft?.form) setForm({ ...emptyForm(), ...pendingDraft.form });
     if (pendingDraft?.variantRows) setVariantRows(pendingDraft.variantRows);
     setPendingDraft(null);
   }
@@ -248,14 +241,14 @@ export default function ProductForm() {
       setForm(f => ({
         ...f,
         name: data.name || '', shortDescription: data.shortDescription || '',
-        barcode: data.barcode || '', codes: data.codes || [], sku: data.sku || '',
-        type: data.type || 'standard',
+        barcode: data.barcode || '', codes: [...new Set([...(data.codes || []), (data.sku || '').trim()].filter(c => c && c !== data.barcode))], sku: '',
+        type: data.isManuel || data.type === 'manuel' ? 'manuel' : 'standard',
         mainImage: data.mainImage || '', gallery: data.gallery || [],
         categoryId: data.categoryPath?.[0] || '', subcategoryId: data.categoryPath?.[1] || '',
         tags: data.tags || [], brand: data.brand || '',
-        basePriceSell: data.basePriceSell ?? '', basePriceCost: '', basePriceWholesale: data.basePriceWholesale ?? '', tvaRate: data.tvaRate || 0,
+        basePriceSell: comma(data.basePriceSell || ''), basePriceCost: '', basePriceWholesale: data.basePriceWholesale ?? '', tvaRate: data.tvaRate || 0,
         promo: data.promo || { enabled: false, promoPrice: '', startDate: '', endDate: '' },
-        totalStock: data.totalStock ?? '', lowStockThreshold: data.lowStockThreshold ?? 3,
+        totalStock: data.countedAt ? data.totalStock ?? 0 : '', lowStockThreshold: data.lowStockThreshold ?? 3,
         bulkOffersEnabled: data.bulkOffersEnabled || false,
         bulkOffers: (data.bulkOffers || []).map(l => ({
           name: l.name || '', quantity: l.quantity ?? '', price: l.price ?? '', image: l.image || '', code: l.code || '',
@@ -301,11 +294,12 @@ export default function ProductForm() {
     if (!isEditing || !isAdmin || !costsLoaded || loading || costsFilledRef.current) return;
     costsFilledRef.current = true;
     const legacy = { id, basePriceCost: legacyCostRef.current };
-    setForm(f => ({ ...f, basePriceCost: getCost(legacy) || '' }));
+    const from = getSupplierPrice(legacy);
+    setForm(f => ({ ...f, basePriceCost: comma(getCost(legacy) || ''), listPrice: comma(from.listPrice || ''), discount: comma(from.discount || '') }));
     setVariantRows(rows => Object.fromEntries(Object.entries(rows).map(([key, r]) => [
       key, { ...r, priceCost: r.id ? (getCost(legacy, { id: r.id, priceCost: r.legacyCost }) || '') : r.priceCost },
     ])));
-  }, [isEditing, isAdmin, costsLoaded, loading, id, getCost]);
+  }, [isEditing, isAdmin, costsLoaded, loading, id, getCost, getSupplierPrice]);
 
   // Auto-select "(copie)" in the name field when duplicating so the user can type immediately
   useEffect(() => {
@@ -341,6 +335,11 @@ export default function ProductForm() {
       setVariantRows(rows);
     })();
   }, []);
+
+  // Opened from the short form on one part.
+  useEffect(() => {
+    if (!loading && location.state?.section) document.getElementById(location.state.section)?.scrollIntoView({ block: 'start' });
+  }, [loading, location.state?.section]);
 
   const combos = useMemo(() => buildCombos(form.variantTypes, form.variantOptions), [form.variantTypes, form.variantOptions]);
 
@@ -378,7 +377,7 @@ export default function ProductForm() {
     setMainUploading(true);
     setMainProgress(0);
     try {
-      const url = await uploadProductImage(productId, file, setMainProgress);
+      const url = await uploadProductImage(productId, await shrinkImage(file), setMainProgress);
       set('mainImage', url);
     } catch (err) {
       console.error(err);
@@ -393,7 +392,7 @@ export default function ProductForm() {
     setGalleryUploading(true);
     setGalleryProgress(0);
     try {
-      const url = await uploadProductImage(productId, file, setGalleryProgress);
+      const url = await uploadProductImage(productId, await shrinkImage(file), setGalleryProgress);
       setForm(f => ({ ...f, gallery: [...f.gallery, url] }));
     } catch (err) {
       console.error(err);
@@ -405,21 +404,6 @@ export default function ProductForm() {
 
   function removeGalleryImage(idx) {
     setForm(f => ({ ...f, gallery: f.gallery.filter((_, i) => i !== idx) }));
-  }
-
-  // ─── Category ───
-  async function createMainCategory() {
-    if (!newMainCatName.trim()) return;
-    const catId = await addCategory(newMainCatName.trim(), null, newMainCatNameAr.trim());
-    set('categoryId', catId);
-    setNewMainCatName(''); setNewMainCatNameAr(''); setShowNewMainCat(false);
-  }
-
-  async function createSubCategory() {
-    if (!newSubCatName.trim() || !form.categoryId) return;
-    const catId = await addCategory(newSubCatName.trim(), form.categoryId, newSubCatNameAr.trim());
-    set('subcategoryId', catId);
-    setNewSubCatName(''); setNewSubCatNameAr(''); setShowNewSubCat(false);
   }
 
   // ─── Genre multi-select ───
@@ -480,7 +464,7 @@ export default function ProductForm() {
 
   async function handleVariantImage(key, file) {
     try {
-      const url = await uploadProductImage(productId, file, () => {});
+      const url = await uploadProductImage(productId, await shrinkImage(file), () => {});
       updateVariantRow(key, 'image', url);
     } catch (err) {
       console.error(err);
@@ -503,7 +487,7 @@ export default function ProductForm() {
 
   async function handleBulkOfferImage(idx, file) {
     try {
-      const url = await uploadProductImage(productId, file, () => {});
+      const url = await uploadProductImage(productId, await shrinkImage(file), () => {});
       updateBulkOffer(idx, 'image', url);
     } catch (err) {
       console.error(err);
@@ -518,7 +502,7 @@ export default function ProductForm() {
     const note = 'Fiche produit';
     if (!form.hasVariants) {
       const typed = String(form.totalStock).trim();
-      if (typed === '' || parseInt(typed) === (before.totalStock ?? NaN)) return;
+      if (typed === '' || (before.countedAt && parseInt(typed) === before.totalStock)) return;
       await countProduct({ id: productId, name: form.name.trim() }, { total: parseInt(typed) || 0 }, { type: 'correction', note });
       return;
     }
@@ -539,25 +523,27 @@ export default function ProductForm() {
   // ─── Save ───
   async function handleSave() {
     if (!form.name.trim()) { toast('Nom du produit requis', 'error'); return; }
-    if (!form.basePriceSell) { toast('Prix de vente requis', 'error'); return; }
+    if (!navigator.onLine) { toast('Il faut internet pour enregistrer un produit', 'error'); return; }
+    if (!num(form.basePriceSell) && loadedRef.current?.basePriceSell > 0) { toast('Mettez un prix de vente', 'error'); return; }
+    const lots = form.bulkOffersEnabled ? form.bulkOffers.filter(l => l.name.trim() || l.quantity || l.price || l.code) : [];
+    if (lots.some(l => !(parseInt(l.quantity) > 0) || !num(l.price))) { toast('Vente en gros : mettez la quantité et le prix', 'error'); return; }
+    if (form.promo.enabled && !(num(form.promo.promoPrice) > 0 && num(form.promo.promoPrice) < num(form.basePriceSell))) { toast('Le prix promo doit être plus bas que le prix de vente', 'error'); return; }
+    if (form.hasVariants && !combos.length) { toast('Ajoutez au moins une couleur ou une taille', 'error'); return; }
     // Two products answering to one code would make the caisse sell the wrong one.
-    const lotCodes = form.bulkOffersEnabled ? form.bulkOffers.map(l => (l.code || '').trim()).filter(Boolean) : [];
-    const newCodes = [...form.codes, ...lotCodes];
+    const lotCodes = lots.map(l => (l.code || '').trim()).filter(Boolean);
+    const colorCodes = form.hasVariants ? combos.map(c => (variantRows[c.key]?.barcode || '').trim()).filter(Boolean) : [];
+    const newCodes = [form.barcode.trim(), ...form.codes, ...lotCodes].filter(Boolean);
     if (new Set(newCodes.map(c => c.toLowerCase())).size !== newCodes.length) {
       toast('Un code est écrit deux fois', 'error');
       return;
     }
-    for (const code of newCodes) {
+    // Colors may share one code, also with the product itself.
+    for (const code of [...newCodes, ...colorCodes]) {
       const used = findCode(code);
       if (used && used.product.id !== productId) {
         toast(`Le code ${code} est déjà utilisé par ${used.product.name}`, 'error');
         return;
       }
-    }
-    const code = form.barcode.trim();
-    if (code && code !== (loadedRef.current?.barcode || '')) {
-      const used = findCode(code);
-      if (used && used.product.id !== productId) { toast(`Ce code-barres est déjà celui de ${used.product.name}`, 'error'); return; }
     }
     if (!isEditing || form.name.trim() !== loadedRef.current?.name) {
       const twin = similarNames(form.name, products, productId).find(s => s.same)?.product;
@@ -568,7 +554,7 @@ export default function ProductForm() {
       toast("Prix d'achat indisponibles. Vérifiez la connexion et réessayez.", 'error');
       return;
     }
-    const basePriceCost = isAdmin ? (parseFloat(form.basePriceCost) || 0) : null;
+    const cost = isAdmin ? { basePriceCost: num(form.basePriceCost), listPrice: num(form.listPrice), discount: num(form.discount) } : null;
     setSaving(true);
     try {
       const isManuelType = form.type === 'manuel';
@@ -593,7 +579,7 @@ export default function ProductForm() {
         brand: form.brand.trim(),
         type: form.type,
         isManuel: isManuelType,
-        isPack: form.type === 'pack',
+        isPack: false,
         manuelInfo: isManuelType ? form.manuelInfo : null,
         isBook: isBookCat && !!(form.bookInfo.author || form.bookInfo.publisher || form.bookInfo.genres?.length),
         bookInfo: isBookCat ? {
@@ -604,12 +590,12 @@ export default function ProductForm() {
           pages: parseInt(form.bookInfo.pages) || null,
           isbn: form.bookInfo.isbn.trim(),
         } : null,
-        basePriceSell: parseFloat(form.basePriceSell) || 0,
-        basePriceWholesale: parseFloat(form.basePriceWholesale) || 0,
+        basePriceSell: num(form.basePriceSell),
+        basePriceWholesale: num(form.basePriceWholesale),
         tvaRate: Number(form.tvaRate) || 0,
         promo: {
           enabled: form.promo.enabled,
-          promoPrice: parseFloat(form.promo.promoPrice) || 0,
+          promoPrice: num(form.promo.promoPrice),
           startDate: form.promo.startDate || null,
           endDate: form.promo.endDate || null,
         },
@@ -621,15 +607,13 @@ export default function ProductForm() {
         lowStockThreshold: parseInt(form.lowStockThreshold) || 3,
         bulkOffersEnabled: form.bulkOffersEnabled,
         bulkOffers: form.bulkOffersEnabled
-          ? form.bulkOffers
-              .filter(l => l.name.trim() && l.quantity && l.price)
-              .map(l => {
+          ? lots.map(l => {
                 const quantity = parseInt(l.quantity) || 0;
-                const price = parseFloat(l.price) || 0;
+                const price = num(l.price);
                 const unitPrice = quantity > 0 ? Math.round((price / quantity) * 100) / 100 : 0;
-                const baseSell = parseFloat(form.basePriceSell) || 0;
+                const baseSell = num(form.basePriceSell);
                 const savingsPercent = baseSell > 0 ? Math.max(0, Math.round((1 - unitPrice / baseSell) * 100)) : 0;
-                return { name: l.name.trim(), quantity, price, unitPrice, savingsPercent, image: l.image || '', code: (l.code || '').trim() };
+                return { name: l.name.trim() || `Lot de ${quantity}`, quantity, price, unitPrice, savingsPercent, image: l.image || '', code: (l.code || '').trim() };
               })
           : [],
         status: 'active',
@@ -642,7 +626,7 @@ export default function ProductForm() {
       };
 
       if (isEditing) {
-        await updateProductFull(productId, payload, basePriceCost);
+        await updateProductFull(productId, payload, cost);
       } else {
         const entered = form.hasVariants
           ? combos.map(c => variantRows[c.key]?.stock)
@@ -654,7 +638,7 @@ export default function ProductForm() {
           totalStock: total,
           ...(form.hasVariants && { stockByVariant: true }),
           ...(counted && { countedAt: serverTimestamp() }),
-        }, basePriceCost);
+        }, cost);
       }
 
       if (form.hasVariants) {
@@ -665,8 +649,8 @@ export default function ProductForm() {
           .map(([, vid]) => vid);
         await saveVariants(productId, rowsToSave.map(r => ({
           ...r,
-          priceSell: parseFloat(r.priceSell) || 0,
-          priceCost: parseFloat(r.priceCost) || 0,
+          priceSell: num(r.priceSell),
+          priceCost: num(r.priceCost),
           stock: parseInt(r.stock) || 0,
           stockDelta: r.id ? (parseInt(r.stock) || 0) - (r.loadedStock || 0) : 0,
           minStock: parseInt(form.lowStockThreshold) || 3,
@@ -690,395 +674,168 @@ export default function ProductForm() {
   }
 
   if (loading) {
-    return <div className="h-full flex items-center justify-center bg-[#f5f6fa] text-gray-400">Chargement...</div>;
+    return <div className="h-full flex items-center justify-center bg-[#F3F6FB] text-[17px] font-bold text-[#52617A]">Chargement...</div>;
   }
 
-  const status = stockStatus(form.totalStock, form.lowStockThreshold);
   const sharedStock = isEditing && loadedRef.current?.stockByVariant === false;
-  const subCats = form.categoryId ? subCategoriesOf(form.categoryId) : [];
   const isBookCategory = isBookCategoryName(mainCategories.find(c => c.id === form.categoryId)?.name);
   const filteredBookGenres = bookGenres.filter(g =>
     !form.bookInfo.genres.includes(g.fr) &&
     (!genreSearch.trim() || g.fr.toLowerCase().includes(genreSearch.toLowerCase()))
   );
 
+  const section = location.state?.section;
+  const base = num(form.basePriceSell);
+  const place = { manuel: form.type === 'manuel', categoryId: form.categoryId, subcategoryId: form.subcategoryId, ...form.manuelInfo };
+  const priceOf = { price: form.basePriceSell, list: form.listPrice, discount: form.discount, cost: form.basePriceCost };
+  const colorType = form.variantTypes.find(t => /coul/i.test(t));
+  const small = `${inputCls} !px-3`;
+  const everywhere = (field, value) => setVariantRows(rows => Object.fromEntries(Object.entries(rows).map(([k, r]) => [k, { ...r, [field]: value }])));
+
   return (
-    <div className="h-full w-full flex flex-col bg-[#f5f6fa]">
-      <div className="flex-1 overflow-y-auto">
-      <div className="max-w-3xl mx-auto p-5 flex flex-col gap-4">
-        <div className="shrink-0">
-          <h1 className="text-xl font-bold text-[#1a1a2e]">
-            {isEditing ? 'Modifier le produit' : isDuplicating ? 'Dupliquer le produit' : 'Nouveau produit'}
-          </h1>
+    <div className="h-full w-full flex flex-col bg-[#F3F6FB] text-[#14213D]">
+      <header className="shrink-0 bg-[#0D47A1] px-3.5 py-3 md:px-8">
+        <div className="max-w-[760px] mx-auto flex items-center gap-2">
+          <button type="button" onClick={handleCancelClick} aria-label="Retour" className="press w-11 h-11 -ml-2 rounded-xl text-white grid place-items-center"><ArrowLeft size={24} /></button>
+          <h1 className="flex-1 min-w-0 truncate text-white text-[22px] font-black"><bdi>{isEditing ? form.name || 'Produit' : isDuplicating ? 'Copie' : 'Nouveau produit'}</bdi></h1>
         </div>
-
-        {isDuplicating && (
-          <div className="bg-[#eff6ff] border border-[#bfdbfe] rounded-xl px-4 py-3 flex items-start gap-3 text-[13px] text-[#1d4ed8]">
-            <span className="shrink-0 mt-0.5">ℹ</span>
-            <span>Vous créez un produit à partir de <strong>{duplicateFrom.name}</strong>. Modifiez les champs nécessaires puis sauvegardez.</span>
-          </div>
-        )}
-
+      </header>
+      <div className="flex-1 min-h-0 overflow-y-auto">
+      <div className="max-w-[760px] mx-auto px-3.5 md:px-8 py-3.5 flex flex-col gap-3">
         {pendingDraft && (
-          <div className="bg-[#eff6ff] border border-[#bfdbfe] rounded-xl px-4 py-3 flex items-center justify-between gap-3 text-[13px] text-[#1d4ed8]">
-            <span>Vous avez un brouillon non sauvegardé</span>
-            <div className="flex gap-2 shrink-0">
-              <button type="button" onClick={handleDiscardDraft} className="px-3 py-1.5 rounded-lg border border-[#bfdbfe] text-[#1d4ed8] font-semibold text-[12px] hover:bg-white transition-colors">Ignorer</button>
-              <button type="button" onClick={handleResumeDraft} className="px-3 py-1.5 rounded-lg bg-[#2563eb] text-white font-semibold text-[12px] hover:bg-[#1d4ed8] transition-colors">Reprendre</button>
-            </div>
+          <div className="bg-[#FFF1C2] rounded-2xl px-4 py-3 flex flex-wrap items-center gap-2 text-[16px] font-extrabold">
+            <span className="flex-1 min-w-[180px]">Un produit commencé n'a pas été enregistré{pendingDraft.form?.name ? <> : <bdi>{pendingDraft.form.name}</bdi></> : ''}</span>
+            <button type="button" onClick={handleDiscardDraft} className="press h-11 px-4 rounded-xl bg-white">Effacer</button>
+            <button type="button" onClick={handleResumeDraft} className="press h-11 px-4 rounded-xl bg-[#0D47A1] text-white">Reprendre</button>
           </div>
         )}
 
-        {/* SECTION 1 — Informations générales */}
-        <Section title="Informations générales">
-          <Field label="Nom du produit *">
-            <input ref={nameInputRef} value={form.name} onChange={e => set('name', e.target.value)} className={inputCls} placeholder="Ex: Cahier 96 pages grands carreaux" autoFocus />
+        <Section>
+          <label className={labelCls}>Nom<input ref={nameInputRef} dir="auto" value={form.name} onChange={e => set('name', e.target.value)} className={inputCls} placeholder="Cahier 96 pages grands carreaux" autoFocus={!section && !isEditing} autoComplete="off" /></label>
+          <label className={labelCls}>Code-barres<span className="flex items-center gap-2"><input value={form.barcode} onChange={e => set('barcode', e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} placeholder="Scanner ou taper" autoComplete="off" className={inputCls} /><ScanButton onCode={v => set('barcode', v)} /></span></label>
+          <Field label="Codes courts, à taper à la caisse" hint="Le code-barres et le code court marchent pareil. Un seul suffit.">
+            <ChipInput values={form.codes} onAdd={v => set('codes', form.codes.some(c => c.toLowerCase() === v.toLowerCase()) ? form.codes : [...form.codes, v])} onRemove={i => set('codes', form.codes.filter((_, j) => j !== i))} label="Code court" placeholder="Ex. cca5, puis Entrée" />
           </Field>
-          <Field label="Description courte">
-            <textarea value={form.shortDescription} onChange={e => set('shortDescription', e.target.value)} className={`${inputCls} resize-none h-20`} placeholder="Description courte du produit..." />
-          </Field>
-          <div className="flex gap-4">
-            <Field label="Code-barres">
-              <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-lg px-3 focus-within:border-[#F5A623]">
-                <BarcodeIcon className="w-5 h-4 text-gray-400 shrink-0" />
-                <input value={form.barcode} onChange={e => set('barcode', e.target.value)} className="flex-1 bg-transparent py-2.5 text-[14px] text-[#1a1a2e] outline-none font-mono" placeholder="Scanner ou saisir" />
-              </div>
-            </Field>
-            <Field label="SKU">
-              <input value={form.sku} onChange={e => set('sku', e.target.value)} className={`${inputCls} font-mono`} placeholder="Référence interne" />
-            </Field>
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+            <Dropzone src={form.mainImage} onFile={handleMainImage} uploading={mainUploading} progress={mainProgress} onRemove={() => set('mainImage', '')} />
+            {form.gallery.map((src, i) => <Dropzone key={i} src={src} onRemove={() => removeGalleryImage(i)} />)}
+            {form.mainImage && form.gallery.length < 6 && <Dropzone src="" onFile={handleGalleryImage} uploading={galleryUploading} progress={galleryProgress} />}
           </div>
-          <Field label="Type de produit">
-            <div className="flex gap-2">
-              {PRODUCT_TYPES.map(t => (
-                <Pill key={t.v} active={form.type === t.v} onClick={() => set('type', t.v)}>{t.l}</Pill>
-              ))}
-            </div>
-          </Field>
+          <Toggle checked={form.isVisible} onChange={v => set('isVisible', v)} label="Visible sur le site" />
         </Section>
 
-        {/* SECTION 2 — Images */}
-        <Section title="Images">
-          <Field label="Image principale">
-            <Dropzone
-              src={form.mainImage}
-              onFile={handleMainImage}
-              uploading={mainUploading}
-              progress={mainProgress}
-              large
-              onRemove={() => set('mainImage', '')}
-            />
-          </Field>
-          <Field label={`Galerie (${form.gallery.length}/6)`}>
-            <div className="grid grid-cols-6 gap-2">
-              {form.gallery.map((src, i) => (
-                <Dropzone key={i} src={src} onRemove={() => removeGalleryImage(i)} />
-              ))}
-              {form.gallery.length < 6 && (
-                <Dropzone src="" onFile={handleGalleryImage} uploading={galleryUploading} progress={galleryProgress} />
-              )}
-            </div>
-          </Field>
+        <Section title="Prix">
+          <PriceFields value={priceOf} admin={isAdmin} ready={costsLoaded} onChange={v => setForm(f => ({ ...f, basePriceSell: v.price, listPrice: v.list, discount: v.discount, basePriceCost: v.cost }))}>
+            <label className={labelCls}>TVA (factures)<select value={form.tvaRate} onChange={e => set('tvaRate', Number(e.target.value))} className={inputCls}>{TVA_RATES.map(r => <option key={r} value={r}>{r} %</option>)}</select></label>
+          </PriceFields>
         </Section>
 
-        {/* SECTION 3 — Catégorie (hidden for manuels: their category is determined by niveau/matière) */}
-        {form.type !== 'manuel' && (
-        <Section title="Catégorie">
-          <div className="flex gap-4">
-            <Field label="Catégorie principale">
-              <select value={form.categoryId} onChange={e => { set('categoryId', e.target.value); set('subcategoryId', ''); }} className={inputCls}>
-                <option value="">Sélectionner...</option>
-                {mainCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-              {showNewMainCat ? (
-                <div className="flex flex-col gap-1.5 mt-2">
-                  <div className="flex gap-2">
-                    <input value={newMainCatName} onChange={e => setNewMainCatName(e.target.value)} onKeyDown={e => e.key === 'Enter' && createMainCategory()} className={`${inputCls} flex-1`} placeholder="Nom (FR)" autoFocus />
-                    <input value={newMainCatNameAr} onChange={e => setNewMainCatNameAr(e.target.value)} onKeyDown={e => e.key === 'Enter' && createMainCategory()} className={`${inputCls} flex-1`} placeholder="الاسم (AR)" dir="rtl" />
-                    <button onClick={createMainCategory} className="px-3 rounded-lg bg-[#22c55e] text-white text-[12px] font-semibold">OK</button>
-                  </div>
-                </div>
-              ) : (
-                <button type="button" onClick={() => setShowNewMainCat(true)} className="text-[12px] font-semibold text-[#2563eb] hover:underline mt-1.5">+ Créer</button>
-              )}
-            </Field>
-            <Field label="Sous-catégorie">
-              <select value={form.subcategoryId} onChange={e => set('subcategoryId', e.target.value)} disabled={!form.categoryId} className={`${inputCls} disabled:opacity-50`}>
-                <option value="">Sélectionner...</option>
-                {subCats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-              {showNewSubCat ? (
-                <div className="flex flex-col gap-1.5 mt-2">
-                  <div className="flex gap-2">
-                    <input value={newSubCatName} onChange={e => setNewSubCatName(e.target.value)} onKeyDown={e => e.key === 'Enter' && createSubCategory()} className={`${inputCls} flex-1`} placeholder="Sous-cat. (FR)" autoFocus />
-                    <input value={newSubCatNameAr} onChange={e => setNewSubCatNameAr(e.target.value)} onKeyDown={e => e.key === 'Enter' && createSubCategory()} className={`${inputCls} flex-1`} placeholder="الاسم (AR)" dir="rtl" />
-                    <button onClick={createSubCategory} className="px-3 rounded-lg bg-[#22c55e] text-white text-[12px] font-semibold">OK</button>
-                  </div>
-                </div>
-              ) : (
-                <button type="button" disabled={!form.categoryId} onClick={() => setShowNewSubCat(true)} className="text-[12px] font-semibold text-[#2563eb] hover:underline mt-1.5 disabled:opacity-40 disabled:no-underline">+ Créer</button>
-              )}
-            </Field>
-          </div>
-          <Field label="Tags">
-            <ChipInput
-              values={form.tags}
-              onAdd={v => set('tags', [...form.tags, v])}
-              onRemove={i => set('tags', form.tags.filter((_, idx) => idx !== i))}
-              placeholder="Tapez un tag et appuyez sur Entrée..."
-            />
-          </Field>
-          <Field label="Marque">
-            <BrandDropdown value={form.brand} onChange={v => set('brand', v)} />
-          </Field>
-        </Section>
-        )}
-
-        <Section title="Codes courts">
-          <Field label="Codes à taper à la caisse, pour les articles sans code-barres">
-            <ChipInput
-              values={form.codes}
-              onAdd={v => set('codes', form.codes.some(c => c.toLowerCase() === v.toLowerCase()) ? form.codes : [...form.codes, v])}
-              onRemove={i => set('codes', form.codes.filter((_, j) => j !== i))}
-              placeholder="Ex : cca5, puis Entrée"
-            />
-          </Field>
+        <Section title="Catégorie" id="marque">
+          <ShelfFields value={place} products={products} onChange={v => setForm(f => ({ ...f, type: v.manuel ? 'manuel' : 'standard', categoryId: v.categoryId, subcategoryId: v.subcategoryId, manuelInfo: { ...f.manuelInfo, level: v.level, grade: v.grade, subject: v.subject, edition: v.edition } }))} />
+          {place.manuel
+            ? <label className={labelCls}>Année scolaire<input value={form.manuelInfo.year} onChange={e => setNested('manuelInfo', 'year', e.target.value)} className={inputCls} placeholder="2026-2027" /></label>
+            : <Field label="Marque"><BrandDropdown value={form.brand} onChange={v => set('brand', v)} placeholder="Chercher ou ajouter" /></Field>}
+          <Field label="Tags, d'autres mots pour le trouver"><ChipInput values={form.tags} onAdd={v => set('tags', form.tags.includes(v) ? form.tags : [...form.tags, v])} onRemove={i => set('tags', form.tags.filter((_, j) => j !== i))} label="Tag" placeholder="Ex. bic, rentrée, دفتر" /></Field>
         </Section>
 
-        {/* SECTION 4 — Tarification */}
-        <Section title="Tarification">
-          <div className="flex gap-4">
-            <Field label="Prix de vente (DH) *">
-              <input type="number" value={form.basePriceSell} onChange={e => set('basePriceSell', e.target.value)} className={`${inputCls} font-mono`} placeholder="0.00" />
-            </Field>
-            {isAdmin && (
-              <Field label="Prix d'achat (DH)">
-                <input type="number" value={form.basePriceCost} onChange={e => set('basePriceCost', e.target.value)} className={`${inputCls} font-mono`} placeholder="0.00" />
-              </Field>
-            )}
-            <Field label="Prix de gros (DH)">
-              <input type="number" value={form.basePriceWholesale} onChange={e => set('basePriceWholesale', e.target.value)} className={`${inputCls} font-mono`} placeholder="0.00" />
-            </Field>
-            <Field label="TVA (factures)">
-              <select value={form.tvaRate} onChange={e => set('tvaRate', Number(e.target.value))} className={inputCls}>
-                {TVA_RATES.map(r => <option key={r} value={r}>{r} %</option>)}
-              </select>
-            </Field>
-          </div>
-          <Toggle checked={form.promo.enabled} onChange={v => setNested('promo', 'enabled', v)} label="Activer une promotion" />
-          {form.promo.enabled && (
-            <div className="flex gap-4">
-              <Field label="Prix promotionnel (DH)">
-                <input type="number" value={form.promo.promoPrice} onChange={e => setNested('promo', 'promoPrice', e.target.value)} className={`${inputCls} font-mono`} placeholder="0.00" />
-              </Field>
-              <Field label="Date début">
-                <input type="date" value={form.promo.startDate || ''} onChange={e => setNested('promo', 'startDate', e.target.value)} className={inputCls} />
-              </Field>
-              <Field label="Date fin">
-                <input type="date" value={form.promo.endDate || ''} onChange={e => setNested('promo', 'endDate', e.target.value)} className={inputCls} />
-              </Field>
-            </div>
-          )}
-        </Section>
-
-        {/* SECTION 5 — Stock */}
         {!form.hasVariants && (
           <Section title="Stock">
-            <div className="flex gap-4 items-end">
-              <Field label="Stock actuel">
-                <input type="number" value={form.totalStock} onChange={e => set('totalStock', e.target.value)} className={`${inputCls} font-mono`} placeholder="0" />
-              </Field>
-              <Field label="Seuil minimum">
-                <input type="number" value={form.lowStockThreshold} onChange={e => set('lowStockThreshold', e.target.value)} className={`${inputCls} font-mono`} placeholder="3" />
-              </Field>
-              <span className={`px-3 py-2 rounded-full text-[12px] font-semibold shrink-0 ${status.cls}`}>{status.label}</span>
+            <div className="grid grid-cols-2 gap-3">
+              <label className={labelCls}>Quantité<input inputMode="numeric" value={form.totalStock} onChange={e => set('totalStock', e.target.value.replace(/[^\d-]/g, '').slice(0, 6))} placeholder="Pas comptée" className={inputCls} /></label>
+              <label className={labelCls}>Prévenir à partir de<input inputMode="numeric" value={form.lowStockThreshold} onChange={e => set('lowStockThreshold', e.target.value.replace(/\D/g, '').slice(0, 4))} className={inputCls} /></label>
             </div>
           </Section>
         )}
 
-        {/* SECTION 5b — Vente en gros */}
-        <Section title="Vente en gros">
-          <Toggle checked={form.bulkOffersEnabled} onChange={v => set('bulkOffersEnabled', v)} label="Proposer la vente en gros" />
-          {form.bulkOffersEnabled && (
-            <div className="flex flex-col gap-3">
-              {form.bulkOffers.map((lot, idx) => {
-                const quantity = parseInt(lot.quantity) || 0;
-                const price = parseFloat(lot.price) || 0;
-                const unitPrice = quantity > 0 ? price / quantity : 0;
-                const baseSell = parseFloat(form.basePriceSell) || 0;
-                const savingsPercent = baseSell > 0 && unitPrice > 0 ? Math.max(0, Math.round((1 - unitPrice / baseSell) * 100)) : 0;
-                return (
-                  <div key={idx} className="flex flex-wrap items-end gap-3 bg-gray-50 border border-gray-200 rounded-xl p-3">
-                    <Dropzone src={lot.image} onFile={f => handleBulkOfferImage(idx, f)} onRemove={() => updateBulkOffer(idx, 'image', '')} />
-                    <Field label="Nom du lot">
-                      <input value={lot.name} onChange={e => updateBulkOffer(idx, 'name', e.target.value)} className={inputCls} placeholder="Ex: Boîte de 50" />
-                    </Field>
-                    <Field label="Code (caisse)">
-                      <input value={lot.code || ''} onChange={e => updateBulkOffer(idx, 'code', e.target.value)} className={`${inputCls} font-mono w-28`} placeholder="bic50" />
-                    </Field>
-                    <Field label="Quantité">
-                      <input type="number" value={lot.quantity} onChange={e => updateBulkOffer(idx, 'quantity', e.target.value)} className={`${inputCls} font-mono w-20`} placeholder="50" />
-                    </Field>
-                    <Field label="Prix du lot (DH)">
-                      <input type="number" value={lot.price} onChange={e => updateBulkOffer(idx, 'price', e.target.value)} className={`${inputCls} font-mono w-24`} placeholder="75.00" />
-                    </Field>
-                    <Field label="Prix unitaire">
-                      <div className={`${inputCls} font-mono bg-gray-100 text-gray-500`}>{unitPrice ? `${unitPrice.toFixed(2)} DH` : '—'}</div>
-                    </Field>
-                    <Field label="Économie">
-                      <div className={`${inputCls} font-mono bg-gray-100 text-gray-500`}>{savingsPercent > 0 ? `-${savingsPercent}%` : '—'}</div>
-                    </Field>
-                    <button type="button" onClick={() => removeBulkOffer(idx)} className="w-9 h-9 rounded-lg border border-gray-200 text-gray-400 hover:text-[#ef4444] hover:border-[#ef4444] flex items-center justify-center shrink-0">
-                      <X size={15} />
-                    </button>
-                  </div>
-                );
-              })}
-              <button type="button" onClick={addBulkOffer} className="self-start flex items-center gap-1 text-[12px] font-semibold text-[#2563eb] hover:underline">
-                <Plus size={12} /> Ajouter un lot
-              </button>
-            </div>
-          )}
+        <Section title="Vente en gros" id="gros" startOpen={section === 'gros'} summary={form.bulkOffersEnabled && form.bulkOffers.length ? form.bulkOffers.map(l => `${l.name || `Lot de ${l.quantity}`} ${formatPrice(num(l.price))}`).join(', ') : 'Boîte de 50, paquet de 10...'}>
+          {form.bulkOffersEnabled && form.bulkOffers.map((lot, idx) => {
+            const quantity = parseInt(lot.quantity) || 0;
+            const unit = quantity > 0 ? num(lot.price) / quantity : 0;
+            return (
+              <div key={idx} className="bg-[#F3F6FB] rounded-2xl p-3.5 flex flex-col gap-3">
+                <div className="flex items-end gap-2">
+                  <label className={`${labelCls} flex-1 min-w-0`}>Nom<input value={lot.name} onChange={e => updateBulkOffer(idx, 'name', e.target.value)} placeholder={quantity ? `Lot de ${quantity}` : 'Boîte de 50'} className={small} /></label>
+                  <button type="button" onClick={() => removeBulkOffer(idx)} aria-label="Enlever ce lot" className="press w-[52px] h-[52px] shrink-0 rounded-xl bg-white text-[#B3261E] grid place-items-center"><X size={20} /></button>
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <label className={labelCls}>Quantité<input inputMode="numeric" value={lot.quantity} onChange={e => updateBulkOffer(idx, 'quantity', e.target.value.replace(/\D/g, '').slice(0, 5))} className={small} /></label>
+                  <label className={labelCls}>Prix (DH)<input inputMode="decimal" value={comma(lot.price)} onChange={e => updateBulkOffer(idx, 'price', digits(e.target.value))} className={small} /></label>
+                  <label className={labelCls}>Remise %<PercentInput label={`Remise lot ${idx + 1}`} value={base > 0 && unit > 0 ? (1 - unit / base) * 100 : 0} onChange={n => { if (quantity && base) updateBulkOffer(idx, 'price', comma(Math.round(quantity * base * (100 - n)) / 100)); }} className={small} /></label>
+                </div>
+                <div className="flex items-end gap-2.5">
+                  <label className={`${labelCls} flex-1 min-w-0`}>Code de la boîte<span className="flex items-center gap-2"><input value={lot.code || ''} onChange={e => updateBulkOffer(idx, 'code', e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} placeholder="Facultatif" autoCapitalize="off" autoComplete="off" className={small} /><ScanButton onCode={v => updateBulkOffer(idx, 'code', v)} /></span></label>
+                  <div className="w-[84px] shrink-0"><Dropzone src={lot.image} onFile={f => handleBulkOfferImage(idx, f)} onRemove={() => updateBulkOffer(idx, 'image', '')} /></div>
+                </div>
+                {unit > 0 && <p className={`text-[16px] font-extrabold ${base > 0 && unit > base ? 'text-[#B3261E]' : 'text-[#52617A]'}`}>{formatPrice(unit)} la pièce{base > 0 && unit > base ? ', plus cher que le prix normal' : ''}</p>}
+              </div>
+            );
+          })}
+          <button type="button" onClick={() => { if (!form.bulkOffersEnabled) set('bulkOffersEnabled', true); if (form.bulkOffersEnabled || !form.bulkOffers.length) addBulkOffer(); }} className="press h-[52px] rounded-xl border border-[#C9D5E8] text-[16px] font-extrabold flex items-center justify-center gap-2"><Plus size={20} /> {form.bulkOffersEnabled || !form.bulkOffers.length ? 'Ajouter une boîte ou un lot' : 'Remettre les lots'}</button>
         </Section>
 
-        {/* SECTION 6 — Variantes */}
-        <Section title="Variantes">
-          <Toggle checked={form.hasVariants} onChange={v => set('hasVariants', v)} label="Ce produit a des variantes" />
+        <Section title="Couleurs et tailles" id="couleurs" startOpen={section === 'couleurs'} summary={form.hasVariants && combos.length ? combos.map(c => c.key).join(', ') : 'Aucune'}>
+          <Toggle checked={form.hasVariants} onChange={v => setForm(f => ({ ...f, hasVariants: v, variantTypes: v && !f.variantTypes.length ? ['Couleur'] : f.variantTypes }))} label="Ce produit existe en plusieurs couleurs ou tailles" />
           {form.hasVariants && (
             <>
-              <Field label="Types de variante">
-                <div className="flex flex-wrap gap-2 items-center">
-                  {VARIANT_TYPE_PRESETS.map(t => (
-                    <Pill key={t} active={form.variantTypes.includes(t)} onClick={() => toggleVariantType(t)}>{t}</Pill>
-                  ))}
-                  {form.variantTypes.filter(t => !VARIANT_TYPE_PRESETS.includes(t)).map(t => (
-                    <Pill key={t} active onClick={() => toggleVariantType(t)}>{t}</Pill>
-                  ))}
-                  {showCustomVariantType ? (
-                    <div className="flex gap-1.5">
-                      <input value={newVariantTypeName} onChange={e => setNewVariantTypeName(e.target.value)} onKeyDown={e => e.key === 'Enter' && addCustomVariantType()} className="bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5 text-[13px] text-[#1a1a2e] outline-none w-32" placeholder="Nom du type" autoFocus />
-                      <button onClick={addCustomVariantType} className="px-2.5 rounded-lg bg-[#22c55e] text-white text-[12px] font-semibold">OK</button>
-                    </div>
-                  ) : (
-                    <button type="button" onClick={() => setShowCustomVariantType(true)} className="flex items-center gap-1 text-[12px] font-semibold text-[#2563eb] hover:underline"><Plus size={12} /> Type personnalisé</button>
-                  )}
-                </div>
-              </Field>
-
+              <div className="flex flex-wrap gap-2 items-center">
+                {VARIANT_TYPE_PRESETS.map(t => <Pill key={t} active={form.variantTypes.includes(t)} onClick={() => toggleVariantType(t)}>{t}</Pill>)}
+                {form.variantTypes.filter(t => !VARIANT_TYPE_PRESETS.includes(t)).map(t => <Pill key={t} active onClick={() => toggleVariantType(t)}>{t}</Pill>)}
+                {showCustomVariantType
+                  ? <input autoFocus value={newVariantTypeName} onChange={e => setNewVariantTypeName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustomVariantType(); } }} onBlur={addCustomVariantType} placeholder="Ex. Réglure" aria-label="Autre type" className="h-11 w-36 rounded-xl border border-[#C9D5E8] px-3 text-[16px] font-bold outline-none" />
+                  : <button type="button" onClick={() => setShowCustomVariantType(true)} className="press min-h-11 px-2 text-[15px] font-extrabold text-[#0D47A1] underline">+ Autre</button>}
+              </div>
               {form.variantTypes.map(type => (
-                <Field key={type} label={`Options — ${type}`}>
-                  <ChipInput
-                    values={form.variantOptions[type] || []}
-                    onAdd={v => addVariantOption(type, v)}
-                    onRemove={i => removeVariantOption(type, i)}
-                    placeholder={`Ajouter une option ${type.toLowerCase()}...`}
-                  />
-                  {type.toLowerCase() === 'couleur' && (form.variantOptions[type] || []).length > 0 && (
-                    <div className="flex flex-wrap gap-3 mt-2">
-                      {form.variantOptions[type].map((opt, i) => (
-                        <label key={i} className="flex items-center gap-1.5 text-[12px] text-gray-500">
-                          {opt}
-                          <input type="color" value={form.variantOptionColors[opt] || '#cccccc'} onChange={e => setVariantOptionColor(opt, e.target.value)} className="w-6 h-6 rounded border border-gray-200 cursor-pointer" />
-                        </label>
-                      ))}
+                <Field key={type} label={type}>
+                  <ChipInput values={form.variantOptions[type] || []} onAdd={v => { if (!(form.variantOptions[type] || []).includes(v)) addVariantOption(type, v); }} onRemove={i => removeVariantOption(type, i)} label={type} placeholder={type === colorType ? 'Autre couleur, puis Entrée' : 'Ex. A4, puis Entrée'} />
+                  {type === colorType && (
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      {Object.keys(COLORS).filter(c => !(form.variantOptions[type] || []).includes(c)).map(c => <button type="button" key={c} onClick={() => { addVariantOption(type, c); setVariantOptionColor(c, COLORS[c]); }} className="press min-h-11 px-3 rounded-xl bg-[#F3F6FB] text-[15px] font-extrabold flex items-center gap-2"><span className="w-5 h-5 rounded-full border border-[#C9D5E8]" style={{ background: COLORS[c] }} />{c}</button>)}
                     </div>
                   )}
                 </Field>
               ))}
-
-              {combos.length > 0 && (
-                <div className="overflow-x-auto -mx-1">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
-                        <th className="text-left p-2">Variante</th>
-                        <th className="text-left p-2 w-16">Image</th>
-                        <th className="text-right p-2">Prix vente</th>
-                        {isAdmin && <th className="text-right p-2">Prix achat</th>}
-                        <th className="text-right p-2">Stock</th>
-                        <th className="text-left p-2">Code-barre</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {combos.map(c => {
-                        const row = variantRows[c.key] || {};
-                        return (
-                          <tr key={c.key} className="border-t border-gray-100">
-                            <td className="p-2 text-[13px] text-[#1a1a2e] font-medium">{c.key}</td>
-                            <td className="p-2">
-                              <Dropzone src={row.image} onFile={f => handleVariantImage(c.key, f)} onRemove={() => updateVariantRow(c.key, 'image', '')} />
-                            </td>
-                            <td className="p-2">
-                              <input type="number" value={row.priceSell ?? ''} onChange={e => updateVariantRow(c.key, 'priceSell', e.target.value)} className="w-20 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1.5 font-mono text-[12px] text-right text-[#1a1a2e] outline-none focus:border-[#F5A623]" placeholder="0.00" />
-                            </td>
-                            {isAdmin && (
-                              <td className="p-2">
-                                <input type="number" value={row.priceCost ?? ''} onChange={e => updateVariantRow(c.key, 'priceCost', e.target.value)} className="w-20 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1.5 font-mono text-[12px] text-right text-[#1a1a2e] outline-none focus:border-[#F5A623]" placeholder="0.00" />
-                              </td>
-                            )}
-                            <td className="p-2">
-                              {sharedStock ? <span className="block text-right text-[12px] text-gray-500">au total</span> : <input type="number" value={row.stock ?? ''} onChange={e => updateVariantRow(c.key, 'stock', e.target.value)} className="w-16 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1.5 font-mono text-[12px] text-right text-[#1a1a2e] outline-none focus:border-[#F5A623]" placeholder="0" />}
-                            </td>
-                            <td className="p-2">
-                              <input value={row.barcode ?? ''} onChange={e => updateVariantRow(c.key, 'barcode', e.target.value)} className="w-28 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1.5 font-mono text-[12px] text-[#1a1a2e] outline-none focus:border-[#F5A623]" placeholder="Code-barre" />
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              {combos.length > 1 && base > 0 && combos.some(c => num(variantRows[c.key]?.priceSell) !== base) && <button type="button" onClick={() => everywhere('priceSell', form.basePriceSell)} className="press self-start min-h-11 px-4 rounded-xl bg-[#EAF0FA] text-[#0D47A1] text-[16px] font-extrabold">Mettre {formatPrice(base)} partout</button>}
+              {combos.map(c => {
+                const row = variantRows[c.key] || {};
+                const color = c.options[colorType];
+                return (
+                  <div key={c.key} className="bg-[#F3F6FB] rounded-2xl p-3.5 flex flex-col gap-3">
+                    <div className="flex items-center gap-3">
+                      {colorType && <input type="color" value={form.variantOptionColors[color] || COLORS[color] || '#cccccc'} onChange={e => setVariantOptionColor(color, e.target.value)} aria-label={`Couleur ${color}`} className="w-11 h-11 shrink-0 rounded-xl border border-[#C9D5E8] bg-white p-1" />}
+                      <span className="flex-1 min-w-0 text-[18px] font-black"><bdi>{c.key}</bdi></span>
+                      <div className="w-[84px] shrink-0 [&>div]:h-16"><Dropzone src={row.image} onFile={f => handleVariantImage(c.key, f)} onRemove={() => updateVariantRow(c.key, 'image', '')} /></div>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <label className={labelCls}>Vente<input inputMode="decimal" value={comma(row.priceSell)} onChange={e => updateVariantRow(c.key, 'priceSell', digits(e.target.value))} aria-label={`Prix ${c.key}`} className={small} /></label>
+                      {isAdmin && <label className={labelCls}>Achat<input inputMode="decimal" value={comma(row.priceCost)} onChange={e => updateVariantRow(c.key, 'priceCost', digits(e.target.value))} aria-label={`Achat ${c.key}`} className={small} /></label>}
+                      {sharedStock ? <span className="self-end pb-3 text-[15px] font-bold text-[#52617A]">Stock compté au total</span> : <label className={labelCls}>Stock<input inputMode="numeric" value={row.stock ?? ''} onChange={e => updateVariantRow(c.key, 'stock', e.target.value.replace(/[^\d-]/g, '').slice(0, 6))} aria-label={`Stock ${c.key}`} className={small} /></label>}
+                    </div>
+                    <label className={labelCls}>Code-barres, s'il est différent<span className="flex items-center gap-2"><input value={row.barcode ?? ''} onChange={e => updateVariantRow(c.key, 'barcode', e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} aria-label={`Code ${c.key}`} autoComplete="off" className={small} /><ScanButton onCode={v => updateVariantRow(c.key, 'barcode', v)} /></span></label>
+                  </div>
+                );
+              })}
             </>
           )}
         </Section>
 
-        {/* SECTION 7 — Manuel scolaire */}
-        {form.type === 'manuel' && (
-          <Section title="Manuel scolaire">
-            <div className="flex gap-4">
-              <Field label="Niveau">
-                <select
-                  value={form.manuelInfo.level}
-                  onChange={e => setForm(f => ({ ...f, manuelInfo: { ...f.manuelInfo, level: e.target.value, grade: '' } }))}
-                  className={inputCls}
-                >
-                  <option value="">Sélectionner...</option>
-                  {MANUEL_NIVEAUX.map(n => <option key={n} value={n}>{n}</option>)}
-                </select>
-              </Field>
-              <Field label="Classe">
-                {form.manuelInfo.level === 'Supérieur' ? (
-                  <input value={form.manuelInfo.grade} onChange={e => setNested('manuelInfo', 'grade', e.target.value)} className={inputCls} placeholder="Ex: Licence 2 Économie" />
-                ) : (
-                  <select value={form.manuelInfo.grade} onChange={e => setNested('manuelInfo', 'grade', e.target.value)} disabled={!form.manuelInfo.level} className={`${inputCls} disabled:opacity-50`}>
-                    <option value="">Sélectionner...</option>
-                    {(MANUEL_CLASSES[form.manuelInfo.level] || []).map(g => <option key={g} value={g}>{g}</option>)}
-                  </select>
-                )}
-              </Field>
+        <Section title="Promotion et badge" id="promo" startOpen={section === 'promo'} summary={[form.promo.enabled && `Promo ${formatPrice(num(form.promo.promoPrice))}`, BADGES.find(b => b.v && b.v === form.badge)?.l, form.isFeatured && "Page d'accueil"].filter(Boolean).join(', ') || 'Aucun'}>
+          <Toggle checked={form.promo.enabled} onChange={v => setNested('promo', 'enabled', v)} label="En promotion sur le site" />
+          {form.promo.enabled && (
+            <div className="grid grid-cols-2 gap-3">
+              <label className={labelCls}>Remise %<PercentInput label="Remise promo" value={base > 0 && num(form.promo.promoPrice) > 0 ? (1 - num(form.promo.promoPrice) / base) * 100 : 0} onChange={n => { if (base) setNested('promo', 'promoPrice', comma(Math.round(base * (100 - n)) / 100)); }} className={inputCls} /></label>
+              <label className={labelCls}>Prix promo (DH)<input inputMode="decimal" value={comma(form.promo.promoPrice)} onChange={e => setNested('promo', 'promoPrice', digits(e.target.value))} className={inputCls} /></label>
+              <label className={labelCls}>Du<input type="date" value={form.promo.startDate || ''} onChange={e => setNested('promo', 'startDate', e.target.value)} className={small} /></label>
+              <label className={labelCls}>Au<input type="date" value={form.promo.endDate || ''} onChange={e => setNested('promo', 'endDate', e.target.value)} className={small} /></label>
             </div>
-            <div className="flex gap-4">
-              <Field label="Matière">
-                <select value={form.manuelInfo.subject} onChange={e => setNested('manuelInfo', 'subject', e.target.value)} className={inputCls}>
-                  <option value="">Sélectionner...</option>
-                  {MANUEL_MATIERES.map(m => <option key={m} value={m}>{m}</option>)}
-                </select>
-              </Field>
-              <Field label="Éditeur">
-                <input value={form.manuelInfo.edition} onChange={e => setNested('manuelInfo', 'edition', e.target.value)} className={inputCls} placeholder="Ex: Nadia Edition" />
-              </Field>
-              <Field label="Année scolaire">
-                <input value={form.manuelInfo.year} onChange={e => setNested('manuelInfo', 'year', e.target.value)} className={inputCls} placeholder="2025-2026" />
-              </Field>
-            </div>
-          </Section>
-        )}
+          )}
+          <Field label="Badge sur la photo"><div className="flex flex-wrap gap-2">{BADGES.map(b => <Pill key={b.l} active={(form.badge === 'promo' ? null : form.badge) === b.v} onClick={() => set('badge', b.v)}>{b.l}</Pill>)}</div></Field>
+          <Toggle checked={form.isFeatured} onChange={v => set('isFeatured', v)} label="Montrer sur la page d'accueil" />
+        </Section>
 
         {/* SECTION 7b — Livre */}
         {isBookCategory && (
-          <Section title="Livre">
-            <div className="flex gap-4">
+          <Section title="Livre" id="livre" summary={[form.bookInfo.author, form.bookInfo.publisher].filter(Boolean).join(', ') || 'Auteur, maison d\'édition, genre'} startOpen={section === 'livre'}>
+            <div className="grid sm:grid-cols-2 gap-4">
               <Field label="Auteur">
                 <input
                   value={form.bookInfo.author}
@@ -1097,20 +854,20 @@ export default function ProductForm() {
                 />
               </Field>
             </div>
-            <div className="flex gap-4">
+            <div className="grid sm:grid-cols-2 gap-4">
               <Field label="Genre(s)">
                 <div className="flex flex-col gap-2">
                   {form.bookInfo.genres.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {form.bookInfo.genres.map(g => (
-                        <span key={g} className="inline-flex items-center gap-1 bg-[#eff6ff] text-[#2563eb] text-[12px] font-medium px-2.5 py-1 rounded-full">
+                        <span key={g} className="inline-flex items-center bg-[#EAF0FA] text-[#14213D] text-[16px] font-extrabold pl-3 rounded-xl">
                           {g}
                           <button
                             type="button"
                             onClick={() => setNested('bookInfo', 'genres', form.bookInfo.genres.filter(x => x !== g))}
-                            className="ml-0.5 hover:text-[#1d4ed8] flex items-center"
+                            aria-label={`Enlever ${g}`} className="press w-10 h-10 grid place-items-center text-[#52617A]"
                           >
-                            <X size={10} />
+                            <X size={17} />
                           </button>
                         </span>
                       ))}
@@ -1131,7 +888,7 @@ export default function ProductForm() {
                             key={g.fr}
                             type="button"
                             onMouseDown={e => { e.preventDefault(); addGenreChip(g.fr); }}
-                            className="w-full text-left px-3 py-2 text-[13px] text-[#1a1a2e] hover:bg-gray-50"
+                            className="w-full text-left px-4 min-h-11 text-[16px] font-bold text-[#1a1a2e] hover:bg-gray-50"
                           >
                             {g.fr}
                           </button>
@@ -1140,13 +897,13 @@ export default function ProductForm() {
                           <button
                             type="button"
                             onMouseDown={e => { e.preventDefault(); handleCreateAndAddGenre(); }}
-                            className="w-full text-left px-3 py-2 text-[13px] text-[#2563eb] font-semibold hover:bg-[#eff6ff] flex items-center gap-1.5 border-t border-gray-100"
+                            className="w-full text-left px-4 min-h-11 text-[16px] font-bold text-[#2563eb] font-semibold hover:bg-[#eff6ff] flex items-center gap-1.5 border-t border-gray-100"
                           >
                             <Plus size={12} /> Créer "{genreSearch.trim()}"
                           </button>
                         )}
                         {filteredBookGenres.length === 0 && !genreSearch.trim() && (
-                          <div className="px-3 py-2.5 text-[12px] text-gray-400">Tous les genres sont sélectionnés</div>
+                          <div className="px-3 py-2.5 text-[15px] font-bold text-[#52617A]">Tous les genres sont sélectionnés</div>
                         )}
                       </div>
                     )}
@@ -1164,7 +921,7 @@ export default function ProductForm() {
                   type="number"
                   value={form.bookInfo.pages}
                   onChange={e => setNested('bookInfo', 'pages', e.target.value)}
-                  className={`${inputCls} font-mono`}
+                  className={`${inputCls}`}
                   placeholder="320"
                 />
               </Field>
@@ -1173,28 +930,19 @@ export default function ProductForm() {
               <input
                 value={form.bookInfo.isbn}
                 onChange={e => setNested('bookInfo', 'isbn', e.target.value)}
-                className={`${inputCls} font-mono`}
+                className={`${inputCls}`}
                 placeholder="978-..."
               />
             </Field>
           </Section>
         )}
 
-        {/* SECTION 8 — Visibilité et mise en avant */}
-        <Section title="Visibilité et mise en avant">
-          <Field label="Badge">
-            <div className="flex gap-2">
-              {BADGES.map(b => (
-                <Pill key={b.l} active={form.badge === b.v} onClick={() => set('badge', b.v)}>{b.l}</Pill>
-              ))}
-            </div>
-          </Field>
-          <Toggle checked={form.isFeatured} onChange={v => set('isFeatured', v)} label="Produit en vedette" />
-          <Toggle checked={form.isVisible} onChange={v => set('isVisible', v)} label="Visible sur le site" />
+        <Section title="Description" id="description" summary={form.shortDescription || 'Vide'}>
+          <textarea dir="auto" aria-label="Description" value={form.shortDescription} onChange={e => set('shortDescription', e.target.value)} className={`${inputCls} !h-28 py-3 resize-none`} />
         </Section>
 
         {/* SECTION 9 — Produits associés */}
-        <Section title="Produits associés">
+        <Section title="Produits liés" id="lies" summary={form.setParts.length + form.relatedProductIds.length + form.frequentlyBoughtWith.length ? `${form.setParts.length + form.relatedProductIds.length + form.frequentlyBoughtWith.length} produits` : 'Aucun'}>
           <Field label="Pack de livres : les livres qu'il contient">
             <ProductPicker
               allProducts={products}
@@ -1205,7 +953,7 @@ export default function ProductForm() {
               placeholder="Rechercher un livre du pack..."
             />
           </Field>
-          <Field label="Produits liés">
+          <Field label="Montrer aussi sur le site">
             <ProductPicker
               allProducts={products}
               excludeId={productId}
@@ -1229,32 +977,19 @@ export default function ProductForm() {
       </div>
       </div>
 
-      {/* ═══ Bottom bar ═══ */}
-      <div className="shrink-0 bg-white border-t border-gray-200 px-6 py-4 flex items-center justify-end gap-3">
-        {!isEditing && draftSavedFlash && (
-          <span className="flex items-center gap-1 text-[12px] text-[#22c55e] font-medium mr-auto">
-            <Check size={13} /> Brouillon sauvegardé
-          </span>
-        )}
-        <button onClick={handleCancelClick} className="px-5 py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[14px] hover:bg-gray-50 transition-colors">
-          Annuler
-        </button>
-        <button onClick={handleSave} disabled={saving} className="px-6 py-2.5 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-semibold text-[14px] transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
-          {saving ? 'Enregistrement...' : 'Sauvegarder'}
-        </button>
+      <div className="shrink-0 bg-white border-t border-[#E4EAF4] px-3.5 py-3 md:px-8">
+        <div className="max-w-[760px] mx-auto flex items-center gap-2.5">
+          {!isEditing && draftSavedFlash && <span className="hidden sm:flex items-center gap-1 text-[15px] text-[#1B6B3A] font-extrabold"><Check size={17} /> Brouillon gardé</span>}
+          <button onClick={handleCancelClick} className="press h-14 px-5 ml-auto rounded-2xl border border-[#C9D5E8] text-[17px] font-extrabold">Annuler</button>
+          <button onClick={handleSave} disabled={saving} className="press h-14 px-8 flex-1 sm:flex-none rounded-2xl bg-[#FFC107] text-[18px] font-black disabled:opacity-50">{saving ? 'Un instant...' : 'Enregistrer'}</button>
+        </div>
       </div>
 
       {showCancelConfirm && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50" onClick={() => setShowCancelConfirm(false)}>
-          <div className="bg-white rounded-2xl p-7 w-[380px]" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-bold text-[#1a1a2e] mb-3">Voulez-vous sauvegarder ce brouillon ?</h3>
-            <p className="text-sm text-gray-500 mb-6">Vous pourrez reprendre ce produit la prochaine fois que vous ouvrirez le formulaire d'ajout.</p>
-            <div className="flex gap-3">
-              <button onClick={() => { localStorage.removeItem(PRODUCT_DRAFT_KEY); setShowCancelConfirm(false); navigate('/admin/produits'); }} className="flex-1 py-2.5 rounded-lg border border-gray-300 text-[#1a1a2e] font-medium text-[13px] hover:bg-gray-50 transition-colors">Non</button>
-              <button onClick={() => { setShowCancelConfirm(false); navigate('/admin/produits'); }} className="flex-1 py-2.5 rounded-lg bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-medium text-[13px] transition-colors">Oui</button>
-            </div>
-          </div>
-        </div>
+        <Sheet title="Garder ce que vous avez tapé ?" onClose={() => setShowCancelConfirm(false)}>
+          <button onClick={() => navigate('/admin/produits')} className="press h-14 rounded-2xl bg-[#FFC107] text-[18px] font-black">Garder pour plus tard</button>
+          <button onClick={() => { localStorage.removeItem(PRODUCT_DRAFT_KEY); draftOffRef.current = true; navigate('/admin/produits'); }} className="press h-14 rounded-2xl border border-[#C9D5E8] text-[17px] font-extrabold text-[#B3261E]">Effacer</button>
+        </Sheet>
       )}
     </div>
   );

@@ -1,13 +1,12 @@
 import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { collection, doc, getDocs, query, where } from 'firebase/firestore';
-import { Camera } from 'lucide-react';
+import { Camera, ChevronRight } from 'lucide-react';
 import { db } from '../../firebase';
 import { useAuth } from '../../context/AuthContext';
 import { usePacks } from '../../hooks/usePacks';
 import { useProducts } from '../../hooks/useProducts';
 import { bagCode } from '../../lib/bags';
-import { productCodes } from '../../lib/codes';
 import { formatPrice } from '../../lib/pricing';
 import { guessProduct, hasNoShelf, newProduct, pricePlan, shelf as shelfData, similarNames, slugOf, toNumber } from '../../lib/productSmart';
 import { shrinkImage } from '../../lib/shrinkImage';
@@ -18,18 +17,19 @@ import { fieldCls, labelCls } from '../caisse/styles';
 import ScanButton from '../ScanButton';
 import Thumb from '../Thumb';
 import { useToast } from '../Toast';
+import PriceFields from './PriceFields';
 import PriceHistory from './PriceHistory';
 import ShelfFields from './ShelfFields';
 import { NO_SHELF, shelfOfProduct, useShelfText } from '../../hooks/useShelfText';
 
-const digits = v => v.replace(/[^\d.,]/g, '').slice(0, 9);
+const typedPrice = n => (n ? String(n).replace('.', ',') : '');
 const isBarcode = c => /^\d{8,}$/.test(c);
 
 // One sheet for both: a new product in a few seconds, and the quick changes of
 // an old one. The full form keeps everything else.
 export default function ProductSheet({ product, start = {}, stay = true, onClose, onOpen, onSaved }) {
   const { isAdmin } = useAuth();
-  const { products, variantBarcodeIndex, findCode, getCost, costsLoaded, createProducts, updateProductFull, savePrices, updateMany, deleteProduct } = useProducts();
+  const { products, variantBarcodeIndex, findCode, getCost, getSupplierPrice, costsLoaded, createProducts, updateProductFull, savePrices, updateMany, deleteProduct } = useProducts();
   const { packs } = usePacks();
   const toast = useToast();
   const navigate = useNavigate();
@@ -41,9 +41,12 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
   const costBefore = product && isAdmin ? getCost(product) : 0;
 
   const [name, setName] = useState(product?.name || start.name || '');
-  const [code, setCode] = useState(start.code || '');
-  const [price, setPrice] = useState(product?.basePriceSell ? String(product.basePriceSell) : '');
-  const [cost, setCost] = useState(costBefore ? String(costBefore) : '');
+  const [code, setCode] = useState(product ? product.barcode || '' : isBarcode(start.code || '') ? start.code : '');
+  const [short, setShort] = useState(product ? product.codes?.[0] || '' : isBarcode(start.code || '') ? '' : start.code || '');
+  const [prices, setPrices] = useState(() => {
+    const from = product && isAdmin ? getSupplierPrice(product) : {};
+    return { price: typedPrice(product?.basePriceSell), list: typedPrice(from.listPrice), discount: typedPrice(from.discount), cost: typedPrice(costBefore) };
+  });
   const [quantity, setQuantity] = useState('');
   const [image, setImage] = useState(product?.mainImage || '');
   const [visible, setVisible] = useState(product ? product.isVisible !== false : true);
@@ -60,18 +63,18 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
   const alike = useMemo(() => (product && typed === product.name ? [] : similarNames(typed, products, product?.id)), [typed, products, product]);
   const place = chosen || (guess ? { ...NO_SHELF, ...guess } : NO_SHELF);
   const placed = place.manuel || place.categoryId;
-  const used = code.trim() && findCode(code.trim());
-  const taken = used && used.product.id !== product?.id ? used.product : null;
+  const others = [code, short].map(x => x.trim() && findCode(x.trim())?.product).filter(x => x && x.id !== product?.id);
+  const taken = others[0] || null;
   const twin = alike.find(a => a.same)?.product;
-  const p = toNumber(price);
-  const c = toNumber(cost);
+  const p = toNumber(prices.price);
+  const c = toNumber(prices.cost);
   const problem = !name.trim() ? 'Écrivez le nom' : taken ? 'Ce code est déjà pris' : p !== null && p > 99999 ? 'Ce prix est trop grand' : product?.basePriceSell > 0 && !mixed && !p ? 'Mettez un prix' : '';
 
   // A scanner ends with Enter: it goes to the next field, and saves from the last.
   function onKeyDown(e) {
     if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || e.target.type === 'file') return;
     const fields = [...formRef.current.querySelectorAll('input[data-step]')];
-    const next = fields[fields.indexOf(e.target) + 1];
+    const next = fields.find(x => e.target.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING);
     if (next) { e.preventDefault(); next.focus(); next.select?.(); }
   }
 
@@ -91,28 +94,31 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
     if (!navigator.onLine) { toast('Il faut internet pour enregistrer un produit', 'error'); return; }
     setBusy('save');
     const id = idRef.current;
+    const buy = { basePriceCost: c || 0, listPrice: toNumber(prices.list) || 0, discount: toNumber(prices.discount) || 0 };
     try {
       if (!product) {
         const q = quantity === '' ? null : parseInt(quantity, 10);
-        const data = newProduct({ name, code, price: p, quantity: q, image, isVisible: visible, ...place });
-        await createProducts([{ id, data, cost: isAdmin ? c || 0 : null, counted: q !== null }]);
+        const data = newProduct({ name, code, short, price: p, quantity: q, image, isVisible: visible, ...place });
+        await createProducts([{ id, data, cost: isAdmin ? buy : null, counted: q !== null }]);
         onSaved?.({ id, ...data });
         if (!stay) { onClose(); return; }
         // Ready for the next one.
         setMessage(`${name.trim()} ajouté`);
         idRef.current = doc(collection(db, 'products')).id;
-        setName(''); setCode(''); setPrice(''); setCost(''); setQuantity(''); setImage(''); setChosen(null); setTouched(false); setOpenShelf(false); setSure(false);
+        setName(''); setCode(''); setShort(''); setPrices({ price: '', list: '', discount: '', cost: '' }); setQuantity(''); setImage(''); setChosen(null); setTouched(false); setOpenShelf(false); setSure(false);
         setTimeout(() => formRef.current?.querySelector('input[data-step]')?.focus(), 0);
       } else {
-        const add = code.trim();
+        const codes = [short.trim(), ...(product.codes || []).slice(1)].filter(Boolean);
         const data = {
           ...(name.trim() !== product.name && { name: name.trim(), slug: slugOf(name) }),
-          ...(add && (isBarcode(add) && !product.barcode ? { barcode: add } : { codes: [...(product.codes || []), add] })),
+          ...(code.trim() !== (product.barcode || '') && { barcode: code.trim() }),
+          ...(codes.join('\n') !== (product.codes || []).join('\n') && { codes }),
           ...(image !== (product.mainImage || '') && { mainImage: image }),
           ...(visible !== (product.isVisible !== false) && { isVisible: visible }),
-          ...((touched || (hasNoShelf(product) && placed)) && { ...shelfData({ ...place, year: product.manuelInfo?.year || '' }), ...(product.isPack && !place.manuel && { type: 'pack' }) }),
+          ...((touched || (hasNoShelf(product) && placed)) && shelfData({ ...place, year: product.manuelInfo?.year || '' })),
         };
-        const newCost = isAdmin && costsLoaded && (c || 0) !== costBefore ? c || 0 : null;
+        const was = isAdmin && getSupplierPrice(product);
+        const newCost = isAdmin && costsLoaded && (buy.basePriceCost !== costBefore || buy.listPrice !== was.listPrice || buy.discount !== was.discount) ? buy : null;
         if (!mixed && (p || 0) !== (product.basePriceSell || 0)) await savePrices([pricePlan(product, variants, () => p || 0)]);
         if (newCost !== null) await updateProductFull(product.id, data, newCost);
         else if (Object.keys(data).length) await updateMany([{ id: product.id, data }]);
@@ -126,11 +132,11 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
     } finally { setBusy(''); }
   }
 
-  function more() {
-    if (product) { navigate(`/admin/produits/${product.id}`); return; }
-    const long = isBarcode(code.trim());
-    navigate('/admin/produits/nouveau', { state: { prefill: {
-      name, barcode: long ? code.trim() : '', codes: !long && code.trim() ? [code.trim()] : [], basePriceSell: price.replace(',', '.'), basePriceCost: cost.replace(',', '.'), totalStock: quantity, mainImage: image,
+  // The full form, open on one part. What was typed for a new product goes with it.
+  function more(section) {
+    if (product) { navigate(`/admin/produits/${product.id}`, { state: { section } }); return; }
+    navigate('/admin/produits/nouveau', { state: { section, prefill: {
+      name, barcode: code.trim(), codes: short.trim() ? [short.trim()] : [], basePriceSell: prices.price, basePriceCost: prices.cost, listPrice: prices.list, discount: prices.discount, totalStock: quantity, mainImage: image, isVisible: visible,
       type: place.manuel ? 'manuel' : 'standard', categoryId: place.manuel ? '' : place.categoryId, subcategoryId: place.manuel ? '' : place.subcategoryId,
       manuelInfo: { level: place.level, grade: place.grade, subject: place.subject, edition: place.edition, year: '' },
     } } });
@@ -157,6 +163,7 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
   }
 
   const level = product && stockLevel(product);
+  const lots = product?.bulkOffersEnabled !== false ? product?.bulkOffers || [] : [];
   return (
     <Sheet title={product ? 'Modifier' : 'Nouveau produit'} onClose={onClose} wide>
       {message && <p role="status" className="bg-[#E3F1E7] text-[#1B6B3A] rounded-xl px-4 py-3 text-[16px] font-extrabold"><bdi>{message}</bdi></p>}
@@ -167,13 +174,14 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
             {busy === 'image' && <span className="absolute inset-0 bg-white/80 grid place-items-center text-[14px] font-extrabold">Envoi...</span>}
             <input type="file" accept="image/*" onChange={pickImage} aria-label="Photo du produit" className="sr-only" />
           </label>
-          <div className="flex-1 min-w-0 flex flex-col gap-1 justify-end">
-            {product && productCodes(product).length > 0 && <p className="text-[15px] font-bold text-[#52617A] break-all">{productCodes(product).join(' · ')}</p>}
-            <label className={labelCls}>{product ? 'Ajouter un code' : 'Code-barres ou code court'}
-              <span className="flex items-center gap-2"><input data-step autoFocus={!product && !start.code} value={code} onChange={e => setCode(e.target.value)} placeholder={product ? '' : 'Scanner ou taper'} autoComplete="off" autoCapitalize="off" className={fieldCls} /><ScanButton onCode={setCode} /></span>
-            </label>
-          </div>
+          <label className={`${labelCls} flex-1 min-w-0 justify-end`}>Code-barres
+            <span className="flex items-center gap-2"><input data-step autoFocus={!product && !start.code} value={code} onChange={e => setCode(e.target.value)} placeholder="Scanner" autoComplete="off" autoCapitalize="off" className={fieldCls} /><ScanButton onCode={setCode} /></span>
+          </label>
         </div>
+        <label className={labelCls}>Code court, à taper à la caisse
+          <input value={short} onChange={e => setShort(e.target.value)} placeholder="Facultatif, ex. cca5" autoComplete="off" autoCapitalize="off" className={fieldCls} />
+          {product?.codes?.length > 1 && <span className="break-all">Aussi : {product.codes.slice(1).join(', ')}</span>}
+        </label>
         {taken && <div role="alert" className="bg-[#FBE3E1] rounded-xl pl-4 pr-2 py-2 flex items-center gap-3 text-[16px] font-extrabold text-[#8C1D18]"><span className="flex-1">Déjà le code de <bdi>{taken.name}</bdi></span><button type="button" onClick={() => onOpen(taken)} className="press h-11 px-4 rounded-xl bg-white text-[#14213D]">Ouvrir</button></div>}
         <label className={labelCls}>Nom<input data-step dir="auto" autoFocus={!!start.code} value={name} onChange={e => { setName(e.target.value); setSure(false); setMessage(''); }} autoComplete="off" className={fieldCls} /></label>
         {alike.length > 0 && (
@@ -182,13 +190,9 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
             {alike.map(({ product: a }) => <button type="button" key={a.id} onClick={() => onOpen(a)} className="press min-h-11 flex items-center justify-between gap-3 text-left text-[16px] font-bold"><bdi className="underline">{a.name}</bdi><span className="font-black tabular-nums shrink-0">{a.basePriceSell ? formatPrice(a.basePriceSell) : 'Sans prix'}</span></button>)}
           </div>
         )}
-        <div className={`grid gap-3 ${isAdmin ? 'grid-cols-2' : ''} ${!product && isAdmin ? 'sm:grid-cols-3' : !product ? 'grid-cols-2' : ''}`}>
-          {mixed ? <p className="text-[16px] font-bold self-end pb-3">Prix différent selon la couleur : ouvrez la fiche complète.</p>
-            : <label className={labelCls}>Prix de vente (DH)<input data-step inputMode="decimal" value={price} onChange={e => setPrice(digits(e.target.value))} autoFocus={!!product && !product.basePriceSell} className={fieldCls} /></label>}
-          {isAdmin && <label className={labelCls}>Prix d'achat (DH)<input data-step inputMode="decimal" value={cost} disabled={!!product && !costsLoaded} onChange={e => setCost(digits(e.target.value))} className={fieldCls} /></label>}
+        <PriceFields value={prices} onChange={setPrices} admin={isAdmin} ready={!product || costsLoaded} mixed={mixed} autoFocus={!!product && !product.basePriceSell}>
           {!product && <label className={labelCls}>Quantité en stock<input data-step inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 5))} placeholder="Pas comptée" className={fieldCls} /></label>}
-        </div>
-        {isAdmin && p > 0 && c > 0 && <p className={`text-[16px] font-extrabold -mt-1 ${p < c ? 'text-[#B3261E]' : 'text-[#52617A]'}`}>{p < c ? `Vous perdez ${formatPrice(c - p)} par article` : `Bénéfice ${formatPrice(p - c)} (${Math.round((p - c) / p * 100)}%)`}</p>}
+        </PriceFields>
         {product && (
           <div className="flex items-center gap-3 bg-[#F3F6FB] rounded-xl px-4 py-2">
             <span className="flex-1 text-[16px] font-bold text-[#52617A]">Stock <b className="text-[19px] font-black tabular-nums" style={{ color: level.color }}>{isCounted(product) ? product.totalStock ?? 0 : '?'}</b> {level.label}</span>
@@ -212,8 +216,21 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
           {busy === 'save' ? 'Un instant...' : twin && sure ? 'Enregistrer quand même' : product ? 'Enregistrer' : `Ajouter${!p && name.trim() ? ' sans prix' : ''}`}
         </button>
       </form>
+      <section>
+        <h3 className="text-[17px] font-black mb-1">Plus de détails</h3>
+        {[
+          ['gros', 'Vente en gros', lots.length ? lots.map(l => l.name || `${l.quantity} pièces`).join(', ') : 'Boîte, paquet de 10...'],
+          ['couleurs', 'Couleurs et tailles', variants.length ? variants.map(v => v.label).join(', ') : 'Aucune'],
+          ['promo', 'Promotion et badge', [product?.promo?.enabled && `Promo ${formatPrice(product.promo.promoPrice)}`, { nouveau: 'Nouveau', vedette: 'Vedette' }[product?.badge], product?.isFeatured && "Page d'accueil"].filter(Boolean).join(', ') || 'Aucun'],
+          ['marque', 'Marque et tags', [product?.brand, ...(product?.tags || [])].filter(Boolean).join(', ') || 'Aucun'],
+          ['', 'Fiche complète', 'Photos, description, produits liés'],
+        ].map(([key, title, value]) => (
+          <button key={title} type="button" onClick={() => more(key)} className="press w-full min-h-14 py-2 flex items-center gap-3 text-left border-t border-[#E4EAF4]">
+            <span className="flex-1 min-w-0"><span className="block text-[16px] font-extrabold">{title}</span><span className="block text-[14px] font-bold text-[#52617A] truncate"><bdi>{value}</bdi></span></span><ChevronRight size={20} className="shrink-0 text-[#52617A]" />
+          </button>
+        ))}
+      </section>
       <div className="flex flex-wrap gap-x-5">
-        <button onClick={more} className="press min-h-11 text-[16px] font-extrabold text-[#0D47A1] underline">{product ? 'Fiche complète' : 'Plus de détails'}</button>
         {product && <button onClick={() => navigate('/admin/produits/nouveau', { state: { duplicateFrom: product } })} className="press min-h-11 text-[16px] font-extrabold text-[#0D47A1] underline">Copier</button>}
         {product && isAdmin && <button disabled={!!busy} onClick={remove} className="press min-h-11 text-[16px] font-extrabold text-[#B3261E] ml-auto">Supprimer</button>}
       </div>

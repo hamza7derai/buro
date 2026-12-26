@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { X, Plus } from 'lucide-react';
 import { useBrands } from '../hooks/useBrands';
 
-const defaultComboboxCls = "w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 text-[14px] text-[#1a1a2e] outline-none focus:border-[#F5A623] transition-colors";
+const defaultComboboxCls = 'h-[52px] w-full rounded-xl border border-[#C9D5E8] bg-white px-4 text-[17px] font-bold text-[#14213D] placeholder:font-semibold placeholder:text-[#52617A] outline-none focus:border-[#0D47A1]';
 const defaultSelectCls = "bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm text-[#1a1a2e] outline-none focus:border-[#F5A623]";
 
 // Single-select brand picker backed by the shared /settings/brands list, so "BIC"
@@ -76,8 +76,8 @@ function BrandCombobox({ value, onChange, allowCreate, placeholder, className, b
     return (
       <div className="relative">
         <input value={value} readOnly className={`${inputCls} pr-9`} />
-        <button type="button" onClick={() => onChange('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#ef4444]">
-          <X size={14} />
+        <button type="button" onClick={() => onChange('')} className="absolute right-1 top-1/2 -translate-y-1/2 w-11 h-11 grid place-items-center text-[#52617A]" aria-label="Enlever la marque">
+          <X size={18} />
         </button>
       </div>
     );
@@ -99,7 +99,7 @@ function BrandCombobox({ value, onChange, allowCreate, placeholder, className, b
               key={b}
               type="button"
               onMouseDown={e => { e.preventDefault(); select(b); }}
-              className="w-full text-left px-3 py-2 text-[13px] text-[#1a1a2e] hover:bg-gray-50"
+              className="w-full text-left px-4 min-h-11 text-[16px] font-bold text-[#1a1a2e] hover:bg-gray-50"
             >
               {b}
             </button>
@@ -108,7 +108,7 @@ function BrandCombobox({ value, onChange, allowCreate, placeholder, className, b
             <button
               type="button"
               onMouseDown={e => { e.preventDefault(); createAndSelect(); }}
-              className="w-full text-left px-3 py-2 text-[13px] text-[#2563eb] font-semibold hover:bg-[#eff6ff] flex items-center gap-1.5 border-t border-gray-100"
+              className="w-full text-left px-4 min-h-11 text-[16px] font-bold text-[#2563eb] font-semibold hover:bg-[#eff6ff] flex items-center gap-1.5 border-t border-gray-100"
             >
               <Plus size={12} /> Créer "{search.trim()}"
             </button>

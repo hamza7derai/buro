@@ -119,7 +119,7 @@ A login has no rights until `/users/{uid}` holds a role. Rules are in `firestore
 | Packs, supplier orders, backup | ✅ | ❌ | ❌ |
 | Delete, refund | ✅ | ❌ | ❌ |
 
-**Buy prices never go on `/products` or its variants**, which are public. They live in `/productCosts/{productId}` (`basePriceCost`, `variants{variantId: cost}`), admin only. Read them with `getCost()` from `useProducts`. Don't save them on sales or drafts either.
+**Buy prices never go on `/products` or its variants**, which are public. They live in `/productCosts/{productId}` (`basePriceCost`, `variants{variantId: cost}`, `listPrice` and `discount` = the supplier's price and his % as on his invoice), admin only. Read them with `getCost()` from `useProducts`. Don't save them on sales or drafts either.
 
 ---
 
@@ -232,17 +232,8 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - "+ Ajouter" button opens full product form
 
 #### Add/Edit Product (`/admin/produits/nouveau` or `/admin/produits/:id`)
-- Full-page form with sections:
-  1. Informations générales: name, description, barcode (scannable), SKU, type selector (Standard/Manuel/Pack)
-  2. Média: main image upload, gallery upload, per-variant images
-  3. Catégorie: main category dropdown with inline "+ Créer", subcategory with inline "+ Créer", tags as chips, brand
-  4. Tarification: sell price, cost price (admin only), wholesale price, promo toggle (promo price, start/end dates)
-  5. Stock: current stock, min threshold
-  6. Variantes: toggle on/off, variant axes (couleur/taille/custom), variant combination table with: image, price, cost, stock, barcode per row
-  7. Manuel scolaire (if type=Manuel): level, grade, subject, edition, year dropdowns
-  8. Visibilité: badge selector, featured toggle, visible toggle
-  9. Produits liés: search+add related, search+add frequently-bought-with
-- Sticky bottom bar: Annuler + Sauvegarder
+- Always open: name, codes, photos, prices, category (or manuel), brand, tags, stock. Folded, with a one-line summary: vente en gros (boxes), couleurs et tailles, promotion et badge, livre, description, produits liés.
+- Opened from the short form on one part with `state.section`; what was typed there comes in `state.prefill`.
 
 #### Clients (`/admin/clients`)
 - Client list with search, filter pills (Tous/Particuliers/Entreprises)
@@ -333,7 +324,10 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Lists to fix (`VIEWS`): no price, code, photo, category, duplicates, sold under the buy price. The list is fixed when the filter changes, so a corrected row stays in place, in green.
 - Sell prices are changed only with `savePrices(pricePlan(...))` or the full form: both write `/priceChanges` (never edited) in the same batch. A product with colors is sold at the price of each color, so they change too. Box prices don't.
 - `products.dupOk` = keys of duplicate groups someone said are different articles. A product used in a pack, an open bag or a book set can't be deleted.
-- `code` typed: 8 digits or more goes in `barcode`, otherwise in `codes`.
+- `code` typed: 8 digits or more goes in `barcode`, otherwise in `codes`. Both work the same everywhere; one is enough.
+- Prices are typed as on a supplier's invoice (`PriceFields`): his price − his discount = buy price (`buyPrice()`), then the sell price, or buy price + %.
+- Two kinds only: product and manuel. Packs have their own page. `sku` and `basePriceWholesale` are old fields: not shown any more; an old `sku` becomes a short code when the full form is saved.
+- `badge` (`nouveau`, `vedette`) shows on the photo on the site; an active promotion shows its % instead. Promotions apply on the site only, not at the caisse.
 
 ## Caisse
 - Each computer has a desk number (1, 2, 3) kept in its browser (`src/lib/desk.js`). It is printed large on its tickets. The seller's name is saved on the sale, never printed.

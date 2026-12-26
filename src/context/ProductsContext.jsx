@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { db } from '../firebase';
 import { useAuth } from './AuthContext';
-import { resolveCost } from '../lib/productCosts';
+import { resolveCost, supplierPrice } from '../lib/productCosts';
 import { applyStock, setCounted } from '../lib/stockMoves';
 import { findByCode, productCodes } from '../lib/codes';
 import { isCounted } from '../lib/stock';
@@ -73,6 +73,7 @@ export function ProductsProvider({ children }) {
   }, [isAdmin]);
 
   const getCost = useCallback((product, variant = null) => resolveCost(costs, product, variant), [costs]);
+  const getSupplierPrice = useCallback(product => supplierPrice(costs[product?.id]), [costs]);
 
   // Fetch (and cache) the variants subcollection for one product. Safe to call
   // repeatedly — concurrent/duplicate calls share the same in-flight request.
@@ -169,7 +170,7 @@ export function ProductsProvider({ children }) {
   // `list`: [{ id, data, cost, counted }]. `cost` is null without access to buy prices.
   const createProducts = list => inBatches(list, () => 2, (batch, { id, data, cost, counted }) => {
     batch.set(doc(db, 'products', id), { ...data, ...(counted && { countedAt: serverTimestamp() }), createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-    if (cost !== null && cost !== undefined) batch.set(doc(db, 'productCosts', id), { basePriceCost: cost, variants: {}, updatedAt: serverTimestamp() });
+    if (cost !== null && cost !== undefined) batch.set(doc(db, 'productCosts', id), { ...cost, variants: {}, updatedAt: serverTimestamp() });
   });
 
   // Update a product
@@ -180,32 +181,33 @@ export function ProductsProvider({ children }) {
 
   // Create a product with a pre-generated id (used by the full ProductForm,
   // since Storage uploads need the id before the doc exists)
-  // `basePriceCost` is null when the user can't see buy prices.
-  const createProductFull = async (productId, data, basePriceCost = null) => {
+  // `cost` is null when the user can't see buy prices, otherwise
+  // { basePriceCost, listPrice, discount } (see lib/productCosts.js).
+  const createProductFull = async (productId, data, cost = null) => {
     const batch = writeBatch(db);
     batch.set(doc(db, 'products', productId), {
       ...data,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    if (basePriceCost !== null) {
-      batch.set(doc(db, 'productCosts', productId), { basePriceCost, variants: {}, updatedAt: serverTimestamp() });
+    if (cost !== null) {
+      batch.set(doc(db, 'productCosts', productId), { ...cost, variants: {}, updatedAt: serverTimestamp() });
     }
     await batch.commit();
   };
 
   // Full overwrite-merge update (used by the full ProductForm)
-  const updateProductFull = async (productId, data, basePriceCost = null) => {
+  const updateProductFull = async (productId, data, cost = null) => {
     const batch = writeBatch(db);
     const old = products.find(p => p.id === productId);
     if (old && data.basePriceSell !== undefined) notePrice(batch, { ...old, name: data.name || old.name }, old.basePriceSell, data.basePriceSell);
     batch.set(doc(db, 'products', productId), {
       ...data,
-      ...(basePriceCost !== null && { basePriceCost: deleteField() }),
+      ...(cost !== null && { basePriceCost: deleteField() }),
       updatedAt: serverTimestamp(),
     }, { merge: true });
-    if (basePriceCost !== null) {
-      batch.set(doc(db, 'productCosts', productId), { basePriceCost, updatedAt: serverTimestamp() }, { merge: true });
+    if (cost !== null) {
+      batch.set(doc(db, 'productCosts', productId), { ...cost, updatedAt: serverTimestamp() }, { merge: true });
     }
     await batch.commit();
   };
@@ -298,7 +300,7 @@ export function ProductsProvider({ children }) {
   const value = {
     products, searchableItems, loading, updateProduct,
     moveStock, countProduct, findCode, addCode,
-    getCost, costsLoaded, deleteProduct,
+    getCost, getSupplierPrice, costsLoaded, deleteProduct,
     createProductFull, updateProductFull, saveVariants, savePrices, updateMany, createProducts,
     fetchVariants, variantBarcodeIndex, variantsByProduct,
   };

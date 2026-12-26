@@ -7,6 +7,7 @@ import { MANUEL_CLASSES } from './manuelLevels';
 const wordsOf = s => flat(s).replace(/\p{M}/gu, '').replace(/['’`]/g, ' ').replace(/(\d)\s*(?:pages?|p)(?![\p{L}\p{N}])/gu, '$1p').replace(/(\d)\s+(g|cm|mm|ml)(?![\p{L}\p{N}])/gu, '$1$2').replace(/[^\p{L}\p{N}+/.,]+/gu, ' ').split(' ').map(w => w.replace(/^[.,/]+|[.,/]+$/g, '')).filter(Boolean);
 export const cents = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 export const toNumber = v => { const n = parseFloat(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
+export const digits = v => v.replace(/[^\d.,]/g, '').slice(0, 9); // what a price field accepts
 export const slugOf = name => name.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 
 // ─── Class and subject written in a name ───
@@ -209,10 +210,10 @@ export function pricePlan(product, variants, fn) {
 export const planChanges = plan => cents(plan.before) !== cents(plan.after) || plan.colors.some(c => cents(c.before) !== cents(c.after));
 
 // ─── The document of a product made with the short form ───
-export function newProduct({ name, code = '', price, quantity = null, image = '', manuel, categoryId = '', subcategoryId = '', level = '', grade = '', subject = '', edition = '', year = '', brand = '', isVisible = true }) {
+export function newProduct({ name, code = '', short = '', price, quantity = null, image = '', manuel, categoryId = '', subcategoryId = '', level = '', grade = '', subject = '', edition = '', year = '', brand = '', isVisible = true }) {
   const long = /^\d{8,}$/.test(code.trim());
   return {
-    name: name.trim(), slug: slugOf(name), barcode: long ? code.trim() : '', codes: !long && code.trim() ? [code.trim()] : [], sku: '',
+    name: name.trim(), slug: slugOf(name), barcode: long ? code.trim() : '', codes: [!long && code.trim(), short.trim()].filter(Boolean), sku: '',
     description: '', shortDescription: '', mainImage: image, gallery: [], tags: [], brand: brand.trim(), bookInfo: null, isBook: false,
     ...shelf({ manuel, categoryId, subcategoryId, level, grade, subject, edition, year }), isPack: false,
     basePriceSell: price || 0, basePriceWholesale: 0, tvaRate: 0, promo: { enabled: false, promoPrice: 0, startDate: null, endDate: null },

@@ -344,7 +344,7 @@ export default function PackBuilder() {
               <input value={form.name} onChange={e => set('name', e.target.value)} className={inputCls} placeholder="Ex: Pack CE1 — Rentrée 2025" autoFocus />
             </Field>
             <Field label="Description">
-              <textarea value={form.description} onChange={e => set('description', e.target.value)} className={`${inputCls} resize-none h-20`} placeholder="Description du pack..." />
+              <textarea value={form.description} onChange={e => set('description', e.target.value)} className={`${inputCls} resize-none !h-24 py-3`} placeholder="Description du pack..." />
             </Field>
             <Field label="Image principale">
               <Dropzone src={form.mainImage} onFile={handleMainImage} uploading={mainUploading} progress={mainProgress} large onRemove={() => set('mainImage', '')} />
