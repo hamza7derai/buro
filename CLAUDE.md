@@ -18,7 +18,7 @@ Currency: **DH** (Moroccan Dirham). Interface language: **French**.
 - **Styling:** Tailwind CSS v4 (uses `@theme` in `src/index.css`, NOT `tailwind.config.js`)
 - **Backend:** Firebase (Firestore, Auth, Storage)
 - **Hosting:** GitHub Pages with custom domain `younasser.ma` (base path `/`)
-- **Routing:** HashRouter (for GitHub Pages compatibility)
+- **Routing:** BrowserRouter: addresses have no `#` (`younasser.ma/packs`). GitHub Pages answers a direct link with `public/404.html`, which opens the app; robots (Google, Meta) see a 404 there
 
 ---
 
@@ -370,7 +370,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - No `tailwind.config.js` — delete if present
 - Vite plugin: `@tailwindcss/vite`
 - GitHub Pages: `base: '/'` in vite.config.js (custom domain `younasser.ma`, no repo-name subpath needed)
-- HashRouter for SPA routing on GitHub Pages
+- BrowserRouter with `public/404.html` for direct links on GitHub Pages
 - Firebase config in `.env` with `VITE_` prefix
 - All Firebase imports from `src/firebase.js`
 - Products are loaded once via `ProductsContext` (no variants in the listing query — variants are fetched on demand per product). See `firestore.indexes.json` for the required composite indexes; create them in Firebase Console > Firestore > Indexes (or `firebase deploy --only firestore:indexes` once a `firebase.json` exists):
