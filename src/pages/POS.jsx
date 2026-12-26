@@ -144,7 +144,6 @@ export default function POS() {
   const count = cart.reduce((s, i) => s + i.qty, 0);
 
   const saved = cents(cart.reduce((s, i) => s + (i.oldPrice && signOf(i) > 0 ? (i.oldPrice - i.priceSell) * i.qty : 0), 0));
-  const promos = useMemo(() => products.filter(p => p.isVisible !== false && getPrice(p).oldPrice), [products]);
 
   // ─── Adding items ───
   function add(item) {
@@ -492,14 +491,6 @@ export default function POS() {
               <BooksDrawing />
               <div className="text-[21px] font-black">Prêt pour le prochain client</div>
               <div className="text-[16px] font-semibold text-[#52617A]">Scannez un article pour commencer.</div>
-              {promos.length > 0 && (
-                <div className="w-full max-w-[640px] mt-3">
-                  <h2 className="text-[17px] font-black mb-2">En promotion aujourd'hui</h2>
-                  <div className="grid sm:grid-cols-2 gap-2">
-                    {promos.slice(0, 6).map(p => <button key={p.id} onClick={() => choose(p)} className="press rounded-xl bg-[#F3F6FB] px-4 py-2.5 text-left"><span className="block text-[16px] font-extrabold leading-tight"><bdi>{p.name}</bdi></span><PromoTag {...getPrice(p)} /></button>)}
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </section>

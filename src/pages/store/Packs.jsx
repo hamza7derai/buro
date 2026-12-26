@@ -160,7 +160,9 @@ export default function Packs() {
 
   const activePacks = packs.filter(p => p.status !== 'draft');
 
-  const filteredSchools = schools.filter(s =>
+  // A school shows once it has a list to open.
+  const readySchools = schools.filter(s => activePacks.some(p => p.schoolId === s.id));
+  const filteredSchools = readySchools.filter(s =>
     !schoolSearch.trim() || s.name.toLowerCase().includes(schoolSearch.trim().toLowerCase())
   );
 
@@ -203,9 +205,9 @@ export default function Packs() {
           />
         </div>
 
-        {schoolsLoading ? (
+        {schoolsLoading || loading ? (
           <SkeletonRow />
-        ) : schools.length === 0 ? (
+        ) : readySchools.length === 0 ? (
           <div className="flex flex-col items-center gap-3 bg-surface-1 border border-bord rounded-2xl px-4 py-8 text-center">
             <p className="text-[13px] text-txt-2">Nous ajoutons les écoles bientôt. Envoyez-nous votre liste!</p>
             <a
