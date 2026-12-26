@@ -71,10 +71,11 @@ export default function Products() {
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const [q, setQ] = useState(memory.q);
-  const [view, setView] = useState(memory.view);
-  const [cat, setCat] = useState(memory.cat);
-  const [filters, setFilters] = useState(memory.filters);
+  const asked = location.state?.view; // by the dashboard: that list alone
+  const [q, setQ] = useState(asked ? '' : memory.q);
+  const [view, setView] = useState(asked || memory.view);
+  const [cat, setCat] = useState(asked ? '' : memory.cat);
+  const [filters, setFilters] = useState(asked ? NO_FILTERS : memory.filters);
   const [shown, setShown] = useState(memory.shown);
   const [picked, setPicked] = useState(() => new Set());
   const [sheet, setSheet] = useState(() => (location.state?.newCode ? { add: { code: location.state.newCode }, back: true } : null));

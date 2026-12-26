@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { collection, query, where, onSnapshot, writeBatch } from 'firebase/firestore';
 import { X } from 'lucide-react';
 import { db } from '../firebase';
@@ -19,6 +19,7 @@ const FILTERS = [
   { v: 'low', l: 'Presque fini' },
   { v: 'out', l: 'Épuisé' },
   { v: 'unknown', l: 'À compter' },
+  { v: 'error', l: 'À vérifier' }, // under zero: shown only when there are some
 ];
 
 function shortCode(p) {
@@ -180,7 +181,7 @@ function Sheet({ product, onClose }) {
 export default function Stock() {
   const { products, loading, findCode } = useProducts();
   const [q, setQ] = useState('');
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState(useLocation().state?.filter || 'all'); // asked by the dashboard
   const [shown, setShown] = useState(STEP);
   const [openId, setOpenId] = useState(null);
 
@@ -207,7 +208,7 @@ export default function Stock() {
       </header>
       <main className="max-w-[760px] mx-auto px-3.5 md:px-8 py-3.5 flex flex-col gap-2.5">
         <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filtrer">
-          {FILTERS.map(f => (
+          {FILTERS.filter(f => f.v !== 'error' || filter === 'error' || products.some(p => stockLevel(p).key === 'error')).map(f => (
             <button key={f.v} aria-pressed={filter === f.v} onClick={() => { setFilter(f.v); setShown(STEP); }} className={`press h-11 px-4 rounded-full text-[15px] font-extrabold whitespace-nowrap ${filter === f.v ? 'bg-[#14213D] text-white' : 'bg-white text-[#14213D]'}`}>{f.l}</button>
           ))}
         </div>

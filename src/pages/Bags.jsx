@@ -128,10 +128,11 @@ export default function Bags() {
   const { products, findCode, variantBarcodeIndex } = useProducts();
   const navigate = useNavigate();
   const toast = useToast();
-  const [tab, setTab] = useState('bags');
-  const [group, setGroup] = useState(null);
+  const asked = useLocation().state;
+  const [tab, setTab] = useState(asked?.tab || 'bags');
+  const [group, setGroup] = useState(asked?.group || null);
   const [q, setQ] = useState('');
-  const [adding, setAdding] = useState(!!useLocation().state?.new);
+  const [adding, setAdding] = useState(!!asked?.new);
   // Asked once by the caisse: refreshing the page must not open it again.
   useEffect(() => { navigate('.', { replace: true, state: null }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

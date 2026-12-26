@@ -169,7 +169,7 @@ function LayoutInner() {
         ))}
         {rest.length > 0 && (
           <button onClick={() => setMore(m => !m)} aria-expanded={more} className={`press flex-1 h-16 flex flex-col items-center justify-center gap-1 text-[12px] font-extrabold ${more || inRest ? 'text-[#0D47A1]' : 'text-[#52617A]'}`}>
-            <span className="relative"><Ellipsis size={24} aria-hidden="true" /><Badge count={suspendedCount + pendingCount} /></span>Plus
+            <span className="relative"><Ellipsis size={24} aria-hidden="true" /><Badge count={rest.reduce((n, i) => n + badge(i), 0)} /></span>Plus
           </button>
         )}
       </nav>

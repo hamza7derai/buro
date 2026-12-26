@@ -348,6 +348,13 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - A name that is only close must be confirmed (`check`); a line without a product stops the arrival.
 - Payments to suppliers are not handled yet: waiting for the owner.
 
+## Tableau de bord (`/admin`, admin only)
+- `src/lib/day.js` (pure) works out everything, `useDay` reads it: the 7 days before once, today live. Profit is hidden until asked, and the articles of the sales are read only then (`useSaleItems`, once per sale).
+- Sold = sales of the day without the refunded ones, returns taken off. Profit = sold − buy prices − discounts given later; articles without a buy price are left out and counted apart.
+- One cash drawer for the shop: caisse (`paidAmount` less what a payment of today added) + bag payments of the day + online orders + old bons paid − money given back. `cashOut` = part still with the driver.
+- Best sellers come from `/stockMovements` of the day (a bag counts when it is filled).
+- Its lines open a page on the right list with `state`: Commandes `step`, Sacs `tab` or `group`, Stock `filter`, Produits `view`.
+
 ## Factures
 - One document per facture in `/invoices/{year}-{seq}`, number `FA000023/26`. `createInvoice` saves number, facture and bons in one transaction: no gap, no duplicate. The counter is `/counters/invoices-{year}` and restarts each year; its first value is typed once, to continue the old system.
 - Never edited or deleted, only cancelled (admin). The number stays used and its bons can get a new facture. A sale with a facture can't be refunded or deleted before that. The date is always the day it is made.
@@ -358,7 +365,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 ## Back Office Design
 - Blue `#0D47A1`, yellow `#FFC107` (main action, dark text on it), ink `#14213D`, grey text `#52617A`, ground `#F3F6FB`. Font Nunito, heavy weights, large numbers.
 - Computer: blue side menu. Phone: bottom tabs. Touch targets at least 44px. Short animations only (`press`, `item-rise`, `sheet-up` in `src/index.css`).
-- Done so far: menu, commandes, ventes, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, achats, clients, lists, bags, factures, products. Other pages get it when they are rebuilt.
+- Done so far: menu, tableau de bord, commandes, ventes, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, achats, clients, lists, bags, factures, products. Other pages get it when they are rebuilt.
 
 ## Key Technical Notes
 - Tailwind v4: colors defined in `@theme` block in `src/index.css`

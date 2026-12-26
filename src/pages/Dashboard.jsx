@@ -1,311 +1,172 @@
-import { useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { db } from '../firebase';
-import { collection, query, orderBy, limit, where, onSnapshot, getDocs, Timestamp } from 'firebase/firestore';
-import { isCounted } from '../lib/stock';
-import { useProducts } from '../hooks/useProducts';
-import { useAuth } from '../context/AuthContext';
+import { ChevronRight, Eye, EyeOff } from 'lucide-react';
 import { useOrderNotifications } from '../context/OrderNotificationsContext';
-import { Receipt, Wallet, Package, ShoppingBag, AlertTriangle, AlertCircle, CheckCircle2, Search, Bell, User } from 'lucide-react';
-import { statusMeta } from '../lib/orderStatus';
+import { DoneDrawing } from '../components/Drawings';
 import Thumb from '../components/Thumb';
+import { useBags } from '../hooks/useBags';
+import { useDay, useSaleItems } from '../hooks/useDay';
+import { useOpenBons } from '../hooks/useAccounts';
+import { useProducts } from '../hooks/useProducts';
+import { usePurchaseOrders } from '../hooks/usePurchaseOrders';
+import { sumDue } from '../lib/accounts';
+import { groupOf, planBags } from '../lib/bags';
+import { addDays, bestOf, between, cashOf, profitOf, soldOf } from '../lib/day';
+import { isHome } from '../lib/orders';
 import { formatPrice } from '../lib/pricing';
+import { isUnpriced } from '../lib/productSmart';
+import { currentSchoolYear } from '../lib/schoolLists';
+import { stockLevel } from '../lib/stock';
 
+const s = n => (n > 1 ? 's' : '');
+const card = 'bg-white rounded-[18px]';
+const H2 = ({ children }) => <h2 className="mb-2.5 text-[21px] font-black tracking-tight">{children}</h2>;
+const Wait = () => <span className="opacity-60">...</span>;
 
-function fmtDate(ts) {
-  if (!ts?.seconds) return '—';
-  return new Date(ts.seconds * 1000).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) +
-    ' ' + new Date(ts.seconds * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-}
+// The last 7 days. A tap on a bar shows that day.
+function Sold({ day }) {
+  const { getCost } = useProducts();
+  const { today, week, live, loading } = day;
+  const [back, setBack] = useState(0); // days before today
+  const [open, setOpen] = useState(false);
+  const days = useMemo(() => {
+    const all = [...(week || []), ...(live.sales || [])];
+    return [6, 5, 4, 3, 2, 1, 0].map(n => { const date = addDays(today, -n); const sales = between(all, date.getTime(), addDays(date, 1).getTime()); return { n, date, sales, sold: soldOf(sales) }; });
+  }, [week, live.sales, today]);
+  const shown = days.find(d => d.n === back);
+  const { ready, failed, items } = useSaleItems(shown.sales, open);
+  const top = Math.max(1, ...days.map(d => d.sold));
+  const before = addDays(today, -7);
+  const [now] = useState(() => Date.now());
+  const sameTime = soldOf(between(week || [], before.getTime(), before.getTime() + (now - today.getTime())));
+  const { profit, unknown } = ready ? profitOf(shown.sales, items, i => getCost({ id: i.productId }, i.variantId ? { id: i.variantId } : null)) : {};
+  const name = date => date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
-function StatCard({ icon: Icon, label, value, iconWrapCls, iconCls, pulse }) {
   return (
-    <div className={`bg-white rounded-2xl border border-gray-200 p-4 lg:p-5 flex items-center gap-3 lg:gap-4 ${pulse ? 'stat-card-pulse' : ''}`}>
-      <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${iconWrapCls}`}>
-        <Icon size={22} strokeWidth={1.75} className={iconCls} />
+    <section aria-label="Ventes" className="bg-[#0D47A1] text-white px-[18px] pt-4 pb-5 lg:rounded-[22px] lg:px-7 lg:py-6 flex flex-col lg:flex-row lg:items-end gap-x-12 gap-y-5">
+      <div className="flex-1 min-w-0">
+        <p className="text-[17px] font-extrabold">{back ? `Vendu ${name(shown.date)}` : "Vendu aujourd'hui"}</p>
+        <p aria-live="polite" className="text-[46px] lg:text-[60px] font-black leading-[1.1] tracking-tighter tabular-nums whitespace-nowrap">{loading ? <Wait /> : formatPrice(shown.sold)}</p>
+        <p className="mt-0.5 min-h-6 text-[16px] font-bold text-[#DCE8FA]">{loading ? '' : back ? `${shown.sales.length} vente${s(shown.sales.length)}` : `${today.toLocaleDateString('fr-FR', { weekday: 'long' }).replace(/^./, c => c.toUpperCase())} dernier, à la même heure : ${formatPrice(sameTime)}`}</p>
+        <button onClick={() => setOpen(v => !v)} aria-pressed={open} className="press mt-3 min-h-12 px-4 rounded-[13px] bg-[#2A5DB0] inline-flex items-center gap-2.5 text-[17px] font-extrabold tabular-nums">{open ? <EyeOff size={22} /> : <Eye size={22} />} Bénéfice <b className="font-black">{!open ? 'Voir' : failed ? 'Pas chargé' : ready ? formatPrice(profit) : <Wait />}</b></button>
+        {open && unknown > 0 && <p className="mt-2 text-[15px] font-bold text-[#DCE8FA]">{unknown} article{s(unknown)} vendu{s(unknown)} sans prix d'achat, pas compté{s(unknown)} dans le bénéfice.</p>}
       </div>
-      <div className="min-w-0">
-        <div className="text-xl font-bold text-[#1a1a2e] font-mono truncate">{value}</div>
-        <div className="text-[12px] text-gray-400">{label}</div>
-      </div>
-    </div>
-  );
-}
-
-function Panel({ title, action, children }) {
-  return (
-    <div className="flex-1 bg-white rounded-2xl border border-gray-200 flex flex-col overflow-hidden">
-      <div className="px-5 py-4 border-b border-gray-100 shrink-0 flex items-center justify-between">
-        <h2 className="text-[12px] font-bold text-gray-400 uppercase tracking-wider">{title}</h2>
-        {action}
-      </div>
-      <div className="flex-1 overflow-y-auto">{children}</div>
-    </div>
-  );
-}
-
-function ClientAvatar() {
-  return (
-    <span className="w-7 h-7 rounded-full bg-[#2563eb]/10 text-[#2563eb] flex items-center justify-center shrink-0">
-      <User size={13} strokeWidth={2} />
-    </span>
-  );
-}
-
-function EmptyState({ text }) {
-  return <div className="text-center py-10 text-gray-400 text-[13px]">{text}</div>;
-}
-
-export default function Dashboard() {
-  const { products, loading: productsLoading } = useProducts();
-  const { userData } = useAuth();
-  const { pulseKey } = useOrderNotifications();
-  const [now] = useState(new Date());
-
-  const [recentSales, setRecentSales] = useState([]);
-  const [todaySales, setTodaySales] = useState([]);
-  const [recentOrders, setRecentOrders] = useState([]);
-  const [todayOrders, setTodayOrders] = useState([]);
-  const [articlesVendus, setArticlesVendus] = useState(0);
-  const [topProducts, setTopProducts] = useState([]);
-  const [loadingItems, setLoadingItems] = useState(true);
-
-  // Recent sales (any day) — for "Dernières ventes"
-  useEffect(() => {
-    const q = query(collection(db, 'sales'), orderBy('createdAt', 'desc'), limit(5));
-    return onSnapshot(q, snap => setRecentSales(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
-  }, []);
-
-  // Today's sales — for stat cards + top products
-  useEffect(() => {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const q = query(
-      collection(db, 'sales'),
-      where('createdAt', '>=', Timestamp.fromDate(start)),
-      orderBy('createdAt', 'desc')
-    );
-    return onSnapshot(q, snap => setTodaySales(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
-  }, []);
-
-  // Recent online orders (any day) — for "Commandes site web"
-  useEffect(() => {
-    const q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(5));
-    return onSnapshot(q, snap => setRecentOrders(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
-  }, []);
-
-  // Today's online orders — for stat card count
-  useEffect(() => {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const q = query(
-      collection(db, 'orders'),
-      where('createdAt', '>=', Timestamp.fromDate(start))
-    );
-    return onSnapshot(q, snap => setTodayOrders(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
-  }, []);
-
-  // Aggregate today's sale items → articles vendus + top produits
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const productMap = new Map();
-      let totalQty = 0;
-      for (const sale of todaySales) {
-        const itemsSnap = await getDocs(collection(db, 'sales', sale.id, 'saleItems'));
-        itemsSnap.forEach(docSnap => {
-          const data = docSnap.data();
-          const qty = data.quantity || 0;
-          totalQty += qty;
-          const key = data.productId || data.name;
-          const prev = productMap.get(key) || { name: data.name, productId: data.productId, qty: 0 };
-          prev.qty += qty;
-          productMap.set(key, prev);
-        });
-      }
-      if (!cancelled) {
-        setArticlesVendus(totalQty);
-        setTopProducts(Array.from(productMap.values()).sort((a, b) => b.qty - a.qty).slice(0, 5));
-        setLoadingItems(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [todaySales]);
-
-  const caAujourdHui = todaySales.reduce((s, sale) => s + (sale.total || 0), 0);
-  const productImageById = new Map(products.map(p => [p.id, p.mainImage]));
-
-  const stockEpuise = products.filter(p => isCounted(p) && (p.totalStock ?? 0) <= 0);
-  const stockFaible = products.filter(p => {
-    const s = p.totalStock ?? 0;
-    const min = p.lowStockThreshold ?? 3;
-    return s > 0 && s <= min;
-  });
-
-  return (
-    <div className="h-full w-full overflow-y-auto bg-[#f5f6fa] p-5">
-      <div className="flex flex-col gap-4 min-h-full">
-
-        {/* ═══ Top bar ═══ */}
-        <div className="flex flex-wrap items-center justify-between gap-4 shrink-0">
-          <div>
-            <h1 className="text-xl font-bold text-[#1a1a2e]">
-              Bonjour, {userData?.displayName || 'Staff'} 👋
-            </h1>
-            <p className="text-[13px] text-gray-400">Voici ce qui se passe dans votre boutique aujourd'hui.</p>
-          </div>
-          <div className="hidden lg:flex items-center gap-3 shrink-0">
-            <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2">
-              <Search size={15} className="text-gray-400" />
-              <input
-                type="text"
-                placeholder="Rechercher..."
-                className="bg-transparent text-sm text-[#1a1a2e] outline-none w-44 placeholder:text-gray-400"
-              />
-            </div>
-            <button className="relative w-9 h-9 rounded-lg bg-white border border-gray-200 flex items-center justify-center text-gray-500 hover:text-[#1a1a2e] transition-colors">
-              <Bell size={16} />
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#ef4444]" />
+      <div role="group" aria-label="Les 7 derniers jours" className="lg:w-[46%] grid grid-cols-7 gap-1.5">
+        {days.map(d => {
+          const on = d.n === back;
+          return (
+            <button key={d.n} onClick={() => setBack(d.n)} aria-pressed={on} aria-label={`${name(d.date)} : ${formatPrice(d.sold)}`} title={`${name(d.date)} : ${formatPrice(d.sold)}`} className={`group h-[134px] flex flex-col justify-end items-center gap-1.5 text-[15px] ${on ? 'font-black' : 'font-bold text-[#DCE8FA]'}`}>
+              <span className={`w-6 rounded-t-[4px] transition-[height] ${on ? 'bg-[#FFC107]' : 'bg-[#7FA6DE] group-hover:bg-[#A9C4EA]'}`} style={{ height: Math.max(3, Math.round(d.sold / top * 98)) }} />
+              {d.date.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '').replace(/^./, c => c.toUpperCase())}
             </button>
-            <div className="text-[13px] text-gray-500 font-mono whitespace-nowrap">
-              {now.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short' })}
-            </div>
-          </div>
-        </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 
-        {/* ═══ Stat cards ═══ */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 shrink-0">
-          <StatCard icon={Receipt} label="Ventes aujourd'hui" value={todaySales.length} iconWrapCls="bg-[#2563eb]/10" iconCls="text-[#2563eb]" />
-          <StatCard icon={Wallet} label="CA aujourd'hui" value={formatPrice(caAujourdHui)} iconWrapCls="bg-[#F5A623]/15" iconCls="text-[#F5A623]" />
-          <StatCard icon={Package} label="Articles vendus" value={loadingItems ? '…' : articlesVendus} iconWrapCls="bg-[#22c55e]/10" iconCls="text-[#22c55e]" />
-          <StatCard key={pulseKey} icon={ShoppingBag} label="Commandes en ligne" value={todayOrders.length} iconWrapCls="bg-[#1e2956]/10" iconCls="text-[#1e2956]" pulse={pulseKey > 0} />
-        </div>
+function ToDo({ bags, drafts }) {
+  const { orders, confirmed } = useOrderNotifications();
+  const { products, variantBarcodeIndex, loading } = useProducts();
+  const { orders: bought } = usePurchaseOrders();
+  const { waiting, needs } = useMemo(() => planBags(bags, products, confirmed, variantBarcodeIndex), [bags, products, confirmed, variantBarcodeIndex]);
+  const stuck = new Set(needs.flatMap(n => n.bags.filter(b => !b.ok).map(b => b.id))); // still wait for something
+  const coming = new Map();
+  bought.filter(o => ['envoyée', 'partielle'].includes(o.status)).forEach(o => (o.items || []).forEach(i => coming.set(i.productId, (coming.get(i.productId) || 0) + Math.max(0, (i.quantityOrdered || 0) - (i.quantityReceived || 0)))));
+  const step = k => orders.filter(o => o.step === k);
+  const level = k => products.filter(p => stockLevel(p).key === k).length;
+  const rows = [
+    ['Client', 'à appeler', step('call').length, 'Commandes du site', '/admin/commandes', { step: 'call' }, true],
+    ['Commande', 'à préparer', step('pack').length, '', '/admin/commandes', { step: 'pack' }, true],
+    ['Commande', 'à livrer', step('ready').filter(isHome).length, '', '/admin/commandes/livraisons', null, true],
+    ['Commande', 'à remettre au magasin', step('ready').filter(o => !isHome(o)).length, '', '/admin/commandes', { step: 'ready' }, false],
+    ['Livre', 'à commander', needs.filter(n => n.book && n.short > (coming.get(n.product?.id) || 0)).length, 'Des clients attendent', '/admin/preparations', { tab: 'order' }, true],
+    ['Sac', 'à compléter', bags.filter(b => groupOf(b, waiting) === 'short' && !stuck.has(b.id)).length, 'Tout est arrivé', '/admin/preparations', { group: 'short' }, true],
+    ['Sac', 'prêt@ à prendre', bags.filter(b => groupOf(b, waiting) === 'ready').length, 'Prévenir les parents', '/admin/preparations', { group: 'ready' }, false],
+    ['Vente', 'en attente à la caisse', drafts.length, '', '/admin/ventes', null, false],
+    ['Produit', 'presque fini@', level('low'), '', '/admin/stock', { filter: 'low' }, false],
+    ['Produit', 'épuisé@', level('out'), '', '/admin/stock', { filter: 'out' }, false],
+    ['Produit', 'à vérifier', level('error'), 'Le stock est sous zéro', '/admin/stock', { filter: 'error' }, false],
+    ['Produit', 'sans prix', products.filter(p => isUnpriced(p, variantBarcodeIndex.filter(v => v.productId === p.id))).length, 'Pas vendus sur le site', '/admin/produits', { view: 'price' }, false],
+  ].filter(r => r[2] > 0);
+  if (loading) return <p className={`${card} py-10 text-center text-[16px] font-bold text-[#52617A]`}>Chargement...</p>;
+  if (!rows.length) return <div className={`${card} py-8 flex flex-col items-center gap-3`}><DoneDrawing /><p className="text-[18px] font-extrabold">Tout est fait</p></div>;
+  return (
+    <ul className={`${card} overflow-hidden`}>{rows.map(([what, state, n, note, to, ask, hot]) => (
+      <li key={what + state} className="border-t first:border-t-0 border-[#E4EAF4]">
+        <Link to={to} state={ask} className="press min-h-[62px] pl-4 pr-3 py-2 flex items-center gap-3.5">
+          <span className={`shrink-0 min-w-[46px] h-[42px] px-2 rounded-[11px] grid place-items-center text-[21px] font-black tabular-nums ${hot ? 'bg-[#FFC107]' : 'bg-[#EAF0FA]'}`}>{n}</span>
+          <span className="flex-1 min-w-0 text-[17px] font-extrabold leading-tight">{what}{s(n)} {state.replace('@', s(n))}{note && <span className="block text-[15px] font-bold text-[#52617A]">{note}</span>}</span>
+          <ChevronRight size={21} className="text-[#8A9BB5] shrink-0" />
+        </Link>
+      </li>
+    ))}</ul>
+  );
+}
 
-        {/* ═══ Row 2: Dernières ventes / Commandes site web ═══ */}
-        <div className="flex flex-col lg:flex-row gap-4 min-h-[260px]">
-          <Panel
-            title="Dernières ventes"
-            action={<Link to="/admin/ventes" className="text-[11px] font-semibold text-[#2563eb] hover:underline">Voir toutes les ventes →</Link>}
-          >
-            {recentSales.length === 0 ? (
-              <EmptyState text="Aucune vente enregistrée pour le moment." />
-            ) : (
-              <table className="w-full">
-                <tbody>
-                  {recentSales.map(sale => (
-                    <tr key={sale.id} className="border-b border-gray-50 last:border-b-0">
-                      <td className="px-5 py-3 text-[12px] text-gray-400 font-mono whitespace-nowrap">{fmtDate(sale.createdAt)}</td>
-                      <td className="py-3 w-7"><ClientAvatar /></td>
-                      <td className="px-3 py-3 text-[13px] text-[#1a1a2e] font-medium truncate">{sale.clientName || 'CLIENT COMPTOIR'}</td>
-                      <td className="px-3 py-3 text-[12px] text-gray-400 whitespace-nowrap">{sale.paymentMethod}</td>
-                      <td className="px-5 py-3 text-right text-[13px] font-mono font-semibold text-[#1a1a2e] whitespace-nowrap">{formatPrice(sale.total)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </Panel>
+function Cash({ day, bags }) {
+  const { live, today } = day;
+  const ready = live.sales && live.payments && live.refunded && live.out;
+  if (!ready) return <p className={`${card} py-10 text-center text-[16px] font-bold text-[#52617A]`}>{day.failed ? 'Pas chargé. Rechargez la page.' : 'Chargement...'}</p>;
+  const m = cashOf({ sales: live.sales, payments: live.payments, bags, refunded: live.refunded, out: live.out.reduce((t, o) => t + (o.cashOut || 0), 0), from: today.getTime() });
+  const credit = live.sales.filter(x => x.status !== 'refunded' && x.dueAmount > 0).reduce((t, x) => t + x.dueAmount, 0);
+  const rows = [['Caisse', m.caisse], ['Sacs', m.bags], ['Commandes du site', m.site], ['Anciens bons payés', m.accounts], ['Remboursé', -m.refunds]].filter(([, v]) => v);
+  return (
+    <div className={`${card} px-[18px] py-4 tabular-nums`}>
+      <p className="text-[34px] font-black leading-tight tracking-tight">{formatPrice(m.total)}</p>
+      {rows.length > 1 && <ul className="mt-2">{rows.map(([a, v]) => <li key={a} className="py-2.5 border-t border-[#E4EAF4] flex justify-between gap-3 text-[17px] font-bold"><span>{a}</span><b className="font-black whitespace-nowrap">{formatPrice(v)}</b></li>)}</ul>}
+      {m.out > 0 && <Link to="/admin/commandes/livraisons" className="press mt-2 min-h-12 px-3.5 py-2 rounded-xl bg-[#FFF6DA] flex items-center justify-between gap-3 text-[16px] font-extrabold"><span>Encore avec le livreur</span><b className="font-black whitespace-nowrap">{formatPrice(m.out)}</b></Link>}
+      {credit > 0 && <p className="mt-3 text-[15px] font-bold text-[#52617A] leading-snug">{formatPrice(credit)} vendus sur le compte aujourd'hui, pas encore payés.</p>}
+    </div>
+  );
+}
 
-          <Panel title="Commandes site web">
-            {recentOrders.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-10 text-gray-400 text-[13px] gap-2">
-                <ShoppingBag size={28} strokeWidth={1.5} className="text-gray-300" />
-                Aucune commande en ligne
-              </div>
-            ) : (
-              <table className="w-full">
-                <tbody>
-                  {recentOrders.map(order => {
-                    const meta = statusMeta(order.status);
-                    return (
-                      <tr key={order.id} className="border-b border-gray-50 last:border-b-0">
-                        <td className="px-5 py-3 text-[12px] text-gray-400 font-mono whitespace-nowrap">{fmtDate(order.createdAt)}</td>
-                        <td className="px-3 py-3 text-[13px] text-[#1a1a2e] font-medium truncate">{order.clientName || 'Client'}</td>
-                        <td className="px-3 py-3 text-right text-[13px] font-mono font-semibold text-[#1a1a2e] whitespace-nowrap">{formatPrice(order.total)}</td>
-                        <td className="px-5 py-3 text-right whitespace-nowrap">
-                          <span className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full border ${meta.cls}`}>{meta.label}</span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </Panel>
-        </div>
+function Owed() {
+  const { bons, loading, failed } = useOpenBons();
+  const people = new Set(bons.filter(b => b.dueAmount > 0).map(b => b.clientId)).size;
+  return (
+    <Link to="/admin/clients" className={`press ${card} pl-[18px] pr-3.5 py-4 flex items-center gap-3`}>
+      <span className="flex-1 min-w-0"><span className="block text-[16px] font-extrabold">On vous doit</span><span className="block text-[30px] font-black leading-tight tracking-tight tabular-nums">{loading ? <Wait /> : failed ? 'Pas chargé' : formatPrice(sumDue(bons))}</span>{!loading && <span className="text-[15px] font-bold text-[#52617A]">{people} client{s(people)}</span>}</span>
+      <ChevronRight size={23} className="text-[#8A9BB5] shrink-0" />
+    </Link>
+  );
+}
 
-        {/* ═══ Row 3: Top produits / Alertes stock ═══ */}
-        <div className="flex flex-col lg:flex-row gap-4 min-h-[240px]">
-          <Panel title="Top produits">
-            {loadingItems ? (
-              <EmptyState text="Chargement..." />
-            ) : topProducts.length === 0 ? (
-              <EmptyState text="Aucune donnée de vente aujourd'hui." />
-            ) : (
-              <div className="flex flex-col px-5 py-2">
-                {topProducts.map((p, i) => (
-                  <div key={i} className="flex items-center gap-3 py-2.5 border-b border-gray-50 last:border-b-0">
-                    <span className="w-6 h-6 rounded-full bg-gray-100 text-gray-500 text-[11px] font-bold flex items-center justify-center shrink-0">{i + 1}</span>
-                    <Thumb src={productImageById.get(p.productId)} className="w-8 h-8" />
-                    <span className="flex-1 text-[13px] text-[#1a1a2e] font-medium truncate">{p.name}</span>
-                    <span className="text-[12px] font-mono font-semibold text-[#2563eb] shrink-0">{p.qty} vendus</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
+function Best({ moves }) {
+  const { products } = useProducts();
+  const best = bestOf(moves || []);
+  if (!best.length) return <p className={`${card} py-10 text-center text-[17px] font-extrabold`}>{moves ? 'Rien de vendu pour le moment' : 'Chargement...'}</p>;
+  return (
+    <ul className={`${card} overflow-hidden`}>{best.map(b => {
+      const p = products.find(x => x.id === b.productId);
+      const level = p && stockLevel(p);
+      return (
+        <li key={b.productId} className="border-t first:border-t-0 border-[#E4EAF4] pl-3 pr-4 py-2.5 flex items-center gap-3">
+          <Thumb src={p?.mainImage} className="w-12 h-12" />
+          <span className="flex-1 min-w-0 text-[17px] font-extrabold leading-tight"><bdi>{p?.name || b.name}</bdi>{p && <span className="block text-[15px] font-bold" style={{ color: ['low', 'out', 'error'].includes(level.key) ? level.color : '#52617A' }}>{level.key === 'unknown' ? 'Stock à compter' : `Il en reste ${p.totalStock ?? 0}`}</span>}</span>
+          <span className="text-right shrink-0"><b className="block text-[21px] font-black leading-tight tabular-nums">{b.qty}</b><span className="text-[14px] font-bold text-[#52617A]">vendu{s(b.qty)}</span></span>
+        </li>
+      );
+    })}</ul>
+  );
+}
 
-          <Panel title="Alertes stock">
-            {productsLoading ? (
-              <EmptyState text="Chargement..." />
-            ) : (
-              <div className="flex flex-col gap-4 px-5 py-3">
-                <div>
-                  <div className="flex items-center gap-2 mb-2">
-                    <AlertCircle size={14} strokeWidth={2} className="text-[#ef4444]" />
-                    <span className="text-[11px] font-bold text-[#ef4444] uppercase tracking-wider">Stock épuisé</span>
-                  </div>
-                  {stockEpuise.length === 0 ? (
-                    <p className="text-[12px] text-gray-400">Aucun produit en rupture.</p>
-                  ) : (
-                    <div className="flex flex-col gap-1.5">
-                      {stockEpuise.slice(0, 5).map(p => (
-                        <div key={p.id} className="flex items-center justify-between text-[13px]">
-                          <span className="text-[#1a1a2e] truncate">{p.name}</span>
-                          <span className="text-[11px] font-semibold text-[#ef4444] shrink-0">0 en stock</span>
-                        </div>
-                      ))}
-                      {stockEpuise.length > 5 && <p className="text-[11px] text-gray-400">+{stockEpuise.length - 5} autres produits</p>}
-                    </div>
-                  )}
-                </div>
-
-                <div className="h-px bg-gray-100" />
-
-                <div>
-                  <div className="flex items-center gap-2 mb-2">
-                    <AlertTriangle size={14} strokeWidth={2} className="text-[#F5A623]" />
-                    <span className="text-[11px] font-bold text-[#F5A623] uppercase tracking-wider">Stock faible</span>
-                  </div>
-                  {stockFaible.length === 0 ? (
-                    <p className="text-[12px] text-gray-400 flex items-center gap-1.5">
-                      <CheckCircle2 size={13} className="text-[#22c55e]" /> Tous les stocks sont suffisants.
-                    </p>
-                  ) : (
-                    <div className="flex flex-col gap-1.5">
-                      {stockFaible.slice(0, 5).map(p => (
-                        <div key={p.id} className="flex items-center justify-between text-[13px]">
-                          <span className="text-[#1a1a2e] truncate">{p.name}</span>
-                          <span className="text-[11px] font-semibold text-[#F5A623] shrink-0">{p.totalStock} restant{p.totalStock > 1 ? 's' : ''}</span>
-                        </div>
-                      ))}
-                      {stockFaible.length > 5 && <p className="text-[11px] text-gray-400">+{stockFaible.length - 5} autres produits</p>}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </Panel>
+// The day at a glance: what sold, what to do, the money in the drawer.
+export default function Dashboard() {
+  const [season] = useState(currentSchoolYear);
+  const { bags } = useBags(season);
+  const day = useDay();
+  return (
+    <div className="h-full overflow-y-auto bg-[#F3F6FB] text-[#14213D]">
+      <div className="max-w-[1320px] mx-auto lg:p-6 flex flex-col lg:gap-5">
+        <h1 className="bg-[#0D47A1] text-white lg:bg-transparent lg:text-[#14213D] px-[18px] lg:px-0 pt-5 lg:pt-0 text-[27px] lg:text-[32px] font-black tracking-tight leading-none">Tableau de bord</h1>
+        {day.failed && <p role="alert" className="px-[18px] lg:px-0 py-3 text-[16px] font-extrabold text-[#B3261E]">Certains chiffres ne se chargent pas. Rechargez la page.</p>}
+        <Sold day={day} />
+        <div className="px-3.5 lg:px-0 py-5 lg:py-1 grid lg:grid-cols-2 xl:grid-cols-3 gap-6 items-start">
+          <section><H2>À faire</H2><ToDo bags={bags} drafts={day.live.drafts || []} /></section>
+          <section className="flex flex-col gap-4"><div><H2>Argent reçu aujourd'hui</H2><Cash day={day} bags={bags} /></div><Owed /></section>
+          <section><H2>Les plus vendus aujourd'hui</H2><Best moves={day.live.moves} /></section>
         </div>
       </div>
     </div>

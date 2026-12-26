@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { Printer, Search, Truck } from 'lucide-react';
 import { db } from '../firebase';
@@ -41,7 +41,7 @@ export default function Orders() {
   const { orders, loading, failed } = useOrderNotifications();
   const { products } = useProducts();
   const { order: asked, loading: reading } = useOrder(id);
-  const [picked, setPicked] = useState(null);
+  const [picked, setPicked] = useState(useLocation().state?.step || null); // asked by the dashboard
   const [q, setQ] = useState('');
   const [searching, setSearching] = useState(false);
   const [old, setOld] = useState(false);
