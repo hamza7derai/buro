@@ -48,6 +48,7 @@ function GatherSheet({ order, products }) {
 function BoxTicket({ order }) {
   const m = moneyNow(order);
   const later = restOf(order.lines).filter(l => l.later && missingOf(l) > 0);
+  const waiting = later.reduce((t, l) => t + priceOf(l, missingOf(l)), 0);
   return (
     <div className="ticket-receipt">
       <Head order={order} />
@@ -55,14 +56,15 @@ function BoxTicket({ order }) {
       <TicketLines lines={m.given.map(l => ({ qty: l.now, name: nameOf(l), price: l.unitPrice, total: l.now * l.unitPrice, unknown: !l.unitPrice }))} />
       {later.length > 0 && (
         <div style={{ border: '3px solid #000', padding: '2px 3px', margin: '5px 0' }}>
-          <div style={{ fontSize: 16, fontWeight: 900 }}>PLUS TARD</div>
+          <div style={{ fontSize: 16, fontWeight: 900 }}>PLUS TARD, PAS PAYÉ</div>
           <TicketLines head={false} lines={later.map(l => ({ qty: missingOf(l), name: nameOf(l), price: l.unitPrice, total: priceOf(l, missingOf(l)) }))} />
         </div>
       )}
       <div className="ticket-sum">
         {m.discount > 0 && <Pair a="REMISE" b={`-${formatPrice(m.discount)}`} />}
         {m.fee > 0 && <Pair a="LIVRAISON" b={formatPrice(m.fee)} />}
-        <Pair big a="À PAYER" b={formatPrice(m.due)} />
+        <Pair big a={waiting ? 'MAINTENANT' : 'À PAYER'} b={formatPrice(m.due)} />
+        {waiting > 0 && <Pair a={`PLUS TARD${m.fee ? ' + LIVRAISON' : ''}`} b={formatPrice(waiting + m.fee)} />}
       </div>
       <div style={{ textAlign: 'center', fontSize: 13, marginTop: 4 }}>younasser.ma | 07 06 44 75 25</div>
     </div>

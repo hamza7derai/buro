@@ -161,7 +161,8 @@ export function useOrderActions() {
           lines,
           data: {
             sales: [...(o.sales || []), { id: saleRef.id, number: sale.saleNumber, total, at: Date.now() }],
-            feesPaid: cents((o.feesPaid || 0) + m.fee), deliveryFee: 0, readyAt: null, missedAt: null, tries: [],
+            // A second trip is paid too.
+            feesPaid: cents((o.feesPaid || 0) + m.fee), deliveryFee: rest.length && isHome(o) ? m.fee : 0, readyAt: null, missedAt: null, tries: [],
             ...(isHome(o) && { cashOut: cents((o.cashOut || 0) + total) }),
             ...(rest.length ? { status: 'confirmed', hold: true, waitBook: rest.every(l => l.book) } : { status: 'delivered', hold: false, deliveredAt: serverTimestamp() }),
           },

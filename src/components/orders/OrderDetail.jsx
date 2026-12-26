@@ -148,6 +148,7 @@ export default function OrderDetail({ order, closeTo = '/admin/commandes' }) {
             ))}
           </div>
         )}
+        {calling && lacks.length > 0 && !holding && order.deliveryFee > 0 && <p className="text-[15px] font-bold text-[#A33B00]">Dites-lui : il paiera encore {formatPrice(order.deliveryFee)} pour la deuxième livraison.</p>}
         <div className="flex items-baseline justify-between gap-3"><span className="text-[16px] font-extrabold text-[#52617A]">{live ? step === 'ready' ? 'À recevoir' : 'À payer' : 'Total'}</span><span className="text-[28px] font-black tracking-tight tabular-nums">{formatPrice(live ? payable : order.total)}</span></div>
         {step === 'call' && <div className="flex gap-2.5"><button disabled={busy} onClick={confirm} className={`${yellow} flex-1`}>{holding ? 'Mettre en attente' : 'Le client confirme'}</button></div>}
         {step === 'wait' && !holding && <button disabled={busy} onClick={confirm} className={yellow}>Préparer le reste maintenant</button>}

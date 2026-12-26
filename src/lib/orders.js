@@ -137,7 +137,7 @@ export function messageFor(order, step, lacks) {
   const code = orderCode(order) || order.orderNumber;
   let text;
   if (step === 'ready') text = isHome(order) ? `Votre commande ${code} est prête, on vous la livre. À payer : ${formatPrice(moneyNow(order).due)}.` : `Votre commande ${code} est prête au magasin. À payer : ${formatPrice(moneyNow(order).due)}.`;
-  else if (step === 'call' && order.hold) text = `Ce que vous attendiez est arrivé (commande ${code}). On vous prépare tout ?`;
+  else if (step === 'call' && order.hold) text = `Ce que vous attendiez est arrivé (commande ${code}). On vous prépare tout ?${order.sales?.length ? ` À payer : ${formatPrice(order.total - order.sales.reduce((t, s) => t + s.total, 0))}${order.deliveryFee ? ', livraison comprise' : ''}.` : ''}`;
   else if (step === 'call') text = `On a reçu votre commande ${code}, total ${formatPrice(order.total)}.${lacks.length ? ` Pour le moment il manque : ${list(lacks)}. Voulez-vous attendre, ou prendre le reste maintenant ?` : ' Vous confirmez ?'}`;
   else if (step === 'wait') text = `Pour votre commande ${code}, on attend encore : ${list(lacks)}. On vous écrit dès que c'est là.`;
   else text = `Votre commande ${code} est en préparation.`;

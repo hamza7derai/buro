@@ -335,7 +335,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Number: `number` 1, 2, 3 per school year (`/counters/web-{year}`), shown `W01`. Given by the first back office page that sees the order. It never mixes with the paper tickets.
 - Steps (`stepOf`): `call` → `pack` → `ready` → done, or `wait` (`hold: true`, the client waits for a missing article). When it is there, the order comes back to `call`. "Le reste maintenant" marks the missing lines `later`: the rest is sold, then the order waits for them.
 - `lost` = not found on the shelf: the stock number doesn't count for that line until it goes up. `have` = checked by hand though never counted.
-- Paid (`handOver`) = a sale (`source: 'order'`, number `W01`, then `W01-2`), delivery included as a line; stock doesn't move. The delivery is charged once: `feesPaid`, then `deliveryFee: 0` unless someone types a price. `cashOut` = money the driver still has to bring back.
+- Paid (`handOver`) = a sale (`source: 'order'`, number `W01`, then `W01-2`), delivery included as a line; stock doesn't move. Every trip is paid: `feesPaid` = trips already paid, `deliveryFee` = the next one (same price again when something is left to deliver). `cashOut` = money the driver still has to bring back.
 - Helpers have no access: they gather from the printed paper (`printGather`), then someone ticks "Tout est là" or scans.
 
 ## Achats
