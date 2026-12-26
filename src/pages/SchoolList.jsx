@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { collection, getDocs, orderBy, query } from 'firebase/firestore';
 import { ArrowLeft, Check, Lock, LockOpen, Plus, Printer, Trash2 } from 'lucide-react';
 import { db } from '../firebase';
@@ -41,9 +41,10 @@ function Line({ item, locked, canEdit, onChange, onPick, onRemove }) {
 export default function SchoolList() {
   const { id } = useParams();
   const { isAdmin } = useAuth();
-  const { packs, loading, updatePack, savePackItems } = usePacks();
+  const { packs, loading, updatePack, savePackItems, deletePack } = usePacks();
   const { products, variantBarcodeIndex, loading: loadingProducts } = useProducts();
   const toast = useToast();
+  const navigate = useNavigate();
   const [saved, setSaved] = useState(null); // items as stored
   const [edited, setEdited] = useState(null);
   const [picking, setPicking] = useState(null); // index, or 'new'
@@ -104,6 +105,13 @@ export default function SchoolList() {
     } finally { setSaving(false); }
   }
 
+  async function remove() {
+    if (!navigator.onLine) { toast('Il faut internet pour supprimer', 'error'); return; }
+    if (!window.confirm(`Supprimer la liste ${shortGrade(pack.grade) || pack.name} ? Elle disparaît aussi du site. Les sacs déjà faits ne changent pas.`)) return;
+    setSaving(true);
+    try { await deletePack(id); toast('Liste supprimée'); navigate('/admin/listes'); } catch (err) { console.error(err); toast("La liste n'a pas été supprimée. Réessayez.", 'error'); setSaving(false); }
+  }
+
   async function print() {
     try { await printList(pack.listImage); } catch (err) { console.error(err); toast("La feuille ne s'ouvre pas. Vérifiez internet.", 'error'); }
   }
@@ -131,6 +139,7 @@ export default function SchoolList() {
             {items.map((i, n) => <Line key={i.id || `${n}-${i.listText}`} item={i} locked={isLocked(i, products.find(p => p.id === i.productId))} canEdit={isAdmin} onChange={d => change(n, d)} onPick={() => setPicking(n)} onRemove={() => set(items.filter((_, x) => x !== n))} />)}
           </ul>
           {isAdmin && <button onClick={() => setPicking('new')} className="press mt-2.5 w-full h-14 rounded-2xl border-2 border-dashed border-[#0D47A1] text-[#0D47A1] text-[17px] font-extrabold flex items-center justify-center gap-2"><Plus size={21} /> Ajouter un article</button>}
+          {isAdmin && <button disabled={saving} onClick={remove} className="press mt-2 min-h-11 text-[15px] font-extrabold text-[#B3261E] disabled:opacity-50">Supprimer cette liste</button>}
         </section>
       </div>
 

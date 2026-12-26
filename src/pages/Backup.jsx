@@ -1,107 +1,78 @@
 import { useState } from 'react';
-import { Download, Lock, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Download } from 'lucide-react';
+import Dot from '../components/Dot';
 import { buildBackup, downloadJson, moveCosts } from '../lib/backup';
 
 const LABELS = {
-  products: 'Produits', 'products/variants': 'Variantes', packs: 'Packs', purchaseOrders: 'Bons de commande',
-  suppliers: 'Fournisseurs', clients: 'Clients', sales: 'Ventes', orders: 'Commandes en ligne',
+  products: 'Produits', packs: 'Listes', sales: 'Ventes', orders: 'Commandes du site', bags: 'Sacs', clients: 'Clients', payments: 'Paiements des clients',
+  invoices: 'Factures', suppliers: 'Fournisseurs', arrivals: 'Arrivages',
 };
+const KEY = 'younasser_last_backup'; // this browser only
+const readLast = () => { try { return Number(localStorage.getItem(KEY)) || 0; } catch { return 0; } };
+const ago = n => (n <= 0 ? "aujourd'hui" : n === 1 ? 'hier' : `il y a ${n} jours`);
+const dayOf = t => new Date(t).setHours(0, 0, 0, 0);
+// Buy prices still written where the public can read them.
+const leaking = data => (data.products || []).some(p => p.data.basePriceCost != null || (p.variants || []).some(v => v.data.priceCost != null));
 
-function Notice({ ok, children }) {
-  const Icon = ok ? CheckCircle2 : AlertTriangle;
-  return (
-    <div role="status" className={`flex items-start gap-2 rounded-lg px-3 py-2.5 text-[13px] ${ok ? 'bg-[#22c55e]/10 text-[#15803d]' : 'bg-[#ef4444]/10 text-[#b91c1c]'}`}>
-      <Icon size={16} className="shrink-0 mt-0.5" /> <div>{children}</div>
-    </div>
-  );
-}
-
-const btnCls = 'self-start flex items-center gap-2 px-4 py-2.5 rounded-lg font-semibold text-[14px] text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
+const bad = 'bg-[#FBE3E1] text-[#8C1D18] rounded-xl px-4 py-3 text-[16px] font-extrabold';
 
 export default function Backup() {
   const [busy, setBusy] = useState('');
-  const [backup, setBackup] = useState(null);
-  const [backupError, setBackupError] = useState(false);
-  const [move, setMove] = useState(null);
+  const [last, setLast] = useState(readLast);
+  const [done, setDone] = useState(null); // { counts, failed, leaks }
+  const [error, setError] = useState('');
 
-  async function handleBackup() {
-    setBackupError(false);
-    setBusy('Lecture des données...');
+  async function save() {
+    setError(''); setDone(null); setBusy('Lecture des données...');
     try {
-      const result = await buildBackup(name => setBusy(`Lecture : ${LABELS[name] || name}...`));
-      const stamp = result.createdAt.slice(0, 16).replace(/[:T]/g, '-');
-      downloadJson(result, `younasser-sauvegarde-${stamp}.json`);
-      setBackup({ counts: result.counts, failed: result.failed });
-    } catch (err) {
-      console.error(err);
-      setBackupError(true);
-    } finally {
-      setBusy('');
-    }
+      const r = await buildBackup(name => setBusy(LABELS[name] ? `Lecture : ${LABELS[name]}` : 'Lecture des données...'));
+      downloadJson(r, `younasser-sauvegarde-${r.createdAt.slice(0, 16).replace(/[:T]/g, '-')}.json`);
+      setDone({ counts: r.counts, failed: r.failed, leaks: leaking(r.data) });
+      if (!r.failed.length) { const now = Date.now(); setLast(now); try { localStorage.setItem(KEY, now); } catch { /* private window */ } }
+    } catch (err) { console.error(err); setError("La sauvegarde n'a pas marché. Vérifiez internet et recommencez."); } finally { setBusy(''); }
   }
 
-  async function handleMove() {
-    setBusy('Vérification des produits...');
+  async function hide() {
+    setError(''); setBusy('Un instant...');
     try {
-      const result = await moveCosts((n, total) => setBusy(`Déplacement : ${n} sur ${total}`));
-      setMove(result);
-    } catch (err) {
-      console.error(err);
-      setMove({ error: true });
-    } finally {
-      setBusy('');
-    }
+      const r = await moveCosts((n, total) => setBusy(`${n} produits sur ${total}`));
+      if (r.remaining) setError(`${r.remaining} produits restent à protéger. Recommencez.`);
+      else setDone(d => ({ ...d, leaks: false }));
+    } catch (err) { console.error(err); setError("Ça s'est arrêté. Rien n'est perdu, recommencez."); } finally { setBusy(''); }
   }
 
-  const backupOk = backup && backup.failed.length === 0;
-
+  const days = last ? Math.round((dayOf(Date.now()) - dayOf(last)) / 864e5) : null;
+  const late = days === null || days > 7;
   return (
-    <div className="h-full w-full overflow-y-auto bg-[#f5f6fa] p-5">
-      <div className="max-w-2xl flex flex-col gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-[#1a1a2e]">Sauvegarde</h1>
-          <p className="text-[13px] text-gray-500">Gardez une copie de toutes les données de la boutique.</p>
+    <div className="h-full overflow-y-auto bg-[#F3F6FB] text-[#14213D]">
+      <header className="bg-[#0D47A1] text-white px-5 pt-6 pb-6 md:px-8">
+        <div className="max-w-[760px] mx-auto flex flex-col gap-4">
+          <h1 className="text-[28px] font-black leading-none tracking-tight">Sauvegarde<Dot /></h1>
+          <div><p className="text-[16px] font-bold text-[#DCE8FA]">Dernière copie sur cet appareil</p><p className={`text-[34px] font-black leading-tight tracking-tight ${late ? 'text-[#FFC107]' : ''}`}>{days === null ? 'Jamais' : ago(days).replace(/^./, c => c.toUpperCase())}</p></div>
+          <button onClick={save} disabled={!!busy} className="press min-h-[60px] px-6 rounded-2xl bg-[#FFC107] text-[#14213D] text-[19px] font-black flex items-center justify-center gap-2.5 md:self-start disabled:opacity-80"><Download size={23} /> <span aria-live="polite">{busy || 'Télécharger une copie'}</span></button>
         </div>
-
-        <section className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col gap-3">
-          <h2 className="font-bold text-[15px] text-[#1a1a2e]">1. Télécharger une sauvegarde</h2>
-          <p className="text-[13px] text-gray-500">
-            Le fichier contient les produits, clients, ventes et commandes. Il contient aussi les prix d'achat et les téléphones des clients : gardez-le en privé. Les photos ne sont pas incluses.
-          </p>
-          <button onClick={handleBackup} disabled={!!busy} className={`${btnCls} bg-[#2563eb] hover:bg-[#1d4ed8]`}>
-            <Download size={16} /> Télécharger la sauvegarde
-          </button>
-          {backupOk && (
-            <Notice ok>
-              Sauvegarde complète. {Object.entries(LABELS).map(([k, l]) => `${l} : ${backup.counts[k] || 0}`).join(' · ')}
-            </Notice>
-          )}
-          {backup && !backupOk && (
-            <Notice>Sauvegarde incomplète. Non lus : {backup.failed.join(', ')}. Publiez les nouvelles règles Firestore, puis recommencez.</Notice>
-          )}
-          {backupError && <Notice>La sauvegarde a échoué. Vérifiez la connexion, puis recommencez.</Notice>}
+      </header>
+      <main className="max-w-[760px] md:max-w-[824px] mx-auto px-3.5 md:px-8 py-4 flex flex-col gap-3">
+        {error && <p role="alert" className={bad}>{error}</p>}
+        {done?.failed.length > 0 && <p role="alert" className={bad}>Copie incomplète. Pas lus : {done.failed.join(', ')}. Publiez les règles, puis recommencez.</p>}
+        {done && (
+          <section className="bg-white rounded-2xl px-[18px] py-4">
+            <h2 className="text-[19px] font-black">{done.failed.length ? 'Dans la copie' : 'Copie complète'}</h2>
+            <ul className="mt-1.5 tabular-nums">{Object.entries(LABELS).filter(([k]) => done.counts[k]).map(([k, l]) => <li key={k} className="py-2.5 border-t border-[#E4EAF4] flex justify-between text-[17px] font-bold"><span>{l}</span><b className="font-black">{done.counts[k]}</b></li>)}</ul>
+          </section>
+        )}
+        {done?.leaks && (
+          <section className="bg-[#FFF1C2] rounded-2xl px-[18px] py-4 flex flex-col gap-3">
+            <p className="text-[17px] font-extrabold leading-snug">Des prix d'achat sont encore visibles par le public.</p>
+            <button onClick={hide} disabled={!!busy} className="press self-start min-h-12 px-5 rounded-xl bg-[#14213D] text-white text-[16px] font-extrabold disabled:opacity-60">Les cacher</button>
+          </section>
+        )}
+        <section className="bg-white rounded-2xl px-[18px] py-4 text-[17px] font-bold leading-snug flex flex-col gap-2.5">
+          <p>Une copie par semaine, et avant chaque grand changement.</p>
+          <p>Gardez le fichier en privé : il contient les prix d'achat et les téléphones des clients.</p>
+          <p>Les photos ne sont pas dans le fichier.</p>
         </section>
-
-        <section className="bg-white rounded-2xl border border-gray-200 p-5 flex flex-col gap-3">
-          <h2 className="font-bold text-[15px] text-[#1a1a2e]">2. Rendre les prix d'achat privés</h2>
-          <p className="text-[13px] text-gray-500">
-            Déplace les prix d'achat dans un espace réservé aux administrateurs. À faire une seule fois, après une sauvegarde complète.
-          </p>
-          <button onClick={handleMove} disabled={!!busy || !backupOk} className={`${btnCls} bg-[#1e2956] hover:brightness-125`}>
-            <Lock size={16} /> Déplacer les prix d'achat
-          </button>
-          {move && !move.error && move.remaining === 0 && (
-            <Notice ok>
-              {move.moved > 0 ? `Terminé : ${move.moved} produits traités. ` : 'Rien à déplacer. '}
-              Aucun prix d'achat n'est visible publiquement.
-            </Notice>
-          )}
-          {move && !move.error && move.remaining > 0 && <Notice>{move.remaining} produits restent à traiter. Recommencez.</Notice>}
-          {move?.error && <Notice>Le déplacement s'est arrêté. Aucun prix n'est perdu : vous pouvez recommencer.</Notice>}
-        </section>
-
-        {busy && <p role="status" className="text-[13px] font-medium text-[#2563eb]">{busy} Ne fermez pas cette page.</p>}
-      </div>
+      </main>
     </div>
   );
 }

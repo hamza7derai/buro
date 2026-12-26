@@ -17,6 +17,7 @@ import { formatPrice } from '../lib/pricing';
 import { isUnpriced } from '../lib/productSmart';
 import { currentSchoolYear } from '../lib/schoolLists';
 import { stockLevel } from '../lib/stock';
+import Dot from '../components/Dot';
 
 const s = n => (n > 1 ? 's' : '');
 const card = 'bg-white rounded-[18px]';
@@ -160,7 +161,7 @@ export default function Dashboard() {
   return (
     <div className="h-full overflow-y-auto bg-[#F3F6FB] text-[#14213D]">
       <div className="max-w-[1320px] mx-auto lg:p-6 flex flex-col lg:gap-5">
-        <h1 className="bg-[#0D47A1] text-white lg:bg-transparent lg:text-[#14213D] px-[18px] lg:px-0 pt-5 lg:pt-0 text-[27px] lg:text-[32px] font-black tracking-tight leading-none">Tableau de bord</h1>
+        <h1 className="bg-[#0D47A1] text-white lg:bg-transparent lg:text-[#14213D] px-[18px] lg:px-0 pt-5 lg:pt-0 text-[27px] lg:text-[32px] font-black tracking-tight leading-none">Tableau de bord<Dot /></h1>
         {day.failed && <p role="alert" className="px-[18px] lg:px-0 py-3 text-[16px] font-extrabold text-[#B3261E]">Certains chiffres ne se chargent pas. Rechargez la page.</p>}
         <Sold day={day} />
         <div className="px-3.5 lg:px-0 py-5 lg:py-1 grid lg:grid-cols-2 xl:grid-cols-3 gap-6 items-start">

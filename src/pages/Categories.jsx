@@ -11,6 +11,7 @@ import { LEVELS, chainOf, childrenOf, emptyInto, moveProducts, placesFor, produc
 import { categoryImage } from '../lib/categoryIcons';
 import { shrinkImage } from '../lib/shrinkImage';
 import { uploadProductImage } from '../lib/uploadImage';
+import Dot from '../components/Dot';
 
 const icon = 'press w-11 h-11 shrink-0 rounded-xl grid place-items-center text-[#0D47A1] disabled:opacity-25';
 const big = 'press min-h-14 rounded-xl text-[18px] font-black disabled:opacity-50';
@@ -71,7 +72,7 @@ export default function Categories() {
       <header className="shrink-0 bg-[#0D47A1] px-3.5 py-4 md:px-8">
         <div className="max-w-[820px] mx-auto flex items-center gap-2">
           <Link to="/admin/produits" aria-label="Retour aux produits" className="press w-11 h-11 -ml-2 rounded-xl text-white grid place-items-center"><ArrowLeft size={24} /></Link>
-          <h1 className="flex-1 text-white text-[26px] font-black leading-none">Catégories</h1>
+          <h1 className="flex-1 text-white text-[26px] font-black leading-none">Catégories<Dot /></h1>
           <button onClick={() => setSheet({ add: '' })} className="press h-12 px-4 rounded-xl bg-[#FFC107] text-[16px] font-black flex items-center gap-2"><Plus size={21} /> Nouvelle</button>
         </div>
       </header>

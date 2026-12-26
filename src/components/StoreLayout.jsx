@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Dot from './Dot';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { ArrowLeft, BookOpen, Home, LayoutGrid, ListChecks, Search, ShoppingCart, User } from 'lucide-react';
 import { useCart } from '../context/CartContext';
@@ -46,7 +47,7 @@ export default function StoreLayout() {
         <div className="lg:hidden h-[60px] flex items-center px-2">
           {category
             ? <><button onClick={() => navigate('/categories')} aria-label="Toutes les catégories" className="press w-11 h-11 grid place-items-center text-white"><ArrowLeft size={26} /></button><span className="flex-1 min-w-0 truncate text-[18px] font-extrabold text-white">{inside}</span></>
-            : page?.title ? <><button onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/'))} aria-label="Retour" className="press w-11 h-11 shrink-0 grid place-items-center text-white"><ArrowLeft size={26} /></button><h1 className="flex-1 min-w-0 text-[20px] font-black text-white leading-[1.1] line-clamp-2"><bdi>{page.title}</bdi></h1></>
+            : page?.title ? <><button onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/'))} aria-label="Retour" className="press w-11 h-11 shrink-0 grid place-items-center text-white"><ArrowLeft size={26} /></button><h1 className="flex-1 min-w-0 text-[20px] font-black text-white leading-[1.1] line-clamp-2"><bdi>{page.title}</bdi><Dot /></h1></>
             : <>{deep && <button onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/'))} aria-label="Retour" className="press w-11 h-11 grid place-items-center text-white"><ArrowLeft size={26} /></button>}<Logo className="flex-1 px-2 text-[27px]" /></>}
           {!home && page?.search !== false && <button onClick={() => setSearching(true)} aria-label="Rechercher" className="press w-11 h-11 grid place-items-center text-white"><Search size={25} strokeWidth={2.3} /></button>}
           <Link to="/panier" aria-label={`Panier, ${cartCount} article${cartCount > 1 ? 's' : ''}`} className="press relative w-11 h-11 grid place-items-center text-white"><ShoppingCart size={26} /><Count n={cartCount} /></Link>

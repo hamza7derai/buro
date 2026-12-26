@@ -1,118 +1,54 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
+
+const WHY = {
+  'auth/invalid-credential': 'Email ou mot de passe incorrect.',
+  'auth/too-many-requests': 'Trop d\'essais. Attendez quelques minutes.',
+  'auth/network-request-failed': 'Pas d\'internet. Vérifiez la connexion.',
+};
+const field = 'w-full h-14 px-4 rounded-2xl border-2 border-[#C9D5E8] bg-white text-[18px] font-bold text-[#14213D] outline-none focus:border-[#0D47A1]';
 
 export default function Login() {
+  const { user, login } = useAuth();
+  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [shown, setShown] = useState(false);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
-  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  if (user && !busy) return <Navigate to="/admin" replace />;
 
-  const handleSubmit = async (e) => {
+  async function submit(e) {
     e.preventDefault();
-    setError('');
-    setLoading(true);
-    try {
-      await login(email, password);
-      navigate('/admin');
-    } catch (err) {
-      if (err.code === 'auth/invalid-credential') {
-        setError('Email ou mot de passe incorrect');
-      } else if (err.code === 'auth/too-many-requests') {
-        setError('Trop de tentatives. Réessayez plus tard.');
-      } else {
-        setError('Erreur de connexion. Réessayez.');
-      }
+    setError(''); setBusy(true);
+    try { await login(email.trim(), password); navigate('/admin'); } catch (err) {
+      setError(WHY[err.code] || 'Connexion impossible. Réessayez.');
+      setBusy(false);
     }
-    setLoading(false);
-  };
+  }
 
   return (
-    <div
-      className="h-screen flex items-center justify-center bg-[#f5f6fa]"
-      style={{ backgroundImage: 'radial-gradient(#e5e7eb 1px, transparent 1px)', backgroundSize: '22px 22px' }}
-    >
-      <div className="w-full max-w-sm">
-        {/* Logo */}
-        <div className="text-center mb-10">
-          <h1 className="text-4xl font-extrabold tracking-wider text-[#1a1a2e]">
-            younasser<span style={{ color: '#FFC107' }}>.</span>
-          </h1>
-          <p className="text-gray-400 text-sm mt-2">Système de gestion</p>
-        </div>
-
-        {/* Login Form */}
-        <div className="bg-white border border-gray-200 rounded-2xl p-8 shadow-sm">
-          <h2 className="text-lg font-semibold mb-6 text-[#1a1a2e]">Connexion</h2>
-
-          {error && (
-            <div className="bg-[#ef4444]/10 border border-[#ef4444]/30 text-[#ef4444] text-sm rounded-lg px-4 py-3 mb-5">
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit}>
-            <div className="mb-4">
-              <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
-                Email
-              </label>
-              <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-lg px-3 focus-within:border-[#F5A623] transition-colors">
-                <Mail size={16} className="text-gray-400 shrink-0" />
-                <input
-                  type="email"
-                  className="flex-1 bg-transparent py-2.5 text-[14px] text-[#1a1a2e] outline-none"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="votre@email.com"
-                  required
-                  autoFocus
-                />
-              </div>
-            </div>
-
-            <div className="mb-6">
-              <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
-                Mot de passe
-              </label>
-              <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-lg px-3 focus-within:border-[#F5A623] transition-colors">
-                <Lock size={16} className="text-gray-400 shrink-0" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  className="flex-1 bg-transparent py-2.5 text-[14px] text-[#1a1a2e] outline-none"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(s => !s)}
-                  className="text-gray-400 hover:text-gray-600 shrink-0"
-                  tabIndex={-1}
-                >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 rounded-lg bg-[#F5A623] hover:bg-[#d6890f] text-[#1a1a2e] font-semibold text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {loading ? 'Connexion...' : 'Se connecter'}
-            </button>
-          </form>
-        </div>
-
-        <p className="text-center text-gray-400 text-xs mt-6">
-          younasser — Système de gestion
-        </p>
+    <div className="min-h-[100dvh] bg-[#0D47A1] text-[#14213D] flex flex-col lg:grid lg:grid-cols-[1.1fr_1fr]">
+      <div className="px-7 pt-14 pb-10 lg:p-16 lg:flex lg:flex-col lg:justify-center text-white">
+        <p className="text-[52px] sm:text-[64px] lg:text-[104px] font-black leading-none tracking-tight">younasser<span className="text-[#FFC107]">.</span></p>
+        <p className="mt-3 lg:mt-6 text-[18px] lg:text-[26px] font-bold text-[#DCE8FA]">Tout pour l'école et le bureau</p>
       </div>
+      <main className="flex-1 bg-white rounded-t-[32px] lg:rounded-none px-7 py-9 lg:p-16 flex flex-col lg:justify-center">
+        <form onSubmit={submit} className="w-full max-w-[420px] mx-auto lg:mx-0 flex flex-col gap-5">
+          <h1 className="text-[34px] lg:text-[44px] font-black leading-none tracking-tight">Bonjour<span aria-hidden="true" className="text-[#FFC107]">.</span></h1>
+          <label className="text-[16px] font-extrabold">Email<input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" required autoFocus className={`${field} mt-2`} /></label>
+          <label className="text-[16px] font-extrabold">Mot de passe
+            <span className="relative block mt-2">
+              <input type={shown ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required className={`${field} pr-14`} />
+              <button type="button" onClick={() => setShown(s => !s)} aria-label={shown ? 'Cacher le mot de passe' : 'Voir le mot de passe'} className="absolute right-1.5 top-1.5 w-11 h-11 grid place-items-center text-[#52617A]">{shown ? <EyeOff size={23} /> : <Eye size={23} />}</button>
+            </span>
+          </label>
+          {error && <p role="alert" className="bg-[#FBE3E1] text-[#8C1D18] rounded-xl px-4 py-3 text-[16px] font-extrabold">{error}</p>}
+          <button disabled={busy} className="press h-[60px] rounded-2xl bg-[#FFC107] text-[19px] font-black disabled:opacity-60">{busy ? 'Un instant...' : 'Se connecter'}</button>
+        </form>
+      </main>
     </div>
   );
 }

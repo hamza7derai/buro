@@ -14,6 +14,7 @@ import { useOrder } from '../hooks/useOrder';
 import { useProducts } from '../hooks/useProducts';
 import { flat } from '../lib/codes';
 import { isActive, isHome, linesOf, orderCode } from '../lib/orders';
+import Dot from '../components/Dot';
 
 const NOTHING = { call: 'Personne à appeler', pack: 'Rien à préparer', ready: 'Aucune commande prête', wait: "Aucune commande n'attend" };
 const wide = () => window.matchMedia('(min-width: 1024px)').matches;
@@ -72,7 +73,7 @@ export default function Orders() {
     <div className="h-full flex flex-col bg-[#F3F6FB] text-[#14213D]">
       <header className={`${id ? 'hidden lg:flex' : 'flex'} shrink-0 flex-col gap-3.5 bg-[#0D47A1] text-white lg:bg-transparent lg:text-[#14213D] px-3.5 lg:px-6 pt-4 lg:pt-6 pb-4 lg:pb-0`}>
         <div className="flex items-center gap-2 lg:gap-3">
-          <h1 className="flex-1 text-[25px] lg:text-[32px] font-black tracking-tight leading-none">Commandes</h1>
+          <h1 className="flex-1 text-[25px] lg:text-[32px] font-black tracking-tight leading-none">Commandes<Dot /></h1>
           <div className="hidden lg:block w-[340px]">{search}</div>
           {isAdmin && <button onClick={() => setPricing(true)} className={`${soft} hidden lg:flex !min-h-[52px]`}>Prix de livraison</button>}
           <Link to="/admin/commandes/livraisons" className="press h-11 lg:h-[52px] px-3.5 lg:px-5 rounded-[14px] bg-[#2A5DB0] lg:bg-[#0D47A1] text-white text-[16px] font-extrabold whitespace-nowrap flex items-center gap-2"><Truck size={21} className="hidden min-[360px]:block shrink-0" /> Livraisons{trips > 0 && ` ${trips}`}</Link>

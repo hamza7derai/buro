@@ -10,6 +10,7 @@ import { flat } from '../../lib/codes';
 import { buildWhatsAppLink } from '../../lib/contact';
 import { formatPrice } from '../../lib/pricing';
 import { gradeOrder, shortGrade } from '../../lib/schoolLists';
+import Dot from '../../components/Dot';
 
 const linkOf = p => `/packs/${p.slug || p.id}`;
 
@@ -31,7 +32,7 @@ export default function Packs() {
 
   return (
     <div className="px-4 lg:px-0 pt-5 lg:pt-8 flex flex-col gap-7">
-      <h1 className={h1}>Votre liste scolaire</h1>
+      <h1 className={h1}>Votre liste scolaire<Dot /></h1>
       <div className="grid lg:grid-cols-[1.5fr_1fr] gap-7 lg:gap-12 items-start">
         <section className="flex flex-col gap-2.5">
           <h2 className="mb-1 text-[22px] lg:text-[26px] font-black leading-tight">Quelle est votre école ?</h2>

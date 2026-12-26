@@ -9,6 +9,7 @@ import { usePurchaseOrders } from '../hooks/usePurchaseOrders';
 import { useSuppliers } from '../hooks/useSuppliers';
 import { schoolYearStart, totalsOf } from '../lib/purchases';
 import { poStatusMeta } from '../lib/purchaseOrderStatus';
+import Dot from '../components/Dot';
 
 const day = d => (d ? d.split('-').reverse().join('/') : '');
 const date = ts => (ts?.seconds ? new Date(ts.seconds * 1000).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
@@ -62,7 +63,7 @@ export default function Purchases() {
   return (
     <div className="h-full overflow-y-auto bg-[#F3F6FB] text-[#14213D]">
       <header className="bg-[#0D47A1] text-white px-4 md:px-8 py-4 flex flex-wrap items-center gap-2.5">
-        <h1 className="flex-1 min-w-[120px] text-[28px] font-black">Achats</h1>
+        <h1 className="flex-1 min-w-[120px] text-[28px] font-black">Achats<Dot /></h1>
         <button onClick={() => navigate('/admin/achats/nouveau')} className="press h-12 px-4 flex-1 sm:flex-none rounded-xl bg-white/15 text-[16px] font-extrabold whitespace-nowrap">Commander</button>
         <button onClick={() => open()} className="press h-12 px-5 flex-1 sm:flex-none rounded-xl bg-[#FFC107] text-[#14213D] text-[16px] font-black whitespace-nowrap">Nouvel arrivage</button>
       </header>

@@ -12,6 +12,7 @@ import { MANUEL_CLASSES, MANUEL_MATIERES, MANUEL_NIVEAUX } from '../../lib/manue
 import { formatPrice, getPrice } from '../../lib/pricing';
 import { shortGrade } from '../../lib/schoolLists';
 import { hasPrice, isSoldOut, searchShop, sortForShop } from '../../lib/shop';
+import Dot from '../../components/Dot';
 
 const REST = 'Autres';
 const KEY = 'younasser_classe';
@@ -92,7 +93,7 @@ export default function Manuels() {
       <div className="lg:hidden bg-[#0D47A1] px-4 pb-4 rounded-b-[22px]">{search}</div>
       <div className="px-4 lg:px-0 pt-[18px] lg:pt-8 grid lg:grid-cols-[320px_1fr] gap-7 lg:gap-14 items-start">
         <div className="flex flex-col gap-6">
-          <h1 className={h1}>Manuels</h1>
+          <h1 className={h1}>Manuels<Dot /></h1>
           <div className="hidden lg:block">{search}</div>
           {!found && level && (
             <section aria-label="Classe" className="flex flex-col gap-3">

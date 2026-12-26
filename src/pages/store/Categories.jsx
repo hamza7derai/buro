@@ -4,6 +4,7 @@ import { Skeleton } from '../../components/Skeleton';
 import { useShopTree } from '../../hooks/useShopTree';
 import { categoryImage } from '../../lib/categoryIcons';
 import { linkTo } from '../../lib/shop';
+import Dot from '../../components/Dot';
 
 const chip = 'press min-h-11 px-3.5 rounded-[13px] bg-white flex items-center text-[15px] font-extrabold hover:text-blue';
 
@@ -12,7 +13,7 @@ export default function Categories() {
   const { tree, loading } = useShopTree();
   return (
     <div className="px-4 lg:px-0 pt-5 lg:pt-8 flex flex-col gap-3 lg:gap-4">
-      <h1 className="text-[30px] lg:text-[40px] font-black leading-tight">Catégories</h1>
+      <h1 className="text-[30px] lg:text-[40px] font-black leading-tight">Catégories<Dot /></h1>
       {loading && !tree.length && Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-40 !rounded-[20px]" />)}
       <div className="grid lg:grid-cols-2 gap-3 lg:gap-4">
         {tree.map(c => {

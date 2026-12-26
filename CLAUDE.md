@@ -7,6 +7,8 @@ Currency: **DH** (Moroccan Dirham). Interface language: **French**.
 
 > IMPORTANT: The brand name is **younasser**. Tagline: "Tout pour l'école et le bureau". Legal name: "Librairie Younasser SARL". GitHub repo and Firebase project remain named "buro" — only the visible brand name changes.
 
+> Email: **contact@younasser.ma** (site footer, factures).
+
 > WhatsApp Business number: **07 06 44 75 25** (international: `+212706447525`). Used for all storefront WhatsApp contact links (`src/lib/contact.js` → `WHATSAPP_NUMBER`) and the ticket/receipt footer.
 
 ---
@@ -49,14 +51,6 @@ Currency: **DH** (Moroccan Dirham). Interface language: **French**.
 - CENTER: Product cart table (white background)
 - RIGHT: Sale summary panel (~300px)
 - BOTTOM: Article count + "Vider la liste" button
-
-### Login Theme (Light)
-- Light background with subtle dot pattern decoration
-- Centered white card with rounded corners and subtle shadow
-- "younasser" logo large and bold at top
-- Clean form fields with icons (mail icon, lock icon with visibility toggle)
-- Yellow "Se connecter" button full width
-- Footer: "younasser — Système de gestion"
 
 ### Storefront Theme
 - White ground, blue `#0D47A1` top bar (logo, search, cart), yellow `#FFC107` for the main action, ink `#14213D`, tiles `#EAF2FD`. Same family as the back office. Tokens in `@theme` (`text-blue`, `bg-blue-light`, `border-bord`...).
@@ -169,7 +163,7 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/admin/produits/nouveau` | Add product (private) |
 | `/admin/produits/:id` | Edit product (private) |
 | `/admin/categories` | Categories: add, rename, move, order, hide (private, admin) |
-| `/admin/packs` | Packs management (private) |
+| `/admin/packs` | Old packs page, out of the menu: Listes does the job (discount, photo and suggested bag are still only here) |
 | `/admin/packs/nouveau` | Pack builder — new (private) |
 | `/admin/packs/:id` | Pack builder — edit (private) |
 | `/admin/commandes`, `/admin/commandes/:id` | Online orders by step, one order (private, admin and manager) |
@@ -199,9 +193,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 ### POS Pages (Dark Theme)
 
 #### Login (`/admin/login`)
-- Email/password form
-- Firebase Auth
-- Redirects to `/admin` (Dashboard) after login
+- Blue side with the logo, white side with the form. Someone already signed in goes to `/admin`.
 
 #### Sale Screen (`/admin/pos`)
 - Sidebar icon navigation (left)
@@ -358,6 +350,9 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Asleep: supplies with no sale for 6 months; manuels with none since the last rentrée began (July). Judged only when the app has known enough months.
 - "À prévoir": July to September, days with nothing left (stock worked back from today with `m`, Sundays out) and units people waited for (`w`, plus bags and orders still waiting).
 
+## Sauvegarde (`/admin/sauvegarde`, admin only)
+- Downloads every collection as one JSON file, without photos. A new collection must be added to `COLLECTIONS` in `src/lib/backup.js` (`dayStats` is left out: it is worked out again). There is no way back from the file yet. The date of the last copy is kept in the browser.
+
 ## Factures
 - One document per facture in `/invoices/{year}-{seq}`, number `FA000023/26`. `createInvoice` saves number, facture and bons in one transaction: no gap, no duplicate. The counter is `/counters/invoices-{year}` and restarts each year; its first value is typed once, to continue the old system.
 - Never edited or deleted, only cancelled (admin). The number stays used and its bons can get a new facture. A sale with a facture can't be refunded or deleted before that. The date is always the day it is made.
@@ -367,8 +362,9 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 
 ## Back Office Design
 - Blue `#0D47A1`, yellow `#FFC107` (main action, dark text on it), ink `#14213D`, grey text `#52617A`, ground `#F3F6FB`. Font Nunito, heavy weights, large numbers.
+- Every page title ends with the yellow dot of the logo (`<Dot />`), also on the site.
 - Computer: blue side menu. Phone: bottom tabs. Touch targets at least 44px. Short animations only (`press`, `item-rise`, `sheet-up` in `src/index.css`).
-- Done so far: menu, tableau de bord, analyses, commandes, ventes, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, achats, clients, lists, bags, factures, products. Other pages get it when they are rebuilt.
+- Done so far: menu, tableau de bord, analyses, commandes, ventes, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, achats, clients, lists, bags, factures, products, login, sauvegarde. Other pages get it when they are rebuilt.
 
 ## Key Technical Notes
 - Tailwind v4: colors defined in `@theme` block in `src/index.css`

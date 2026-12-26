@@ -11,6 +11,7 @@ import { missingOf } from '../lib/bags';
 import { startOf } from '../lib/day';
 import { currentSchoolYear } from '../lib/schoolLists';
 import { dateOf, FEE, periodOf, rank, sameSpan, sleeping, sumDays, toPlan } from '../lib/stats';
+import Dot from '../components/Dot';
 
 const KINDS = [['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année scolaire']];
 const FEW = 5;
@@ -187,7 +188,7 @@ export default function Analytics() {
   return (
     <div className="h-full overflow-y-auto bg-[#F3F6FB] text-[#14213D]">
       <div className="max-w-[1320px] mx-auto lg:p-6 flex flex-col lg:gap-5">
-        <h1 className="bg-[#0D47A1] text-white lg:bg-transparent lg:text-[#14213D] px-[18px] lg:px-0 pt-5 lg:pt-0 text-[27px] lg:text-[32px] font-black tracking-tight leading-none">Analyses</h1>
+        <h1 className="bg-[#0D47A1] text-white lg:bg-transparent lg:text-[#14213D] px-[18px] lg:px-0 pt-5 lg:pt-0 text-[27px] lg:text-[32px] font-black tracking-tight leading-none">Analyses<Dot /></h1>
         {stats.failed && <p role="alert" className="px-[18px] lg:px-0 py-3 text-[16px] font-extrabold text-[#B3261E]">Certains chiffres ne se chargent pas. Rechargez la page.</p>}
         {stats.left > 0 && <p role="status" className="mx-3.5 lg:mx-0 my-3 lg:my-0 px-4 py-3 rounded-xl bg-[#FFF1C2] text-[16px] font-extrabold">Calcul des anciens jours, encore {stats.left}. Une seule fois, gardez la page ouverte.</p>}
         {!ready ? !stats.failed && <p className="py-16 text-center text-[17px] font-bold text-[#52617A]">Chargement...</p> : <>

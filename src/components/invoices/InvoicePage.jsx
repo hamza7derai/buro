@@ -62,7 +62,7 @@ export default function InvoicePage({ invoice, sample = false }) {
       <footer>
         <div>Page {n + 1}/{pages.length}</div>
         <p>Adresse : {COMPANY.address}</p>
-        <p>Tél. : {COMPANY.phones}</p>
+        <p>Tél. : {COMPANY.phones} - Email : {COMPANY.email}</p>
         <p>{COMPANY.legal}</p>
       </footer>
     </section>

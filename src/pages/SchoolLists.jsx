@@ -19,7 +19,8 @@ export default function SchoolLists() {
   const words = flat(q).split(/\s+/).filter(Boolean);
   const shown = schools
     .map(s => ({ ...s, lists: packs.filter(p => p.schoolId === s.id).sort((a, b) => String(b.year || '').localeCompare(String(a.year || '')) || gradeOrder(a.grade) - gradeOrder(b.grade)) }))
-    .filter(s => words.every(w => flat(s.name).includes(w)));
+    .concat({ id: 'none', name: 'Sans école', lists: packs.filter(p => !schools.some(s => s.id === p.schoolId)) })
+    .filter(s => (s.id !== 'none' || s.lists.length) && words.every(w => flat(s.name).includes(w)));
 
   return (
     <div className="h-full overflow-y-auto bg-[#F3F6FB] text-[#14213D]">
@@ -35,7 +36,7 @@ export default function SchoolLists() {
           </div>
         </div>
       </header>
-      <main className="max-w-[860px] mx-auto px-3.5 md:px-8 py-3.5 flex flex-col gap-2.5">
+      <main className="max-w-[860px] md:max-w-[924px] mx-auto px-3.5 md:px-8 py-3.5 flex flex-col gap-2.5">
         {(loading || loadingPacks) && <p className="py-10 text-center text-[16px] font-bold text-[#52617A]">Chargement des listes...</p>}
         {!loading && !loadingPacks && !shown.length && (
           <div className="py-12 flex flex-col items-center gap-3.5 text-center"><NotFoundDrawing /><div className="text-[19px] font-extrabold">{q ? 'Aucune école trouvée' : "Pas encore d'école"}</div></div>
@@ -50,7 +51,7 @@ export default function SchoolLists() {
                   {!p.listImage ? <span className="text-[12px] font-bold">sans feuille</span> : p.status === 'draft' && <span className="text-[12px] font-bold text-[#FFC107]">à finir</span>}
                 </Link>
               ))}
-              {isAdmin && <button onClick={() => setAdding({ school: s })} className="press min-h-12 px-3 rounded-xl border border-dashed border-[#0D47A1] text-[#0D47A1] text-[15px] font-extrabold">+ Liste</button>}
+              {isAdmin && s.id !== 'none' && <button onClick={() => setAdding({ school: s })} className="press min-h-12 px-3 rounded-xl border border-dashed border-[#0D47A1] text-[#0D47A1] text-[15px] font-extrabold">+ Liste</button>}
             </div>
           </section>
         ))}

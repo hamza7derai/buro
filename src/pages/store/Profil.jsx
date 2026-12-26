@@ -17,6 +17,7 @@ import { myOrders, saveMe, whoAmI } from '../../lib/myOrders';
 import { formatPrice } from '../../lib/pricing';
 import { hasPrice } from '../../lib/shop';
 import { variantStock } from '../../lib/stock';
+import Dot from '../../components/Dot';
 
 const day = ts => (ts?.seconds ? new Date(ts.seconds * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : "Aujourd'hui");
 const plural = n => `${n} article${n > 1 ? 's' : ''}`;
@@ -100,7 +101,7 @@ export default function Profil() {
   const favs = products.filter(p => favorites.includes(p.id) && p.isVisible !== false);
   return (
     <div className="px-4 lg:px-0 pt-[18px] lg:pt-8 flex flex-col gap-6">
-      <h1 className={h1}>Mon espace</h1>
+      <h1 className={h1}>Mon espace<Dot /></h1>
       <div role="group" aria-label="Mon espace" className="grid grid-cols-3 gap-2 lg:max-w-[480px]">{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setParams({ vue: k }, { replace: true })} className={`press h-12 px-1 rounded-full text-[16px] font-extrabold ${tab === k ? 'bg-[#14213D] text-white' : 'bg-blue-light'}`}>{l}</button>)}</div>
       {tab === 'commandes' && <Orders />}
       {tab === 'favoris' && (favs.length ? <ProductGrid products={favs} /> : <p className="py-8 text-[17px] font-bold text-txt-2">Touchez le cœur d'un article pour le garder ici.</p>)}

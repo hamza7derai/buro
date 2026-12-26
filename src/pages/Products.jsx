@@ -22,6 +22,7 @@ import BrandDropdown from '../components/BrandDropdown';
 import { duplicateGroups, guessProduct, hasNoCode, hasNoShelf, isSoldAtLoss, isUnpriced, pricePlan, shelf as shelfData } from '../lib/productSmart';
 import { shrinkImage } from '../lib/shrinkImage';
 import { uploadProductImage } from '../lib/uploadImage';
+import Dot from '../components/Dot';
 
 const STEP = 60;
 const VIEWS = [
@@ -190,7 +191,7 @@ export default function Products() {
       <header className="shrink-0 bg-[#0D47A1] px-3.5 py-4 md:px-8">
         <div className="max-w-[1060px] mx-auto flex flex-col gap-3">
           <div className="flex items-center gap-2.5">
-            <h1 className="flex-1 text-white text-[26px] font-black leading-none">Produits</h1>
+            <h1 className="flex-1 text-white text-[26px] font-black leading-none">Produits<Dot /></h1>
             {isAdmin && <Link to="/admin/categories" aria-label="Gérer les catégories" className="press h-12 px-3 sm:px-4 rounded-xl bg-white/15 text-white text-[16px] font-extrabold flex items-center gap-2"><FolderTree size={20} /> <span className="hidden sm:inline">Catégories</span></Link>}
             <button onClick={() => setSheet({ series: true })} aria-label="Série" className="press h-12 px-3 sm:px-4 rounded-xl bg-white/15 text-white text-[16px] font-extrabold flex items-center gap-2"><Library size={20} /> <span className="hidden sm:inline">Série</span></button>
             <button onClick={() => setSheet({ add: {} })} className="press h-12 px-4 rounded-xl bg-[#FFC107] text-[16px] font-black flex items-center gap-2"><Plus size={21} /> Nouveau</button>

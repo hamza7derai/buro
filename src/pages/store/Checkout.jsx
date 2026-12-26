@@ -14,6 +14,7 @@ import { CITIES, cleanPhone, deliveryFee, HOME_CITY, OTHER } from '../../lib/del
 import { rememberOrder, saveMe, whoAmI } from '../../lib/myOrders';
 import { formatPrice } from '../../lib/pricing';
 import { EmptyCart } from './Panier';
+import Dot from '../../components/Dot';
 
 export default function Checkout() {
   const { cartItems, cartTotal, cartCount, clearCart } = useCart();
@@ -95,7 +96,7 @@ export default function Checkout() {
   );
   return (
     <div className="px-4 lg:px-0 pt-5 lg:pt-8 pb-8 lg:pb-0 grid lg:grid-cols-[1fr_430px] gap-8 lg:gap-16 items-start">
-      <div className="hidden lg:block min-w-0"><h1 className={h1}>Commander</h1><CartLines /></div>
+      <div className="hidden lg:block min-w-0"><h1 className={h1}>Commander<Dot /></h1><CartLines /></div>
       <form ref={formRef} onSubmit={send} noValidate className="min-w-0 flex flex-col gap-7">
         <section className="flex flex-col gap-3">
           <h2 className={h2}>Livraison ou retrait</h2>

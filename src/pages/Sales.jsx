@@ -20,6 +20,7 @@ import { formatPrice } from '../lib/pricing';
 import { printTickets, saleCopies } from '../lib/printTickets';
 import { saleDay } from '../lib/stats';
 import { KIND_LABELS, toStockLines } from '../lib/stockMoves';
+import Dot from '../components/Dot';
 
 const FROM = { order: 'Site', bag: 'Sac' };
 const KINDS = [['all', 'Tout'], ['pos', 'Caisse'], ['order', 'Site'], ['bag', 'Sacs'], ['due', 'Pas payées'], ['back', 'Retours']];
@@ -190,7 +191,7 @@ export default function Sales() {
   return (
     <div className="h-full overflow-y-auto bg-[#F3F6FB] text-[#14213D]">
       <div className="max-w-[1200px] mx-auto p-3.5 md:p-6 flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-3"><h1 className="flex-1 min-w-[140px] text-[28px] md:text-[32px] font-black tracking-tight">Ventes</h1>{isManager && <label className="w-full md:w-[420px] flex items-center gap-2.5 h-[52px] px-4 rounded-[14px] bg-white"><Search size={21} className="text-[#0D47A1] shrink-0" /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Numéro du ticket ou client" aria-label="Chercher une vente" className="flex-1 min-w-0 bg-transparent outline-none text-[17px] font-bold placeholder:text-[#52617A]" /></label>}</div>
+        <div className="flex flex-wrap items-center gap-3"><h1 className="flex-1 min-w-[140px] text-[28px] md:text-[32px] font-black tracking-tight">Ventes<Dot /></h1>{isManager && <label className="w-full md:w-[420px] flex items-center gap-2.5 h-[52px] px-4 rounded-[14px] bg-white"><Search size={21} className="text-[#0D47A1] shrink-0" /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Numéro du ticket ou client" aria-label="Chercher une vente" className="flex-1 min-w-0 bg-transparent outline-none text-[17px] font-bold placeholder:text-[#52617A]" /></label>}</div>
         {!looking && <OnHold drafts={drafts} />}
         {!isManager && !drafts.length && <p className="py-10 text-center text-[18px] font-extrabold">Aucune vente en attente</p>}
         {isManager && <>

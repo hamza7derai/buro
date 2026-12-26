@@ -8,6 +8,7 @@ import { BooksDrawing, DoneDrawing, NotFoundDrawing } from '../components/Drawin
 import CachedImage from '../components/CachedImage';
 import { searchProducts } from '../lib/codes';
 import { isCounted } from '../lib/stock';
+import Dot from '../components/Dot';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'];
 const press = (qty, key) => {
@@ -171,7 +172,7 @@ export default function Count() {
       <div className="max-w-[480px] min-h-full mx-auto px-5 py-5 flex flex-col gap-4">
         <header>
           <div className="flex justify-between items-baseline">
-            <h1 className="text-[24px] font-black">Comptage</h1>
+            <h1 className="text-[24px] font-black">Comptage<Dot /></h1>
             <span className="text-[16px] font-extrabold text-[#0D47A1] tabular-nums">{done} sur {products.length}</span>
           </div>
           <div className="h-2 rounded-full bg-[#E4EAF4] mt-3 overflow-hidden">

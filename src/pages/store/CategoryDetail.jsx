@@ -7,6 +7,7 @@ import { useShopTree } from '../../hooks/useShopTree';
 import { getPrice, isPromoActive } from '../../lib/pricing';
 import { genreKey } from '../../lib/bookMeta';
 import { findIn, isSoldOut, linkTo, readName, sortForShop } from '../../lib/shop';
+import Dot from '../../components/Dot';
 
 const STEP = 40;
 const PRICES = { lt10: ['Moins de 10 DH', 0, 10], '10-50': ['10 à 50 DH', 10, 50], '50-100': ['50 à 100 DH', 50, 100], gt100: ['Plus de 100 DH', 100, Infinity] };
@@ -105,7 +106,7 @@ export default function CategoryDetail() {
 
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline justify-between lg:justify-start gap-3.5">
-            <h1 className="text-[30px] lg:text-[40px] font-black leading-tight">{(sub || cat)?.name || ' '}</h1>
+            <h1 className="text-[30px] lg:text-[40px] font-black leading-tight">{(sub || cat)?.name || ' '}<Dot /></h1>
             <span aria-live="polite" className="shrink-0 text-[15px] lg:text-[17px] font-bold text-txt-2">{cat && `${list.length} article${list.length > 1 ? 's' : ''}`}</span>
           </div>
 
