@@ -128,14 +128,14 @@ export default function Coran() {
         <img src={img('coran-pages.webp')} alt="Pages d'un Coran avec les règles de tajwid en couleurs" loading="lazy" width="1080" height="794" className="w-full rounded-[22px] lg:rounded-[28px]" />
         <div>
           <h2 className={title}>Le tajwid en couleurs</h2>
-          <p className="mt-2 text-[17px] lg:text-[19px] font-semibold leading-relaxed text-txt-2 max-w-[46ch]">Dans nos Corans Tajwid, chaque couleur montre une règle de lecture, expliquée en bas de la page. Le sens des mots difficiles est dans la marge.</p>
+          <p className="mt-2 text-[17px] lg:text-[19px] font-semibold leading-relaxed text-txt-2 max-w-[46ch]">Dans nos Corans Tajwid de Dar Al Maarifa, chaque couleur montre une règle de lecture, expliquée en bas de la page. Le sens des mots difficiles est dans la marge.</p>
         </div>
       </section>}
 
       <section className="rounded-[22px] lg:rounded-[28px] bg-[#0D47A1] text-white p-5 lg:p-12 flex flex-col lg:flex-row lg:items-center gap-5 lg:gap-12">
         <div className="flex-1">
           <h2 className="text-[25px] lg:text-[36px] font-black leading-[1.1]">Pour une mosquée, ou pour offrir</h2>
-          <p className="mt-2 lg:mt-3 text-[17px] lg:text-[19px] font-semibold leading-snug text-[#DCE8FA] max-w-[46ch]">Vous en prenez plusieurs ? Le prix baisse, jusqu'à 10 %. Dites-nous le modèle et combien il vous en faut.</p>
+          <p className="mt-2 lg:mt-3 text-[17px] lg:text-[19px] font-semibold leading-snug text-[#DCE8FA] max-w-[46ch]">Vous en prenez plusieurs ? Dites-nous le modèle et combien il vous en faut, on vous fait un meilleur prix.</p>
         </div>
         <a href={buildWhatsAppLink('Bonjour, je voudrais plusieurs Corans.\nModèle : \nCombien : ')} {...out} className="press min-h-[56px] px-6 rounded-2xl bg-[#FFC107] text-[#14213D] text-[18px] font-black flex items-center justify-center gap-2.5"><MessageCircle size={22} strokeWidth={2.6} /> Demander le prix</a>
       </section>

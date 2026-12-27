@@ -268,7 +268,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 ## Coran (`/coran`)
 - The subcategory named "Coran" (inside Livres & Culture) opens this page everywhere (`linkTo`). `src/lib/coran.js` (pure) reads the reading (Warsh, Hafs), size, zip and tajwid from the name, Arabic or French, and the tags.
 - Its types (Porte-Coran, Tasbih) are other articles: each gets its own part at the bottom, never offered "with" a Coran.
-- No promo look on Corans (owner's choice). Several at once: up to 10 % less, asked on WhatsApp.
+- No promo look on Corans (owner's choice). Several at once: a lower price, asked on WhatsApp; the page gives no percentage or quantity (owner's choice).
 - Photos of Corans are real ones from the shop. Never draw or generate Quran text.
 
 ## Products page (`/admin/produits`)
