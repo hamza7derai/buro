@@ -129,6 +129,13 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Photocopies, prints...: sold at the caisse, no stock. Their cost is in productCosts.
+    match /services/{docId} {
+      allow read: if isStaff();
+      allow create, update: if isManager();
+      allow delete: if isAdmin();
+    }
+
     // One summary per finished day, for Analyses.
     match /dayStats/{docId} {
       allow read, write: if isAdmin();

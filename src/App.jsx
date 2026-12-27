@@ -6,6 +6,7 @@ import LoadingSpinner from './components/LoadingSpinner';
 
 // Admin/POS layout + pages
 const Layout = lazy(() => import('./components/Layout'));
+const Services = lazy(() => import('./pages/Services'));
 const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const POS = lazy(() => import('./pages/POS'));
@@ -139,6 +140,7 @@ export default function App() {
             <Route path="clients/:id" element={<Only><ClientAccount /></Only>} />
             <Route path="preparations" element={<Bags />} />
             <Route path="preparations/:id" element={<Bag />} />
+            <Route path="services" element={<Only><Services /></Only>} />
             <Route path="listes" element={<SchoolLists />} />
             <Route path="listes/:id" element={<SchoolList />} />
             <Route path="factures" element={<Only><Invoices /></Only>} />

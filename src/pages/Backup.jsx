@@ -4,7 +4,7 @@ import Dot from '../components/Dot';
 import { buildBackup, downloadJson, moveCosts } from '../lib/backup';
 
 const LABELS = {
-  products: 'Produits', packs: 'Listes', sales: 'Ventes', orders: 'Commandes du site', bags: 'Sacs', clients: 'Clients', payments: 'Paiements des clients',
+  products: 'Produits', packs: 'Listes', sales: 'Ventes', orders: 'Commandes du site', bags: 'Sacs', services: 'Services', clients: 'Clients', payments: 'Paiements des clients',
   invoices: 'Factures', suppliers: 'Fournisseurs', arrivals: 'Arrivages',
 };
 const KEY = 'younasser_last_backup'; // this browser only

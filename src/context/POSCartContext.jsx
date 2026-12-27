@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react';
+import { tierPrice } from '../lib/services';
 
 const STORAGE_KEY = 'younasser_pos_cart';
 const POSCartContext = createContext(null);
@@ -8,7 +9,16 @@ const POSCartContext = createContext(null);
 export const signOf = i => (i.kind === 'return' || i.kind === 'brought' ? -1 : 1);
 
 // A box and a single unit of the same product are two separate lines.
-export const lineKey = i => `${i.productId}|${i.variantId || ''}|${i.units || 1}|${i.kind || 'sale'}`;
+// So are two services with a different note.
+export const lineKey = i => `${i.serviceId || i.productId}|${i.variantId || ''}|${i.units || 1}|${i.kind || 'sale'}|${i.note || ''}`;
+
+// A service costs less by quantity, unless its price was typed by hand.
+function priced(i) {
+  if (!i.tiers) return i;
+  const usual = tierPrice(i.tiers, i.qty);
+  if (i.priceTyped) return { ...i, usualPrice: usual, oldPrice: i.priceSell < usual ? usual : null };
+  return { ...i, usualPrice: usual, priceSell: usual, oldPrice: null };
+}
 
 function loadSaved() {
   try {
@@ -41,11 +51,11 @@ export function POSCartProvider({ children }) {
       if (existing) {
         return prev.map(c =>
           lineKey(c) === key
-            ? { ...c, qty: c.qty + 1 }
+            ? priced({ ...c, qty: c.qty + 1 })
             : c
         );
       }
-      return [...prev, { ...item, qty: 1, remise: 0 }];
+      return [...prev, priced({ usualPrice: item.priceSell, usualOld: item.oldPrice || null, ...item, qty: 1, remise: 0 })];
     });
   }
 
@@ -58,12 +68,29 @@ export function POSCartProvider({ children }) {
       const updated = [...prev];
       updated[index] = { ...updated[index], qty: updated[index].qty + delta };
       if (updated[index].qty <= 0) updated.splice(index, 1);
+      else updated[index] = priced(updated[index]);
       return updated;
     });
   }
 
   function setQty(key, qty) {
-    setCart(prev => prev.map(i => lineKey(i) === key ? { ...i, qty } : i));
+    setCart(prev => prev.map(i => lineKey(i) === key ? priced({ ...i, qty }) : i));
+  }
+
+  // For this line only. `price` null = the usual one.
+  function editLine(index, { price, note }) {
+    setCart(prev => {
+      const old = prev[index];
+      const usual = old.usualPrice ?? old.priceSell;
+      const top = old.usualOld || usual;
+      const changed = priced({
+        ...old, note: old.serviceId ? note : '', priceTyped: price !== null,
+        priceSell: price ?? usual, oldPrice: price === null ? old.usualOld || null : price < top ? top : null,
+      });
+      const twin = prev.findIndex((i, n) => n !== index && lineKey(i) === lineKey(changed));
+      const list = prev.map((i, n) => (n === index ? (twin < 0 ? changed : priced({ ...changed, qty: changed.qty + prev[twin].qty })) : i));
+      return twin < 0 ? list : list.filter((_, n) => n !== twin);
+    });
   }
 
   function setKind(index, kind) {
@@ -105,7 +132,7 @@ export function POSCartProvider({ children }) {
   const value = {
     cart, selectedClient, payType, remiseGlobalDH, montantRecu,
     setSelectedClient, setPayType, setRemiseGlobalDH, setMontantRecu,
-    addToCart, removeItem, changeQty, setQty, setKind, setItemRemise, clearCart, loadDraft,
+    addToCart, removeItem, changeQty, setQty, setKind, editLine, setItemRemise, clearCart, loadDraft,
   };
 
   return (

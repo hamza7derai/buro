@@ -170,6 +170,7 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/admin/clients` | Clients (private) |
 | `/admin/preparations` | School bags: list, arrivals, what to order (private, all staff) |
 | `/admin/preparations/:id` | One bag (private, all staff) |
+| `/admin/services` | Services and their prices (private, admin and manager) |
 | `/admin/listes` | School lists (private, all staff) |
 | `/admin/listes/:id` | One list and its pack (private) |
 | `/admin/factures` | Factures (private) |
@@ -283,7 +284,14 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Unpaid bons ("Sur le compte") need a registered client: `paymentStatus` (paid / partial / unpaid), `paidAmount`, `dueAmount` (negative = in the client's favor). They print twice: CLIENT and MAGASIN.
 - Tickets are printed with `printTickets()`, one page each so the printer cuts. Print full product names, one row per article (`TicketLines`: narrow font, bundled).
 - Cash only. Discounts: admin and manager, not cashier.
+- A price can be changed for one line of one sale (`PriceSheet`, `editLine`): products by admin and manager, services by everyone. `saleItems.priceTyped`, and `regularPrice` = the normal price when lowered (shown like a promo). The product never changes.
 - No internet: Firestore keeps writes on the computer (`commitSale`), and `public/sw.js` opens the app. Never `await` a plain write in the caisse: it only answers once online.
+
+## Services (`/admin/services`, admin and manager)
+- Photocopies, prints, plastification: `/services/{srv_...}` = `name`, `code` (`FC`), `tiers: [{ from, price }]` (price of one by quantity), `active`, `order`. No stock, never in Stock, Comptage or Achats. Not on the website yet.
+- What one costs is in `/productCosts/{same id}` (admin only), so profit and Analyses (group "Services") work like for a product.
+- Caisse: buttons under the scan field, or the code, then the quantity (up to 4 digits right after a service). `src/lib/services.js` (pure): `tierPrice`, `betterDeal` ("50 coûtent moins cher"). A cart line has `serviceId`, `tiers`, `note`; `saleItems` has `serviceId` and `productId: null`.
+- Stamps (order, advance, pickup day) are for later.
 
 ## Client Accounts
 - `/admin/clients` = who owes money. `/admin/clients/:id` = the bons of one client: tick several, see one total per article, give a discount, record a payment.
@@ -363,7 +371,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Blue `#0D47A1`, yellow `#FFC107` (main action, dark text on it), ink `#14213D`, grey text `#52617A`, ground `#F3F6FB`. Font Nunito, heavy weights, large numbers.
 - Every page title ends with the yellow dot of the logo (`<Dot />`), also on the site.
 - Computer: blue side menu. Phone: bottom tabs. Touch targets at least 44px. Short animations only (`press`, `item-rise`, `sheet-up` in `src/index.css`).
-- Done so far: menu, tableau de bord, analyses, commandes, ventes, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, achats, clients, lists, bags, factures, products, login, sauvegarde. Other pages get it when they are rebuilt.
+- Done so far: menu, tableau de bord, analyses, commandes, ventes, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, achats, clients, lists, bags, factures, products, services, login, sauvegarde. Other pages get it when they are rebuilt.
 
 ## Key Technical Notes
 - Tailwind v4: colors defined in `@theme` block in `src/index.css`

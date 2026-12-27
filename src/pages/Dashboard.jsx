@@ -40,7 +40,7 @@ function Sold({ day }) {
   const before = addDays(today, -7);
   const [now] = useState(() => Date.now());
   const sameTime = soldOf(between(week || [], before.getTime(), before.getTime() + (now - today.getTime())));
-  const { profit, unknown } = ready ? profitOf(shown.sales, items, i => getCost({ id: i.productId }, i.variantId ? { id: i.variantId } : null)) : {};
+  const { profit, unknown } = ready ? profitOf(shown.sales, items, i => getCost({ id: i.productId || i.serviceId }, i.variantId ? { id: i.variantId } : null)) : {};
   const name = date => date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (

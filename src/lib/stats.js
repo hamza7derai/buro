@@ -4,7 +4,7 @@ import { addDays, startOf } from './day';
 // Analyses. Reading a year of sales article by article would be too slow, so each
 // finished day is summed up once in /dayStats/{2026-12-26}:
 //   sold, count     total and number of sales
-//   p               { key: [units, value] }, key = product id, or id~color
+//   p               { key: [units, value] }, key = product id, id~color, or a service id (srv_)
 //   m               { product id: change of the stock that day }
 //   w               { product id: units given to someone who had to wait }
 // Buy prices are not in it: they are the ones of today, so filling one in later
@@ -35,7 +35,7 @@ export function sumUp(sales, items, moves, waited) {
       const value = (i.totalPrice || 0) * share;
       const units = (i.quantity || 0) * (i.units || 1);
       if (i.components?.length) i.components.forEach(c => add(p, c.productId, units * (c.quantity || 1), value / i.components.length));
-      else add(p, i.productId ? `${i.productId}${i.variantId ? `~${i.variantId}` : ''}` : i.name === 'Livraison' ? FEE : OTHER, units, value);
+      else add(p, i.productId ? `${i.productId}${i.variantId ? `~${i.variantId}` : ''}` : i.serviceId || (i.name === 'Livraison' ? FEE : OTHER), units, value);
     });
   });
   moves.forEach(x => {

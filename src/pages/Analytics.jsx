@@ -12,6 +12,7 @@ import { startOf } from '../lib/day';
 import { currentSchoolYear } from '../lib/schoolLists';
 import { dateOf, FEE, periodOf, rank, sameSpan, sleeping, sumDays, toPlan } from '../lib/stats';
 import Dot from '../components/Dot';
+import { isServiceId } from '../lib/services';
 
 const KINDS = [['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année scolaire']];
 const FEW = 5;
@@ -93,7 +94,7 @@ function Earns({ chosen, costOf }) {
     shelf: p => (p.isManuel ? 'Manuels scolaires' : getCategoryName(p.categoryPath?.[0] || p.categoryId) || 'Sans catégorie'),
     brand: p => (p.isManuel ? p.manuelInfo?.edition : p.isBook ? p.bookInfo?.publisher : p.brand) || 'Sans marque',
   };
-  const { groups } = rank(chosen.p, k => { if (k === FEE) return 'Livraison'; const p = byId.get(k.split('~')[0]); return p ? nameOf[by](p) : 'Autres articles'; }, costOf);
+  const { groups } = rank(chosen.p, k => { if (k === FEE) return 'Livraison'; if (isServiceId(k)) return 'Services'; const p = byId.get(k.split('~')[0]); return p ? nameOf[by](p) : 'Autres articles'; }, costOf);
   const top = Math.max(1, ...groups.map(g => g.gain));
   return (
     <section className="min-w-0"><Title note="Bénéfice de la période choisie">Ce qui rapporte le plus</Title>

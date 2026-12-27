@@ -22,6 +22,7 @@ const COLLECTIONS = {
   payments: [],
   invoices: [],
   bags: [],
+  services: [],
   stockMovements: [],
   priceChanges: [],
   settings: [],
