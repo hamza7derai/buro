@@ -117,7 +117,7 @@ export default function Romans() {
             <h2 className={`${h2} mb-2`}>Les séries</h2>
             <div className="lg:grid lg:grid-cols-2 lg:gap-x-10">{(more ? series : series.slice(0, 4)).map(s => (
               <Link key={s[0].p.id} to={romanLink(s[0].p)} className="press flex items-center gap-4 py-3.5 border-t border-bord">
-                <span className="flex shrink-0">{s.slice(0, 3).map((x, i) => <Cover key={x.p.id} book={x} small className={`w-[76px] !rounded-xl ${i ? '-ml-8' : ''}`} />)}</span>
+                <span className="flex shrink-0">{s.slice(0, 3).map((x, i) => <Cover key={x.p.id} book={x} small className={`w-[56px] !rounded-xl ${i ? 'ml-1.5' : ''}`} />)}</span>
                 <span className="flex-1 min-w-0"><b className="block text-[18px] font-black leading-tight text-left" dir="auto">{s[0].series}</b><span className="block text-[15px] font-semibold text-txt-2 text-left" dir="auto">{s[0].author}</span><span className="text-[15px] font-extrabold text-blue">{s.length} parties</span></span>
                 <ChevronRight size={22} className="text-blue shrink-0" />
               </Link>

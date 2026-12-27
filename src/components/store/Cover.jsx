@@ -11,7 +11,7 @@ export default function Cover({ book, className = '', small = false, large = fal
     <span aria-hidden="true" className={`relative block aspect-square rounded-[18px] bg-blue-light ${className}`}>
       <span className="absolute left-[22%] right-[22%] inset-y-[8%] rounded-r-lg rounded-l-[3px] shadow-md flex flex-col overflow-hidden" style={{ background: bg, color: ink, padding: small ? 5 : '9% 7% 7% 11%' }}>
         {!small && <><i className="absolute inset-y-0 left-[5%] w-0.5 opacity-30" style={{ background: ink }} />
-          <b className={`${large ? 'text-[30px]' : 'text-[15px]'} font-black leading-tight line-clamp-4 break-words`} dir="auto">{title}</b>
+          <b className={`${large ? 'text-[30px]' : 'text-[13px] lg:text-[15px]'} font-black leading-tight line-clamp-4 break-words`} dir="auto">{title}</b>
           <span className={`mt-auto ${large ? 'text-[19px]' : 'text-[11px]'} font-bold leading-tight line-clamp-2 opacity-90`} dir="auto">{author}</span></>}
         {small && part > 0 && <b className="m-auto text-[17px] font-black">{part}</b>}
       </span>
