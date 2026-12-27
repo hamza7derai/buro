@@ -19,6 +19,10 @@ import { buildWhatsAppLink } from '../../lib/contact';
 import { formatPrice, getPrice } from '../../lib/pricing';
 import { shortGrade } from '../../lib/schoolLists';
 import { hasPrice, isSoldOut, linkTo, pathOf, readName, sortForShop } from '../../lib/shop';
+import { isRomans, readRoman, romansShelf } from '../../lib/romans';
+import { useShopTree } from '../../hooks/useShopTree';
+import Cover from '../../components/store/Cover';
+import { RomanNear, RomanSeries } from '../../components/store/RomanMore';
 import { readCoran } from '../../lib/coran';
 import { variantStock } from '../../lib/stock';
 
@@ -51,6 +55,11 @@ function Product({ product, variants }) {
   const crumbs = product.isManuel ? [['/manuels', 'Manuels scolaires']] : [main && [linkTo(main), main.name], sub && [linkTo(main, sub), sub.name], type && [linkTo(main, sub, type), type.name]].filter(Boolean);
   usePage(crumbs.at(-1)?.[1] || 'Article', { bar: true, tab: product.name });
 
+  const { tree } = useShopTree();
+  const novel = isRomans(sub);
+  const roman = useMemo(() => (novel ? readRoman(product) : null), [novel, product]);
+  const romans = useMemo(() => romansShelf(tree)?.books || [], [tree]);
+
   const { price, oldPrice } = getPrice(product, variant);
   const priced = price > 0 || (mustChoose && product.variantMinPrice > 0);
   const stock = product.hasVariants ? (variant ? variantStock(product, variant) : variants.some(v => variantStock(product, v) > 0) ? 1 : variants.length ? 0 : product.totalStock ?? 0) : product.totalStock ?? 0;
@@ -81,7 +90,7 @@ function Product({ product, variants }) {
   }
   const buy = canBuy
     ? <><Stepper value={Math.min(quantity, max)} onChange={setQuantity} max={max} /><button onClick={add} className={`${primary} flex-1 min-w-0 !px-2 ${added ? '!bg-success !text-white' : ''}`}>{added ? <><Check size={22} strokeWidth={3} /> Ajouté</> : <span>Ajouter{!mustChoose && <span className="whitespace-nowrap"> {formatPrice(total)}</span>}</span>}</button></>
-    : <a href={buildWhatsAppLink(`Bonjour, cet article est-il disponible : ${product.name} ?`)} {...out} className={`${blueBtn} flex-1 !min-h-[56px]`}>Demander sur WhatsApp</a>;
+    : <a href={buildWhatsAppLink(`Bonjour, ${roman ? 'je voudrais commander ce roman' : 'cet article est-il disponible'} : ${product.name}${roman ? '' : ' ?'}`)} {...out} className={`${blueBtn} flex-1 !min-h-[56px]`}>Demander sur WhatsApp</a>;
 
   return (
     <>
@@ -89,7 +98,7 @@ function Product({ product, variants }) {
         <div className="grid lg:grid-cols-[minmax(0,520px)_1fr] gap-6 lg:gap-16 items-start">
           <div>
             <div className="relative aspect-square rounded-[22px] lg:rounded-[26px] border border-bord overflow-hidden bg-white">
-              {images.length ? <CachedImage src={images[image] || images[0]} alt={product.name} className="w-full h-full object-contain" /> : <span className="w-full h-full grid place-items-center text-txt-3"><Package size={64} strokeWidth={1.5} /></span>}
+              {images.length ? <CachedImage src={images[image] || images[0]} alt={product.name} className="w-full h-full object-contain" /> : roman ? <Cover book={roman} large className="w-full h-full !rounded-none" /> : <span className="w-full h-full grid place-items-center text-txt-3"><Package size={64} strokeWidth={1.5} /></span>}
               {oldPrice > 0 && <span className="absolute top-3 left-3 px-3 py-1.5 rounded-[10px] bg-[#C62828] text-white text-[19px] font-black leading-none">-{Math.round((1 - price / oldPrice) * 100)}%</span>}
               <button onClick={() => toast(toggleFavorite(product.id) ? 'Ajouté aux favoris' : 'Retiré des favoris', 'info')} aria-pressed={fav} aria-label={fav ? 'Retirer des favoris' : 'Ajouter aux favoris'} className="press absolute top-1.5 right-1.5 w-[50px] h-[50px] rounded-full bg-white grid place-items-center text-txt-2"><Heart size={25} className={fav ? 'fill-[#C62828] text-[#C62828]' : ''} /></button>
             </div>
@@ -100,12 +109,13 @@ function Product({ product, variants }) {
             <div className="flex flex-col gap-2">
               {crumbs.length > 0 && <nav aria-label="Rayon" className="hidden lg:flex flex-wrap items-center gap-1 text-[16px] font-extrabold text-blue">{crumbs.map(([to, name], i) => <span key={to} className="flex items-center gap-1">{i > 0 && <ChevronRight size={17} className="text-txt-3" />}<Link to={to} className="min-h-11 flex items-center hover:underline">{name}</Link></span>)}</nav>}
               <h2 className="text-[25px] lg:text-[38px] font-black leading-[1.15] tracking-tight" dir="auto">{product.name}</h2>
-              {product.isBook && product.bookInfo?.author && <p className="text-[17px] font-bold text-txt-2" dir="auto">{product.bookInfo.author}</p>}
+              {roman ? roman.author && <Link to={`/romans?auteur=${encodeURIComponent(roman.author)}`} className="self-start min-h-11 flex items-center text-[18px] font-extrabold text-blue" dir="auto">{roman.author}</Link> : product.isBook && product.bookInfo?.author && <p className="text-[17px] font-bold text-txt-2" dir="auto">{product.bookInfo.author}</p>}
               {product.isManuel && <p className="text-[17px] font-bold text-txt-2"><bdi>{[product.manuelInfo?.grade, product.manuelInfo?.subject, product.manuelInfo?.edition, product.manuelInfo?.year].filter(Boolean).join(', ')}</bdi></p>}
               {!product.isManuel && !product.isBook && !/porte|support/i.test(product.name) && readCoran(product) && <p className="text-[18px] font-extrabold text-txt-2">{[readCoran(product).title, ...readCoran(product).facts].join(', ')}</p>}
+              {roman && <div className="flex flex-wrap gap-2">{[...roman.genres, roman.lang, roman.series && roman.part > 0 && `Partie ${roman.part}`].filter(Boolean).map(x => <span key={x} className="px-3 py-1.5 rounded-[10px] bg-blue-light text-[15px] font-extrabold">{x}</span>)}</div>}
               {(format || ruling) && <div className="flex flex-wrap gap-2">{format && <span className="px-2.5 py-1 rounded-lg bg-[#0D47A1] text-white text-[15px] font-black">{format}</span>}{ruling && <span className="px-2.5 py-1 rounded-lg bg-blue-light text-blue text-[15px] font-extrabold">{ruling}</span>}</div>}
-              <p className="text-[32px] lg:text-[38px] font-black leading-tight">{priced ? <>{from && <span className="text-[18px] font-bold text-txt-2">À partir de </span>}{formatPrice(from ? product.variantMinPrice : price)}{oldPrice > 0 && !from && <s className="ml-3 text-[20px] font-bold text-txt-2">{formatPrice(oldPrice)}</s>}</> : <span className="text-[24px]">Prix en boutique</span>}</p>
-              <p className={`flex items-center gap-2 text-[16px] font-extrabold ${stock > 0 ? 'text-success' : 'text-danger'}`}>{stock > 0 ? <><Check size={20} strokeWidth={3} /> En stock, livraison {cities ? 'partout au Maroc' : 'à Marrakech'}</> : variant ? 'Ce modèle est épuisé' : 'Épuisé pour le moment'}</p>
+              <p className="text-[32px] lg:text-[38px] font-black leading-tight">{priced ? <>{from && <span className="text-[18px] font-bold text-txt-2">À partir de </span>}{formatPrice(from ? product.variantMinPrice : price)}{oldPrice > 0 && !from && <s className="ml-3 text-[20px] font-bold text-txt-2">{formatPrice(oldPrice)}</s>}</> : <span className="text-[24px]">{roman ? 'Prix sur demande' : 'Prix en boutique'}</span>}</p>
+              <p className={`flex items-center gap-2 text-[16px] font-extrabold ${stock > 0 ? 'text-success' : roman ? 'text-[#8A5A00]' : 'text-danger'}`}>{stock > 0 ? <><Check size={20} strokeWidth={3} /> En stock, livraison {cities ? 'partout au Maroc' : 'à Marrakech'}</> : variant ? 'Ce modèle est épuisé' : roman ? 'Sur commande : on vous dit le délai sur WhatsApp' : 'Épuisé pour le moment'}</p>
             </div>
 
             {types.length > 0 && <div id="choix" className="flex flex-col gap-5">{types.map(t => {
@@ -133,10 +143,12 @@ function Product({ product, variants }) {
 
             <div className="hidden lg:flex gap-3">{buy}</div>
 
+            {roman?.pick && <p className="bg-[#FFF1C2] rounded-2xl px-4 py-3.5 text-[17px] font-bold leading-snug"><b className="block text-[15px] font-black">Le coup de cœur de Hamza</b><span dir="auto" className="block">{roman.pick}</span></p>}
+            {roman && <RomanSeries book={roman} books={romans} />}
             {(product.description || product.shortDescription) && <section><h2 className={h2}>Description</h2><p className="mt-2 max-w-[62ch] text-[17px] font-semibold leading-relaxed text-txt-2 whitespace-pre-line" dir="auto">{product.description || product.shortDescription}</p></section>}
             {product.isBook && product.bookInfo && (() => {
               const b = product.bookInfo;
-              const rows = [['Éditeur', b.publisher], ['Genre', b.genre && genreLabel(b.genre, true)], ['Langue', b.language], ['Pages', b.pages], ['ISBN', b.isbn]].filter(([, v]) => v);
+              const rows = [['Éditeur', b.publisher], !roman && ['Genre', b.genres?.length ? b.genres.join(', ') : b.genre && genreLabel(b.genre, true)], !roman && ['Langue', b.language], ['Pages', b.pages], ['ISBN', b.isbn]].filter(r => r && r[1]);
               return rows.length > 0 && <section><h2 className={`${h2} mb-1`}>Le livre</h2><dl>{rows.map(([k, v]) => <div key={k} className="py-2.5 border-t border-bord flex justify-between gap-4 text-[16px]"><dt className="font-semibold text-txt-2">{k}</dt><dd className="font-extrabold text-right" dir="auto">{v}</dd></div>)}</dl></section>;
             })()}
           </div>
@@ -144,7 +156,7 @@ function Product({ product, variants }) {
 
         {with_.length > 0 && <section><h2 className="mb-4 text-[22px] lg:text-[28px] font-black">Souvent achetés avec</h2><ProductGrid products={with_.slice(0, 5)} className={four} cardClass={fifth} /></section>}
         {related.length > 0 ? <section><h2 className="mb-4 text-[22px] lg:text-[28px] font-black">À voir aussi</h2><ProductGrid products={related.slice(0, 5)} className={four} cardClass={fifth} /></section>
-          : near.length > 0 && <section><h2 className="mb-4 text-[22px] lg:text-[28px] font-black">{product.isManuel ? 'Pour la même classe' : 'Dans le même rayon'}</h2><ProductGrid products={near} className={four} cardClass={fifth} /></section>}
+          : roman ? <RomanNear book={roman} books={romans} /> : near.length > 0 && <section><h2 className="mb-4 text-[22px] lg:text-[28px] font-black">{product.isManuel ? 'Pour la même classe' : 'Dans le même rayon'}</h2><ProductGrid products={near} className={four} cardClass={fifth} /></section>}
       </div>
       <div className={`${bar} lg:hidden flex gap-2.5`}>{buy}</div>
     </>

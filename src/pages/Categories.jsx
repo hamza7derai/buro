@@ -13,6 +13,7 @@ import { shrinkImage } from '../lib/shrinkImage';
 import { uploadProductImage } from '../lib/uploadImage';
 import Dot from '../components/Dot';
 import Loading from '../components/Loading';
+import SortBooks, { bookShelves } from '../components/products/SortBooks';
 
 const icon = 'press w-11 h-11 shrink-0 rounded-xl grid place-items-center text-[#0D47A1] disabled:opacity-25';
 const big = 'press min-h-14 rounded-xl text-[18px] font-black disabled:opacity-50';
@@ -67,6 +68,7 @@ export default function Categories() {
   };
 
   const mains = childrenOf(null, categories);
+  const books = bookShelves(categories, products);
   const cat = sheet?.id && categories.find(c => c.id === sheet.id);
   return (
     <div className="h-full flex flex-col bg-[#F3F6FB] text-[#14213D]">
@@ -80,10 +82,12 @@ export default function Categories() {
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="max-w-[884px] mx-auto px-3.5 md:px-8 py-4 flex flex-col gap-3">
           <p className="text-[16px] font-bold text-[#52617A]">L'ordre ici est celui du site. Une catégorie sans article n'y apparaît pas.</p>
+          {books?.todo > 0 && <button onClick={() => setSheet({ books: true })} className="press min-h-[68px] rounded-2xl bg-[#FFF1C2] px-5 py-3 flex items-center gap-3 text-left"><span className="flex-1"><b className="block text-[18px] font-black">Ranger les romans et histoires</b><span className="text-[15px] font-bold text-[#52617A]">Romans, romans scolaires, histoires pour enfants</span></span><ChevronRight size={24} className="text-[#0D47A1]" /></button>}
           {loading ? <p className="py-12 text-center text-[17px] font-bold text-[#52617A]"><Loading /></p> : <ul className="flex flex-col gap-2.5">{mains.map((c, i) => row(c, 0, i, mains))}</ul>}
         </div>
       </div>
 
+      {sheet?.books && books && <SortBooks shelves={books} addCategory={addCategory} saveCategories={saveCategories} updateMany={updateMany} run={run} busy={busy} onClose={() => setSheet(null)} />}
       {sheet?.add !== undefined && sheet && <AddSheet parent={categories.find(c => c.id === sheet.add)} categories={categories} busy={busy} onClose={() => setSheet(null)} onAdd={async name => {
         const ok = await run(() => addCategory(name, sheet.add || null), `${name} ajoutée`);
         if (ok && sheet.add) setOpen(s => new Set(s).add(sheet.add));

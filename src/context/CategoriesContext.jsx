@@ -44,6 +44,7 @@ export function CategoriesProvider({ children }) {
       createdAt: serverTimestamp(),
     });
     return ref.id;
+    return ref.id;
   };
 
   // Several categories at once: { id: data }, or { id: null } to delete one.

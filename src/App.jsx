@@ -44,6 +44,8 @@ const StoreProductDetail = lazy(() => import('./pages/store/ProductDetail'));
 const StoreProductList = lazy(() => import('./pages/store/ProductList'));
 const StoreManuels = lazy(() => import('./pages/store/Manuels'));
 const StoreCoran = lazy(() => import('./pages/store/Coran'));
+const StoreRomans = lazy(() => import('./pages/store/Romans'));
+const StoreRomanAsk = lazy(() => import('./pages/store/RomanAsk'));
 const StoreRecentlyViewed = lazy(() => import('./pages/store/RecentlyViewed'));
 const StorePacks = lazy(() => import('./pages/store/Packs'));
 const StoreOrder = lazy(() => import('./pages/store/Order'));
@@ -157,6 +159,8 @@ export default function App() {
             <Route path="promotions" element={<StoreProductList promotions />} />
             <Route path="manuels" element={<StoreManuels />} />
             <Route path="coran" element={<StoreCoran />} />
+            <Route path="romans" element={<StoreRomans />} />
+            <Route path="romans/demande" element={<StoreRomanAsk />} />
             <Route path="recemment-consultes" element={<StoreRecentlyViewed />} />
             <Route path="packs" element={<StorePacks />} />
             <Route path="packs/ecole/:schoolId" element={<StorePacks />} />

@@ -19,6 +19,7 @@ import { doc, getDoc, collection, getDocs, serverTimestamp, writeBatch } from 'f
 import { ArrowLeft, Plus, X, Check } from 'lucide-react';
 import Sheet from '../components/caisse/Sheet';
 import { BOOK_LANGUAGES, isBookCategoryName, genreKey } from '../lib/bookMeta';
+import { isRomans, ROMAN_GENRES } from '../lib/romans';
 import { useBookGenres } from '../hooks/useBookGenres';
 import { Section, Field, Toggle, Pill, ChipInput, Dropzone, ProductPicker, inputCls } from '../components/FormUI';
 import Loading from '../components/Loading';
@@ -47,7 +48,7 @@ function emptyForm() {
     bulkOffersEnabled: false, bulkOffers: [],
     hasVariants: false, variantTypes: [], variantOptions: {}, variantOptionColors: {},
     manuelInfo: { level: '', grade: '', subject: '', edition: '', year: '' },
-    bookInfo: { author: '', publisher: '', genres: [], language: '', pages: '', isbn: '' },
+    bookInfo: { author: '', publisher: '', genres: [], language: '', pages: '', isbn: '', series: '', part: '', pick: '' },
     badge: null, isFeatured: false, isVisible: true,
     relatedProductIds: [], frequentlyBoughtWith: [], setParts: [],
   };
@@ -83,7 +84,7 @@ export default function ProductForm() {
   const toast = useToast();
   const { isAdmin } = useAuth();
   const { products, createProductFull, updateProductFull, saveVariants, getCost, getSupplierPrice, costsLoaded, countProduct, findCode, moveStock } = useProducts();
-  const { mainCategories } = useCategories();
+  const { mainCategories, getCategory } = useCategories();
 
   const productIdRef = useRef(id || doc(collection(db, 'products')).id);
   const productId = productIdRef.current;
@@ -132,8 +133,8 @@ export default function ProductForm() {
         ? d.bookInfo.genres
         : d.bookInfo?.genre ? [genreKey(d.bookInfo.genre)].filter(Boolean) : [];
       f.bookInfo = d.bookInfo
-        ? { author: d.bookInfo.author || '', publisher: d.bookInfo.publisher || '', genres: dupGenres, language: d.bookInfo.language || '', pages: d.bookInfo.pages ?? '', isbn: d.bookInfo.isbn || '' }
-        : { author: '', publisher: '', genres: [], language: '', pages: '', isbn: '' };
+        ? { author: d.bookInfo.author || '', publisher: d.bookInfo.publisher || '', genres: dupGenres, language: d.bookInfo.language || '', pages: d.bookInfo.pages ?? '', isbn: d.bookInfo.isbn || '', series: d.bookInfo.series || '', part: '', pick: '' }
+        : { author: '', publisher: '', genres: [], language: '', pages: '', isbn: '', series: '', part: '', pick: '' };
       f.badge = d.badge || null;
       f.isFeatured = d.isFeatured || false;
       f.isVisible = d.isVisible !== false;
@@ -263,7 +264,7 @@ export default function ProductForm() {
           const genres = Array.isArray(bi.genres) && bi.genres.length
             ? bi.genres
             : bi.genre ? [genreKey(bi.genre)].filter(Boolean) : [];
-          return { author: bi.author || '', publisher: bi.publisher || '', genres, language: bi.language || '', pages: bi.pages ?? '', isbn: bi.isbn || '' };
+          return { author: bi.author || '', publisher: bi.publisher || '', genres, language: bi.language || '', pages: bi.pages ?? '', isbn: bi.isbn || '', series: bi.series || '', part: bi.part || '', pick: bi.pick || '' };
         })(),
         badge: data.badge || null, isFeatured: data.isFeatured || false, isVisible: data.isVisible !== false,
         setParts: data.setParts || [], relatedProductIds: data.relatedProductIds || [], frequentlyBoughtWith: data.frequentlyBoughtWith || [],
@@ -583,7 +584,7 @@ export default function ProductForm() {
         isManuel: isManuelType,
         isPack: false,
         manuelInfo: isManuelType ? form.manuelInfo : null,
-        isBook: isBookCat && !!(form.bookInfo.author || form.bookInfo.publisher || form.bookInfo.genres?.length),
+        isBook: isBookCat && !!(form.bookInfo.author || form.bookInfo.publisher || form.bookInfo.genres?.length || form.bookInfo.series || form.bookInfo.pick),
         bookInfo: isBookCat ? {
           author: form.bookInfo.author.trim(),
           publisher: form.bookInfo.publisher.trim(),
@@ -591,6 +592,9 @@ export default function ProductForm() {
           language: form.bookInfo.language || '',
           pages: parseInt(form.bookInfo.pages) || null,
           isbn: form.bookInfo.isbn.trim(),
+          series: (form.bookInfo.series || '').trim(),
+          part: parseInt(form.bookInfo.part) || null,
+          pick: (form.bookInfo.pick || '').trim(),
         } : null,
         basePriceSell: num(form.basePriceSell),
         basePriceWholesale: num(form.basePriceWholesale),
@@ -685,6 +689,9 @@ export default function ProductForm() {
     !form.bookInfo.genres.includes(g.fr) &&
     (!genreSearch.trim() || g.fr.toLowerCase().includes(genreSearch.toLowerCase()))
   );
+
+  const isRoman = isRomans(getCategory(form.subcategoryId));
+  const seriesNames = [...new Set(products.map(p => p.bookInfo?.series).filter(Boolean))];
 
   const section = location.state?.section;
   const base = num(form.basePriceSell);
@@ -859,6 +866,7 @@ export default function ProductForm() {
             <div className="grid sm:grid-cols-2 gap-4">
               <Field label="Genre(s)">
                 <div className="flex flex-col gap-2">
+                  {isRoman && <div className="flex flex-wrap gap-1.5">{ROMAN_GENRES.filter(g => !form.bookInfo.genres.includes(g)).map(g => <button key={g} type="button" onClick={() => addGenreChip(g)} className="press min-h-11 px-3.5 rounded-xl border-2 border-[#C9D5E8] text-[15px] font-extrabold text-[#0D47A1]">+ {g}</button>)}</div>}
                   {form.bookInfo.genres.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {form.bookInfo.genres.map(g => (
@@ -928,6 +936,18 @@ export default function ProductForm() {
                 />
               </Field>
             </div>
+            <div className="grid grid-cols-[1fr_110px] gap-4">
+              <Field label="Série, si le roman a plusieurs parties">
+                <input value={form.bookInfo.series} list="series" aria-label="Série" onChange={e => setNested('bookInfo', 'series', e.target.value)} className={inputCls} placeholder="أرض زيكولا" dir="auto" />
+                <datalist id="series">{seriesNames.map(n => <option key={n} value={n} />)}</datalist>
+              </Field>
+              <Field label="Partie">
+                <input inputMode="numeric" aria-label="Partie" value={form.bookInfo.part} onChange={e => setNested('bookInfo', 'part', e.target.value.replace(/\D/g, ''))} className={inputCls} placeholder="1" />
+              </Field>
+            </div>
+            {isRoman && <Field label="Coup de cœur : votre phrase (vide = pas un coup de cœur)">
+              <textarea dir="auto" aria-label="Coup de cœur" maxLength={160} value={form.bookInfo.pick} onChange={e => setNested('bookInfo', 'pick', e.target.value)} className={`${inputCls} !h-24 py-3 resize-none`} placeholder="Je l'ai lu en une nuit." />
+            </Field>}
             <Field label="ISBN (optionnel)">
               <input
                 value={form.bookInfo.isbn}

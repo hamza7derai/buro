@@ -149,6 +149,7 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/promotions` | Storefront promotions of today |
 | `/manuels` | Storefront Manuels scolaires (`?niveau=Primaire` opens one level) |
 | `/coran` | Storefront Corans: reading, size, models (`?lecture=Warsh&type=Normal&taille=17×24`) |
+| `/romans`, `/romans/demande` | Storefront novels for readers (`?langue=&genre=&auteur=&q=`), asking for one the shop does not have |
 | `/packs` | Storefront school lists: school, then class (`/packs/ecole/:id` opens one school) |
 | `/packs/:id` | Storefront Pack detail |
 | `/panier` | Storefront Cart |
@@ -271,6 +272,12 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Its types (Porte-Coran, Tasbih) are other articles: each gets its own part at the bottom, never offered "with" a Coran.
 - No promo look on Corans (owner's choice). Several at once: a lower price, asked on WhatsApp; the page gives no percentage or quantity (owner's choice).
 - Photos of Corans are real ones from the shop. Never draw or generate Quran text.
+
+## Romans (`/romans`)
+- For readers only. Three shelves inside Livres & Culture: "Romans" (this page), "Romans scolaires" (asked by a teacher), "Histoires pour enfants". "Ranger les romans et histoires" in `/admin/categories` proposes who goes where (`SortBooks`, `guessShelf`), shown while something is out of place.
+- `src/lib/romans.js` (pure): `readRoman()` takes author, language, series and part from `bookInfo`, else from the name ("Titre - Auteur", "Tome 2", "الجزء الثاني"). `bookInfo.series`, `part`, `genres` (`ROMAN_GENRES` first), `pick` = the sentence of a "coup de cœur" (empty = not one), all typed in "Livre" of the full form.
+- A sold-out novel is "Sur commande", never "Épuisé": it is asked on WhatsApp, the shop answers with price and delay. So a novel can be on the site before the shop has it.
+- A novel without a photo gets a plain cover with its title (`Cover`). Never copy a real cover.
 
 ## Products page (`/admin/produits`)
 - `src/lib/productSmart.js` (pure) works everything out: class and subject read in a French or Arabic name, shelf and publisher taken from the closest products, look-alike names, duplicates, what is missing, new prices.
