@@ -23,8 +23,10 @@ export function readCoran(p) {
   return {
     w, h, size: w ? `${w}×${h}` : '', reading, french, part, zip, tajwid,
     kind: french ? 'Français' : reading,
+    // Arabic Corans only: a French one without the word says nothing.
+    type: tajwid ? 'Tajwid' : reading && !french ? 'Normal' : '',
     title: [part ? 'Juz Amma' : 'Coran', french ? 'en français' : reading].filter(Boolean).join(' '),
-    facts: [w && `${w}×${h} cm`, zip && 'Fermeture éclair', tajwid && 'Tajwid'].filter(Boolean),
+    facts: [w && `${w}×${h} cm`, zip && 'Fermeture éclair', tajwid ? 'Tajwid' : reading && !french && 'Normal'].filter(Boolean),
   };
 }
 

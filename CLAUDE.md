@@ -148,7 +148,7 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/recherche?q=` | Storefront search results |
 | `/promotions` | Storefront promotions of today |
 | `/manuels` | Storefront Manuels scolaires (`?niveau=Primaire` opens one level) |
-| `/coran` | Storefront Corans: reading, size, models (`?lecture=Warsh&taille=17×24`) |
+| `/coran` | Storefront Corans: reading, size, models (`?lecture=Warsh&type=Normal&taille=17×24`) |
 | `/packs` | Storefront school lists: school, then class (`/packs/ecole/:id` opens one school) |
 | `/packs/:id` | Storefront Pack detail |
 | `/panier` | Storefront Cart |
@@ -267,7 +267,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - `categories.image` = own picture; otherwise found by a word of the name (`categoryImage()`).
 
 ## Coran (`/coran`)
-- The subcategory named "Coran" (inside Livres & Culture) opens this page everywhere (`linkTo`). `src/lib/coran.js` (pure) reads the reading (Warsh, Hafs), size, zip and tajwid from the name, Arabic or French, and the tags.
+- The subcategory named "Coran" (inside Livres & Culture) opens this page everywhere (`linkTo`). `src/lib/coran.js` (pure) reads the reading (Warsh, Hafs), size, zip and tajwid from the name, Arabic or French, and the tags. An Arabic Coran without "tajwid" / "تجويد" is "Normal".
 - Its types (Porte-Coran, Tasbih) are other articles: each gets its own part at the bottom, never offered "with" a Coran.
 - No promo look on Corans (owner's choice). Several at once: a lower price, asked on WhatsApp; the page gives no percentage or quantity (owner's choice).
 - Photos of Corans are real ones from the shop. Never draw or generate Quran text.

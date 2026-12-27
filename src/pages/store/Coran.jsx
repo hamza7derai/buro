@@ -59,10 +59,12 @@ export default function Coran() {
   const [params, setParams] = useSearchParams();
   const size = params.get('taille') || '';
   const kind = params.get('lecture') || '';
+  const type = params.get('type') || '';
   const shelf = useMemo(() => coranShelf(tree), [tree]);
   const all = useMemo(() => sortCorans(shelf?.corans || []), [shelf]);
   const kinds = ['Warsh', 'Hafs', 'Français'].filter(k => all.some(x => x.c.kind === k));
-  const inKind = x => !kind || x.c.kind === kind;
+  const types = ['Tajwid', 'Normal'].filter(t => all.some(x => x.c.type === t));
+  const inKind = x => (!kind || x.c.kind === kind) && (!type || x.c.type === type);
   const sizes = SIZES.map(([s, name]) => {
     const [w, h] = s.split('×').map(Number);
     const mine = all.filter(x => x.c.size === s);
@@ -97,6 +99,14 @@ export default function Coran() {
                 {kinds.map(k => <button key={k} onClick={() => set('lecture', kind === k ? '' : k)} aria-pressed={kind === k} className={chip(kind === k)}>{k}</button>)}
               </div>
             </div>}
+            {types.length > 1 && <div>
+              <h2 className={title}>Tajwid ou normal ?</h2>
+              <p className="mt-1 text-[16px] font-semibold text-txt-2">Tajwid : des couleurs montrent comment lire. Normal : sans ces couleurs.</p>
+              <div role="group" aria-label="Tajwid ou normal" className="mt-3 flex flex-wrap gap-2">
+                <button onClick={() => set('type', '')} aria-pressed={!type} className={chip(!type)}>Les deux</button>
+                {types.map(t => <button key={t} onClick={() => set('type', type === t ? '' : t)} aria-pressed={type === t} className={chip(type === t)}>{t}</button>)}
+              </div>
+            </div>}
             {sizes.length > 1 && <div>
               <h2 className={title}>Quelle taille ?</h2>
               <p className="mt-1 text-[16px] font-semibold text-txt-2">Dessinées à côté d'un téléphone.</p>
@@ -116,10 +126,10 @@ export default function Coran() {
           <section aria-live="polite">
             <div className="mb-4 min-h-11 flex items-center justify-between gap-3">
               <h2 className={title}>{shown.length} {shown.length > 1 ? 'modèles' : 'modèle'}{size && ` en ${size}`}</h2>
-              {(size || kind) && <button onClick={() => setParams({}, { replace: true, preventScrollReset: true })} className="press min-h-11 text-[16px] font-extrabold text-blue underline">Tout voir</button>}
+              {(size || kind || type) && <button onClick={() => setParams({}, { replace: true, preventScrollReset: true })} className="press min-h-11 text-[16px] font-extrabold text-blue underline">Tout voir</button>}
             </div>
             {shown.length ? <div className={grid}>{shown.map(x => <CoranCard key={x.p.id} {...x} />)}</div>
-              : <p className="text-[17px] font-bold text-txt-2">Pas de modèle dans cette taille pour cette lecture.</p>}
+              : <p className="text-[17px] font-bold text-txt-2">Pas de modèle avec ces choix.</p>}
           </section>
         </>
       )}
