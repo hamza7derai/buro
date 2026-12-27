@@ -18,7 +18,7 @@ Currency: **DH** (Moroccan Dirham). Interface language: **French**.
 - **Styling:** Tailwind CSS v4 (uses `@theme` in `src/index.css`, NOT `tailwind.config.js`)
 - **Backend:** Firebase (Firestore, Auth, Storage)
 - **Hosting:** GitHub Pages with custom domain `younasser.ma` (base path `/`)
-- **Routing:** BrowserRouter: addresses have no `#` (`younasser.ma/packs`). GitHub Pages answers a direct link with `public/404.html`, which opens the app; robots (Google, Meta) see a 404 there
+- **Routing:** BrowserRouter: addresses have no `#` (`younasser.ma/packs`)
 
 ---
 
@@ -370,7 +370,8 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - No `tailwind.config.js` — delete if present
 - Vite plugin: `@tailwindcss/vite`
 - GitHub Pages: `base: '/'` in vite.config.js (custom domain `younasser.ma`, no repo-name subpath needed)
-- BrowserRouter with `public/404.html` for direct links on GitHub Pages
+- Real pages for robots: after the build, `scripts/pages.js` reads the public data and writes one HTML file per product, category, school and list (title, photo, price for Google and link previews) and `sitemap.xml`. It runs at each push and every hour from 7 to 22 (`deploy.yml`); if the data can't be read the hourly run stops and the site stays as it is. GitHub switches the hourly run off after 60 days without a commit. Anything newer is opened by `public/404.html`: fine for people, "not found" for robots
+- Logo: `public/favicon.svg` (white y, yellow dot, blue `#0335B0`), used on every platform; PNG and ICO copies next to it. `partage.jpg` = picture shown when a page without a photo is shared
 - Firebase config in `.env` with `VITE_` prefix
 - All Firebase imports from `src/firebase.js`
 - Products are loaded once via `ProductsContext` (no variants in the listing query — variants are fetched on demand per product). See `firestore.indexes.json` for the required composite indexes; create them in Firebase Console > Firestore > Indexes (or `firebase deploy --only firestore:indexes` once a `firebase.json` exists):

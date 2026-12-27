@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /admin
+Disallow: /panier
+Disallow: /checkout
+Disallow: /commande
+Disallow: /profil
+
+Sitemap: https://younasser.ma/sitemap.xml

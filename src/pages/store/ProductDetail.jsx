@@ -48,7 +48,7 @@ function Product({ product, variants }) {
   const sub = main && at(subCategoriesOf(main.id), subKey);
   const type = sub && at(subCategoriesOf(sub.id), typeKey);
   const crumbs = product.isManuel ? [['/manuels', 'Manuels scolaires']] : [main && [linkTo(main), main.name], sub && [linkTo(main, sub), sub.name], type && [linkTo(main, sub, type), type.name]].filter(Boolean);
-  usePage(crumbs.at(-1)?.[1] || 'Article', { bar: true });
+  usePage(crumbs.at(-1)?.[1] || 'Article', { bar: true, tab: product.name });
 
   const { price, oldPrice } = getPrice(product, variant);
   const priced = price > 0 || (mustChoose && product.variantMinPrice > 0);
