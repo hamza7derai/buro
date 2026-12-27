@@ -39,7 +39,8 @@ export default function CategoryDetail() {
   const cat = tree.find(c => (c.slug || c.id) === slug);
   const sub = cat && findIn(cat.children, get('sub'));
   const type = sub && findIn(sub.children, get('type'));
-  const place = type || sub || cat;
+  // The titles of the story collections are on /histoires, one by one they would hide the rest.
+  const place = useMemo(() => { const at = type || sub || cat; return at && { ...at, products: at.products.filter(p => !p.story) }; }, [type, sub, cat]);
   const wide = sub ? sub.products : cat?.products;
 
   const facts = useMemo(() => new Map((place?.products || []).map(p => [p.id, readName(p)])), [place]);

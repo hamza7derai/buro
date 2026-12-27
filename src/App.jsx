@@ -33,6 +33,8 @@ const Analytics = lazy(() => import('./pages/Analytics'));
 const Stock = lazy(() => import('./pages/Stock'));
 const Count = lazy(() => import('./pages/Count'));
 const Categories = lazy(() => import('./pages/Categories'));
+const Stories = lazy(() => import('./pages/Stories'));
+const StorySeries = lazy(() => import('./pages/StorySeries'));
 const Backup = lazy(() => import('./pages/Backup'));
 
 // Storefront layout + pages
@@ -45,6 +47,8 @@ const StoreProductList = lazy(() => import('./pages/store/ProductList'));
 const StoreManuels = lazy(() => import('./pages/store/Manuels'));
 const StoreCoran = lazy(() => import('./pages/store/Coran'));
 const StoreRomans = lazy(() => import('./pages/store/Romans'));
+const StoreStories = lazy(() => import('./pages/store/Stories'));
+const StoreStorySeries = lazy(() => import('./pages/store/StorySeries'));
 const StoreRomanAsk = lazy(() => import('./pages/store/RomanAsk'));
 const StoreRecentlyViewed = lazy(() => import('./pages/store/RecentlyViewed'));
 const StorePacks = lazy(() => import('./pages/store/Packs'));
@@ -126,6 +130,8 @@ export default function App() {
             <Route path="produits/nouveau" element={<Only><ProductForm /></Only>} />
             <Route path="produits/:id" element={<Only><ProductForm /></Only>} />
             <Route path="categories" element={<Only admin><Categories /></Only>} />
+            <Route path="histoires" element={<Only><Stories /></Only>} />
+            <Route path="histoires/:id" element={<Only><StorySeries /></Only>} />
             <Route path="packs/*" element={<Navigate to="/admin/listes" replace />} />
             <Route path="clients" element={<Only><Clients /></Only>} />
             <Route path="clients/:id" element={<Only><ClientAccount /></Only>} />
@@ -159,6 +165,8 @@ export default function App() {
             <Route path="promotions" element={<StoreProductList promotions />} />
             <Route path="manuels" element={<StoreManuels />} />
             <Route path="coran" element={<StoreCoran />} />
+            <Route path="histoires" element={<StoreStories />} />
+            <Route path="histoires/:id" element={<StoreStorySeries />} />
             <Route path="romans" element={<StoreRomans />} />
             <Route path="romans/demande" element={<StoreRomanAsk />} />
             <Route path="recemment-consultes" element={<StoreRecentlyViewed />} />

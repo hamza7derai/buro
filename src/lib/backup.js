@@ -10,6 +10,7 @@ const COLLECTIONS = {
   categories: [],
   packs: ['packItems'],
   manuels: [],
+  storySeries: [],
   schools: ['schoolLists'],
   orders: ['orderItems'],
   sales: ['saleItems'],

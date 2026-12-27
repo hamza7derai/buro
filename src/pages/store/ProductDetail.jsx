@@ -11,7 +11,7 @@ import { useProducts } from '../../hooks/useProducts';
 import { useRecentlyViewed } from '../../hooks/useRecentlyViewed';
 import CachedImage from '../../components/CachedImage';
 import ProductGrid from '../../components/store/ProductGrid';
-import { bar, blueBtn, h2, out, primary, Stepper } from '../../components/store/ui';
+import { bar, blueBtn, h2, lineBtn, out, primary, Stepper } from '../../components/store/ui';
 import { Skeleton } from '../../components/Skeleton';
 import { useToast } from '../../components/Toast';
 import { genreLabel } from '../../lib/bookMeta';
@@ -21,6 +21,8 @@ import { shortGrade } from '../../lib/schoolLists';
 import { hasPrice, isSoldOut, linkTo, pathOf, readName, sortForShop } from '../../lib/shop';
 import { isRomans, readRoman, romansShelf } from '../../lib/romans';
 import { useShopTree } from '../../hooks/useShopTree';
+import { useStories } from '../../hooks/useStories';
+import { ageText, agesOf } from '../../lib/stories';
 import Cover from '../../components/store/Cover';
 import { RomanNear, RomanSeries } from '../../components/store/RomanMore';
 import { readCoran } from '../../lib/coran';
@@ -57,6 +59,9 @@ function Product({ product, variants }) {
 
   const { tree } = useShopTree();
   const novel = isRomans(sub);
+  const story = product.story;
+  const { list: collections } = useStories();
+  const series = story && collections.find(s => s.id === story.series && s.isVisible !== false);
   const roman = useMemo(() => (novel ? readRoman(product) : null), [novel, product]);
   const romans = useMemo(() => romansShelf(tree)?.books || [], [tree]);
 
@@ -98,7 +103,7 @@ function Product({ product, variants }) {
         <div className="grid lg:grid-cols-[minmax(0,520px)_1fr] gap-6 lg:gap-16 items-start">
           <div>
             <div className="relative aspect-square rounded-[22px] lg:rounded-[26px] border border-bord overflow-hidden bg-white">
-              {images.length ? <CachedImage src={images[image] || images[0]} alt={product.name} className="w-full h-full object-contain" /> : roman ? <Cover book={roman} large className="w-full h-full !rounded-none" /> : <span className="w-full h-full grid place-items-center text-txt-3"><Package size={64} strokeWidth={1.5} /></span>}
+              {images.length ? <CachedImage src={images[image] || images[0]} alt={product.name} className="w-full h-full object-contain" /> : roman || story ? <Cover book={roman || { p: product, title: story.title, author: series?.name || '' }} large className="w-full h-full !rounded-none" /> : <span className="w-full h-full grid place-items-center text-txt-3"><Package size={64} strokeWidth={1.5} /></span>}
               {oldPrice > 0 && <span className="absolute top-3 left-3 px-3 py-1.5 rounded-[10px] bg-[#C62828] text-white text-[19px] font-black leading-none">-{Math.round((1 - price / oldPrice) * 100)}%</span>}
               <button onClick={() => toast(toggleFavorite(product.id) ? 'Ajouté aux favoris' : 'Retiré des favoris', 'info')} aria-pressed={fav} aria-label={fav ? 'Retirer des favoris' : 'Ajouter aux favoris'} className="press absolute top-1.5 right-1.5 w-[50px] h-[50px] rounded-full bg-white grid place-items-center text-txt-2"><Heart size={25} className={fav ? 'fill-[#C62828] text-[#C62828]' : ''} /></button>
             </div>
@@ -114,6 +119,7 @@ function Product({ product, variants }) {
               {product.isManuel && <p className="text-[17px] font-bold text-txt-2"><bdi>{[product.manuelInfo?.grade, product.manuelInfo?.subject, product.manuelInfo?.edition, product.manuelInfo?.year].filter(Boolean).join(', ')}</bdi></p>}
               {!product.isManuel && !product.isBook && !/porte|support/i.test(product.name) && readCoran(product) && <p className="text-[18px] font-extrabold text-txt-2">{[readCoran(product).title, ...readCoran(product).facts].join(', ')}</p>}
               {roman && <div className="flex flex-wrap gap-2">{[...roman.genres, roman.lang, roman.series && roman.part > 0 && `Partie ${roman.part}`].filter(Boolean).map(x => <span key={x} className="px-3 py-1.5 rounded-[10px] bg-blue-light text-[15px] font-extrabold">{x}</span>)}</div>}
+              {story && <div className="flex flex-wrap gap-2">{[ageText(agesOf(story, series)), product.bookInfo?.language].filter(Boolean).map(x => <span key={x} className="px-3 py-1.5 rounded-[10px] bg-blue-light text-[15px] font-extrabold">{x}</span>)}</div>}
               {(format || ruling) && <div className="flex flex-wrap gap-2">{format && <span className="px-2.5 py-1 rounded-lg bg-[#0D47A1] text-white text-[15px] font-black">{format}</span>}{ruling && <span className="px-2.5 py-1 rounded-lg bg-blue-light text-blue text-[15px] font-extrabold">{ruling}</span>}</div>}
               <p className="text-[32px] lg:text-[38px] font-black leading-tight">{priced ? <>{from && <span className="text-[18px] font-bold text-txt-2">À partir de </span>}{formatPrice(from ? product.variantMinPrice : price)}{oldPrice > 0 && !from && <s className="ml-3 text-[20px] font-bold text-txt-2">{formatPrice(oldPrice)}</s>}</> : <span className="text-[24px]">{roman ? 'Prix sur demande' : 'Prix en boutique'}</span>}</p>
               <p className={`flex items-center gap-2 text-[16px] font-extrabold ${stock > 0 ? 'text-success' : roman ? 'text-[#8A5A00]' : 'text-danger'}`}>{stock > 0 ? <><Check size={20} strokeWidth={3} /> En stock, livraison {cities ? 'partout au Maroc' : 'à Marrakech'}</> : variant ? 'Ce modèle est épuisé' : roman ? 'Sur commande : on vous dit le délai sur WhatsApp' : 'Épuisé pour le moment'}</p>
@@ -144,6 +150,7 @@ function Product({ product, variants }) {
 
             <div className="hidden lg:flex gap-3">{buy}</div>
 
+            {series && <Link to={`/histoires/${series.id}`} className={`${lineBtn} self-start max-lg:w-full`}>Voir toute la collection</Link>}
             {roman?.pick && <p className="bg-[#FFF1C2] rounded-2xl px-4 py-3.5 text-[17px] font-bold leading-snug"><b className="block text-[15px] font-black">Notre coup de cœur</b><span dir="auto" className="block">{roman.pick}</span></p>}
             {roman && <RomanSeries book={roman} books={romans} />}
             {(product.description || product.shortDescription) && <section><h2 className={h2}>Description</h2><p className="mt-2 max-w-[62ch] text-[17px] font-semibold leading-relaxed text-txt-2 whitespace-pre-line" dir="auto">{product.description || product.shortDescription}</p></section>}

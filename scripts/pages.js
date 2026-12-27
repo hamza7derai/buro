@@ -87,6 +87,7 @@ async function fixed() {
   await page('/manuels', { title: 'Manuels scolaires à Marrakech | younasser', text: 'Les manuels par classe et par matière, du primaire au lycée. Livraison à Marrakech ou retrait au magasin.' });
   await page('/coran', { title: 'Coran Warsh et Hafs à Marrakech | younasser', text: 'Du format de poche au très grand format. Livraison à Marrakech ou retrait au magasin. Prix spécial pour les mosquées.', image: `${SITE}/images/coran.jpg`, wide: true });
   await page('/romans', { title: 'Romans à Marrakech, en arabe, français et anglais | younasser', text: "Horreur, romance, crime, séries. On l'a, ou on vous le trouve. Livraison à Marrakech ou retrait au magasin.", folder: true });
+  await page('/histoires', { title: 'Histoires pour enfants à Marrakech | younasser', text: "Des histoires en arabe, français et anglais, par âge. À l'unité ou en pack. Livraison à Marrakech ou retrait au magasin.", folder: true });
   await page('/categories', { title: 'Fournitures scolaires et papeterie | younasser', text: 'Cahiers, stylos, cartables, bureau et jeux éducatifs. Livraison à Marrakech ou retrait au magasin.', folder: true });
   await page('/promotions', { title: 'Promotions | younasser', text: 'Les articles en promotion chez younasser, à Marrakech.' });
 }
@@ -115,6 +116,17 @@ async function fromData(load) {
         '@type': 'Product', name: p.name, ...(p.mainImage && { image: [p.mainImage] }), ...(about && { description: about }), ...(p.brand && { brand: { '@type': 'Brand', name: p.brand } }), ...(/^\d{13}$/.test(p.barcode || '') && { gtin13: p.barcode }),
         offers: { '@type': 'Offer', url: `${SITE}/produit/${encodeURI(key)}`, price: price.toFixed(2), priceCurrency: 'MAD', availability: `https://schema.org/${isSoldOut(p) ? 'OutOfStock' : 'InStock'}` },
       } : null,
+    });
+  }
+
+  // Not there before the new rules are published: the other pages are made anyway.
+  const { langAge, readSeries } = await load('/src/lib/stories.js');
+  for (const s of await read('storySeries').catch(() => [])) {
+    const r = readSeries(s, products);
+    if (s.isVisible === false || !r.titles.length || !safe(s.id)) continue;
+    await page(`/histoires/${s.id}`, {
+      title: `${s.name}, histoires pour enfants | younasser`, image: s.image, updated: s.updated,
+      text: cut([langAge(s, r.ages), `${formatPrice(r.price)} le livre`, r.pack && `Les ${r.pack.count} livres ensemble : ${formatPrice(r.pack.price)}`, r.titles.map(t => t.title).join(', ')].filter(Boolean).join('. '), 200),
     });
   }
 

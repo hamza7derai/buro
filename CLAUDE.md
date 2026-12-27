@@ -150,6 +150,7 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/manuels` | Storefront Manuels scolaires (`?niveau=Primaire` opens one level) |
 | `/coran` | Storefront Corans: reading, size, models (`?lecture=Warsh&type=Normal&taille=17×24`) |
 | `/romans`, `/romans/demande` | Storefront novels for readers (`?langue=&genre=&auteur=&q=`), asking for one the shop does not have |
+| `/histoires`, `/histoires/:id` | Storefront children's stories (`?age=6-8&langue=`), one collection |
 | `/packs` | Storefront school lists: school, then class (`/packs/ecole/:id` opens one school) |
 | `/packs/:id` | Storefront Pack detail |
 | `/panier` | Storefront Cart |
@@ -169,6 +170,7 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/admin/commandes/:id/preparer` | Filling the box of one order (private, admin and manager) |
 | `/admin/commandes/livraisons` | The delivery round (private, admin and manager) |
 | `/admin/ventes` | All sales by day; `?vente=id` opens one (private; helpers see only the sales on hold) |
+| `/admin/histoires`, `/admin/histoires/:id` | Collections of children's stories, one collection and its titles (private, admin and manager) |
 | `/admin/clients` | Clients (private) |
 | `/admin/preparations` | School bags: list, arrivals, what to order (private, all staff) |
 | `/admin/preparations/:id` | One bag (private, all staff) |
@@ -278,6 +280,14 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - `src/lib/romans.js` (pure): `readRoman()` takes author, language, series and part from `bookInfo`, else from the name ("Titre - Auteur", "Tome 2", "الجزء الثاني"). `bookInfo.series`, `part`, `genres` (`ROMAN_GENRES` first), `pick` = the sentence of a "coup de cœur" (empty = not one; shown as "Nos coups de cœur", never with a person's name), all typed in "Livre" of the full form.
 - A sold-out novel is "Sur commande", never "Épuisé": it is asked on WhatsApp, the shop answers with price and delay. So a novel can be on the site before the shop has it.
 - A novel without a photo gets a plain cover with its title (`Cover`). Never copy a real cover.
+
+## Histoires (`/histoires`, `/admin/histoires`)
+- Children's stories come in collections: `/storySeries/{id}` (public read; `name`, `publisher`, `language`, `price`, `packPrice` 0 = no pack, `from` and `to` = ages, `codes[]`, `audio`, `image`, `pages[]` = photos of the inside, `isVisible`). `src/lib/stories.js` (pure) holds everything.
+- Each title is a normal product with its own stock, named "Titre - Collection", carrying `story: { series, n, title, from, to }` (ages only when not those of the collection); its `description` = one sentence on the story, because parents want to know what is inside. The pages of a category leave them out; search finds them.
+- A pack = one of each title, never counted apart: opening one changes nothing. Its stock is the title we have the least of. In a cart or a sale it is one line with `components` (`story: true` online, `packId` in the caisse).
+- Many titles have no barcode: the code of the collection (short, or the one on the pack) opens the list of titles in the caisse (`StoryPicker`).
+- Titles are pasted, one per line: `2 Titre | phrase | 6-9` (`parseTitles`). Changing the price or name of a collection changes its titles, except those with their own price.
+- No themes (owner's choice): collections, age, language only. Le Bibliobus stays in "Romans scolaires": private schools ask for it.
 
 ## Products page (`/admin/produits`)
 - `src/lib/productSmart.js` (pure) works everything out: class and subject read in a French or Arabic name, shelf and publisher taken from the closest products, look-alike names, duplicates, what is missing, new prices.
@@ -393,7 +403,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Every page title ends with the yellow dot of the logo (`<Dot />`), also on the site.
 - The yellow dot moves in three places only: `<Loading />` (three dots, never a "Chargement..." text), the thank you page (`dot-grow`: the dot becomes a ✓), the Commandes badge (`dot-pulse`, until this device opens Commandes). No animation between pages.
 - Computer: blue side menu. Phone: bottom tabs. Touch targets at least 44px. Short animations only (`press`, `item-rise`, `sheet-up` in `src/index.css`).
-- Done so far: menu, tableau de bord, analyses, commandes, ventes, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, achats, clients, lists, bags, factures, products, services, login, sauvegarde. Other pages get it when they are rebuilt.
+- Done so far: menu, tableau de bord, analyses, commandes, ventes, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, achats, clients, lists, bags, factures, products, histoires, services, login, sauvegarde. Other pages get it when they are rebuilt.
 
 ## Key Technical Notes
 - Tailwind v4: colors defined in `@theme` block in `src/index.css`

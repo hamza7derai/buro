@@ -7,11 +7,13 @@ import { useAuth } from '../context/AuthContext';
 import { usePOSCart, lineKey, signOf } from '../context/POSCartContext';
 import { useProducts } from '../hooks/useProducts';
 import { useServices } from '../hooks/useServices';
+import { useStories } from '../hooks/useStories';
 import { useToast } from '../components/Toast';
 import BarcodeIcon from '../components/BarcodeIcon';
 import { BooksDrawing } from '../components/Drawings';
 import ClientPicker from '../components/caisse/ClientPicker';
 import PriceSheet from '../components/caisse/PriceSheet';
+import StoryPicker from '../components/caisse/StoryPicker';
 import Sheet from '../components/caisse/Sheet';
 import PromoTag from '../components/PromoTag';
 import InvoiceSheet from '../components/invoices/InvoiceSheet';
@@ -24,6 +26,7 @@ import { printTickets, saleCopies } from '../lib/printTickets';
 import { formatPrice, getPrice } from '../lib/pricing';
 import { currentSchoolYear } from '../lib/schoolLists';
 import { findService, tierPrice } from '../lib/services';
+import { findSeries, packName, packOf, searchSeries, titlesOf } from '../lib/stories';
 import { isCounted, variantStock } from '../lib/stock';
 import { KIND_LABELS, toStockLines } from '../lib/stockMoves';
 import Loading from '../components/Loading';
@@ -50,20 +53,27 @@ function DeskChoice({ onPick }) {
 
 const Price = ({ price, oldPrice }) => (oldPrice ? <PromoTag price={price} oldPrice={oldPrice} /> : <span className="text-[17px] font-black tabular-nums shrink-0">{formatPrice(price)}</span>);
 
-function FindProduct({ initial, services, onPick, onService, onClose }) {
+function FindProduct({ initial, services, series, onPick, onService, onSeries, onClose }) {
   const { products } = useProducts();
   const [q, setQ] = useState(initial);
   const found = useMemo(() => searchProducts(q, products).slice(0, 40), [q, products]);
   const flat = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const jobs = q.trim() ? services.filter(s => flat(`${s.name} ${s.code || ''}`).includes(flat(q.trim()))) : [];
+  const sets = searchSeries(series, q);
   return (
     <Sheet title="Chercher un article" onClose={onClose} wide>
-      <input autoFocus value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { if (jobs.length) onService(jobs[0]); else if (found.length) onPick(found[0]); } }} placeholder="Nom, marque ou code" aria-label="Chercher un article" className={fieldCls} />
+      <input autoFocus value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { if (jobs.length) onService(jobs[0]); else if (sets.length) onSeries(sets[0]); else if (found.length) onPick(found[0]); } }} placeholder="Nom, marque ou code" aria-label="Chercher un article" className={fieldCls} />
       <div className="flex flex-col gap-2 h-[52vh] overflow-y-auto">
         {jobs.map(s => (
           <button key={s.id} onClick={() => onService(s)} className="press shrink-0 rounded-xl bg-[#EAF0FA] px-4 py-2.5 flex items-center gap-4 text-left">
             <span className="flex-1 min-w-0"><span className="block text-[17px] font-extrabold leading-tight">{s.name}</span><span className="block text-[14px] font-bold text-[#52617A]">{['Service', s.code].filter(Boolean).join(' · ')}</span></span>
             <Price price={tierPrice(s.tiers, 1)} />
+          </button>
+        ))}
+        {sets.map(s => (
+          <button key={s.id} onClick={() => onSeries(s)} className="press shrink-0 rounded-xl bg-[#EAF0FA] px-4 py-2.5 flex items-center gap-4 text-left">
+            <span className="flex-1 min-w-0"><span className="block text-[17px] font-extrabold leading-tight"><bdi>{s.name}</bdi></span><span className="block text-[14px] font-bold text-[#52617A]">Collection, choisir le titre</span></span>
+            <Price price={s.price} />
           </button>
         ))}
         {found.map(p => (
@@ -75,7 +85,7 @@ function FindProduct({ initial, services, onPick, onService, onClose }) {
             <Price {...getPrice(p)} />
           </button>
         ))}
-        {!found.length && !jobs.length && <p className="text-[16px] font-bold text-[#52617A] py-4">Aucun article trouvé.</p>}
+        {!found.length && !jobs.length && !sets.length && <p className="text-[16px] font-bold text-[#52617A] py-4">Aucun article trouvé.</p>}
       </div>
     </Sheet>
   );
@@ -109,6 +119,7 @@ export default function POS() {
   } = usePOSCart();
 
   const { services: allServices } = useServices();
+  const { list: series } = useStories();
   const services = useMemo(() => allServices.filter(s => s.active !== false), [allServices]);
 
   const [desk, setDesk] = useState(getDesk);
@@ -197,6 +208,16 @@ export default function POS() {
     focusCode();
   }
 
+  // A collection of stories: which title, or the whole pack (one of each).
+  function openSeries(s) {
+    if (!titlesOf(s, products).length) { setMessage({ text: `${s.name} n'a pas encore de titre`, error: true }); closeSheet(); return; }
+    setSheet({ series: s });
+  }
+  function addPack(s) {
+    const pack = packOf(s, titlesOf(s, products));
+    add({ productId: null, packId: s.id, variantId: null, name: packName(s), variantLabel: '', barcode: s.codes?.[0] || '', priceSell: pack.price, oldPrice: null, units: 1, unitLabel: '', image: '', components: pack.components.map(c => ({ productId: c.productId, quantity: 1 })) });
+  }
+
   // Colors at the same price don't matter at the counter: only ask when the
   // price changes, or when each color is counted apart.
   async function choose(product) {
@@ -216,6 +237,8 @@ export default function POS() {
     setCode('');
     const service = findService(services, q);
     if (service) { addService(service); return; }
+    const set = findSeries(series, q);
+    if (set) { openSeries(set); return; }
     const hit = findCode(q);
     if (hit) {
       if (hit.variant || hit.lot) addProduct(hit.product, hit);
@@ -335,6 +358,7 @@ export default function POS() {
         productId: i.productId,
         variantId: i.variantId || null,
         ...(i.serviceId && { serviceId: i.serviceId }),
+        ...(i.packId && { packId: i.packId, components: i.components }),
         ...(i.priceTyped && { priceTyped: true }), // changed by hand for this sale
         name: i.name + (i.unitLabel || i.note ? ` (${i.unitLabel || i.note})` : ''),
         variantLabel: i.variantLabel || '',
@@ -402,6 +426,7 @@ export default function POS() {
         kind: i.kind || 'sale', remise: i.remise || 0, image: i.image || '',
         usualPrice: i.usualPrice ?? i.priceSell, usualOld: i.usualOld || null, priceTyped: !!i.priceTyped,
         ...(i.serviceId && { serviceId: i.serviceId, tiers: i.tiers, note: i.note || '' }),
+        ...(i.packId && { packId: i.packId, components: i.components }),
       })),
       clientId: selectedClient?.id || null,
       clientName: selectedClient?.name || 'CLIENT COMPTOIR',
@@ -479,8 +504,10 @@ export default function POS() {
                   const key = lineKey(i);
                   const product = products.find(p => p.id === i.productId);
                   const minus = signOf(i) < 0;
-                  const taken = cart.filter(c => c.productId === i.productId).reduce((s, c) => s + signOf(c) * c.qty * (c.units || 1), 0);
-                  const left = (product?.totalStock ?? 0) - taken;
+                  // One title leaves with its line and with each pack that holds it.
+                  const takenOf = id => cart.reduce((s, c) => s + (c.productId === id || c.components?.some(x => x.productId === id) ? signOf(c) * c.qty * (c.units || 1) : 0), 0);
+                  const inPack = i.packId && i.components.map(c => products.find(p => p.id === c.productId));
+                  const left = inPack ? Math.min(...inPack.map(p => (p?.totalStock ?? 0) - takenOf(p?.id))) : (product?.totalStock ?? 0) - takenOf(i.productId);
                   return (
                     <tr key={key + (flash?.key === key ? flash.id : '')} data-key={key} className={`border-t border-[#E4EAF4] ${flash?.key === key ? 'line-land' : ''} ${minus ? 'bg-[#FFF6DA]' : ''}`}>
                       <td className="px-5 py-3">
@@ -498,7 +525,7 @@ export default function POS() {
                           </select>}
                         </div>
                       </td>
-                      <td className={`px-2 py-3 text-right font-extrabold tabular-nums ${product && isCounted(product) && left <= (product.lowStockThreshold ?? 3) ? 'text-[#A33B00]' : 'text-[#52617A]'}`}>{i.serviceId ? '' : product && isCounted(product) ? left : '?'}</td>
+                      <td className={`px-2 py-3 text-right font-extrabold tabular-nums ${product && isCounted(product) && left <= (product.lowStockThreshold ?? 3) ? 'text-[#A33B00]' : 'text-[#52617A]'}`}>{i.serviceId ? '' : inPack ? (inPack.every(isCounted) ? left : '?') : product && isCounted(product) ? left : '?'}</td>
                       <td className="px-2 py-3">
                         <div className="flex items-center justify-center gap-1">
                           <button aria-label="Retirer un" onClick={() => { changeQty(n, -1); focusCode(); }} className="press w-11 h-11 rounded-[10px] bg-[#EAF0FA] text-[#0D47A1] text-[22px] font-extrabold">−</button>
@@ -571,9 +598,10 @@ export default function POS() {
       </aside>
 
       {/* ═══ Sheets ═══ */}
-      {sheet === 'find' && <FindProduct initial={findText} services={services} onPick={choose} onService={addService} onClose={closeSheet} />}
+      {sheet === 'find' && <FindProduct initial={findText} services={services} series={series} onPick={choose} onService={addService} onSeries={openSeries} onClose={closeSheet} />}
       {cart[sheet?.line] && <PriceSheet line={cart[sheet.line]} onSave={v => { const old = cart[sheet.line]; editLine(sheet.line, v); if (lineKey(old) === lastLineRef.current) lastLineRef.current = lineKey({ ...old, note: old.serviceId ? v.note : '' }); closeSheet(); }} onClose={closeSheet} />}
       {sheet?.product && <ChooseVariant product={sheet.product} variants={sheet.variants} onPick={v => { addProduct(sheet.product, { variant: v }); closeSheet(); }} onClose={closeSheet} />}
+      {sheet?.series && <StoryPicker series={sheet.series} products={products} onTitle={addProduct} onPack={() => addPack(sheet.series)} onClose={closeSheet} />}
       {(sheet === 'client' || sheet === 'client-account') && (
         <ClientPicker
           allowNone={sheet === 'client'}

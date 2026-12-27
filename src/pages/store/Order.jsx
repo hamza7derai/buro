@@ -17,7 +17,7 @@ export default function Order() {
   if (loading) return <div className="px-4 pt-8 flex flex-col gap-4"><Skeleton className="h-20" /><Skeleton className="h-48" /></div>;
   if (!order) return <div className="px-4 py-16 flex flex-col items-center gap-5 text-center"><p className="text-[24px] font-black">Commande introuvable</p><Link to="/profil" className={primary}>Mon espace</Link></div>;
   const pickup = order.deliveryMethod === 'pickup';
-  const hasBooks = order.items?.some(i => i.components);
+  const hasBooks = order.items?.some(i => i.components && !i.story);
   return (
     <div className="px-5 lg:px-0 pt-7 lg:pt-10 grid lg:grid-cols-2 gap-8 lg:gap-16 max-w-[1000px] mx-auto items-start">
       <div className="flex flex-col gap-6">
@@ -31,7 +31,7 @@ export default function Order() {
       </div>
       <section>
         <h2 className={`${h2} mb-2`}>Articles</h2>
-        <ul>{(order.items || []).map((i, n) => <li key={n} className="py-3 border-t border-bord flex items-start gap-3"><Picture src={i.image || (i.components ? `${import.meta.env.BASE_URL}images/liste.webp` : '')} className="w-14 h-14" /><span className="flex-1 min-w-0"><span className="block text-[16px] font-extrabold leading-snug"><bdi>{[i.name, i.variantLabel].filter(Boolean).join(', ')}</bdi></span><span className="block text-[15px] font-semibold text-txt-2">{i.components ? (i.quantity > 1 ? `${i.quantity} fois` : '') : `Quantité ${i.quantity}`}</span>{i.components && <ListLines item={i} />}</span><span className="text-[17px] font-black whitespace-nowrap">{formatPrice(i.totalPrice)}</span></li>)}</ul>
+        <ul>{(order.items || []).map((i, n) => <li key={n} className="py-3 border-t border-bord flex items-start gap-3"><Picture src={i.image || (i.components && !i.story ? `${import.meta.env.BASE_URL}images/liste.webp` : '')} className="w-14 h-14" /><span className="flex-1 min-w-0"><span className="block text-[16px] font-extrabold leading-snug"><bdi>{[i.name, i.variantLabel].filter(Boolean).join(', ')}</bdi></span><span className="block text-[15px] font-semibold text-txt-2">{i.components ? (i.quantity > 1 ? `${i.quantity} fois` : '') : `Quantité ${i.quantity}`}</span>{i.components && <ListLines item={i} />}</span><span className="text-[17px] font-black whitespace-nowrap">{formatPrice(i.totalPrice)}</span></li>)}</ul>
         <div className="py-3 border-t border-bord flex justify-between text-[17px] font-bold"><span>{pickup ? 'Retrait au magasin' : `Livraison${order.city ? `, ${order.city}` : ''}`}</span><span>{order.deliveryFee ? formatPrice(order.deliveryFee) : 'Gratuit'}</span></div>
       </section>
     </div>

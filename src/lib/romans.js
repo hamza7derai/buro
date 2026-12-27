@@ -60,6 +60,7 @@ export const SHELVES = [
 const KIDS = /bibliobus|قصص|سلسله الطفل|petit|sarah et jalil|boucle d.or|shepherd boy|\bcontes?\b/;
 const SCHOOL = /boite a merveille|antigone|dernier jour d.un condamne|candide|goriot|avare|parure|ficelle|bourgeois gentil|اللص والكلاب|في الطفوله|اهل الكهف|الحي اللاتيني/;
 export function guessShelf(p, now) {
+  if (p.story) return now;
   const n = flat(p.name);
   return SCHOOL.test(n) ? 'ecole' : KIDS.test(n) ? 'enfants' : now;
 }

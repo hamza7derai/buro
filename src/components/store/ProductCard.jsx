@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Heart, Plus, Check, Package } from 'lucide-react';
 import CachedImage from '../CachedImage';
+import Cover from './Cover';
 import { useCart } from '../../context/CartContext';
 import { useFavorites } from '../../context/FavoritesContext';
 import { useToast } from '../Toast';
@@ -74,7 +75,7 @@ export default function ProductCard({ product, className = '', style }) {
         <span className="relative block aspect-square bg-white border border-bord rounded-[18px] overflow-hidden transition-colors group-hover:border-[#9DB6DC]">
           {product.mainImage
             ? <CachedImage src={product.mainImage} alt="" className={`w-full h-full object-contain ${soldOut ? '!opacity-45' : ''}`} />
-            : <span className="w-full h-full grid place-items-center text-txt-3"><Package size={34} /></span>}
+            : product.story ? <Cover book={{ p: product, title: product.story.title, author: '' }} className="w-full h-full !rounded-none" /> : <span className="w-full h-full grid place-items-center text-txt-3"><Package size={34} /></span>}
           {discountPct > 0
             ? <span className="absolute top-2 left-2 px-2.5 py-1 rounded-lg bg-[#C62828] text-white text-[15px] font-black leading-none">-{discountPct}%</span>
             : BADGE_TEXT[product.badge] && <span className="absolute top-2 left-2 px-2.5 py-1 rounded-lg bg-[#0D47A1] text-white text-[13px] font-extrabold leading-none">{BADGE_TEXT[product.badge]}</span>}

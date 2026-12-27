@@ -2,7 +2,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Sheet from './caisse/Sheet';
 import { useState, useEffect } from 'react';
-import { LayoutDashboard, Package, ClipboardList, Truck, Users, BarChart3, Bell, X, DatabaseBackup, Search, ClipboardCheck, ScanBarcode, Ellipsis, FileText, School, Backpack, Receipt, Printer, Clock } from 'lucide-react';
+import { LayoutDashboard, Package, ClipboardList, Truck, Users, BarChart3, Bell, X, DatabaseBackup, Search, ClipboardCheck, ScanBarcode, Ellipsis, FileText, School, Backpack, Receipt, Printer, Clock, BookHeart } from 'lucide-react';
 import { db } from '../firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { keepAppOffline } from '../lib/offline';
@@ -27,6 +27,7 @@ const NAV_ITEMS = [
   { to: '/admin/factures', icon: FileText, label: 'Factures', access: 'manager' },
   { to: '/admin/services', icon: Printer, label: 'Services', access: 'manager' },
   { to: '/admin/listes', icon: School, label: 'Listes' },
+  { to: '/admin/histoires', icon: BookHeart, label: 'Histoires', access: 'manager' },
   { to: '/admin/horaires', icon: Clock, label: 'Horaires', access: 'admin' },
   { to: '/admin', icon: LayoutDashboard, label: 'Tableau de bord', end: true, access: 'admin' },
   { to: '/admin/analytics', icon: BarChart3, label: 'Analyses', access: 'admin' },

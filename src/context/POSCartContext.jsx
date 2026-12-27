@@ -10,7 +10,7 @@ export const signOf = i => (i.kind === 'return' || i.kind === 'brought' ? -1 : 1
 
 // A box and a single unit of the same product are two separate lines.
 // So are two services with a different note.
-export const lineKey = i => `${i.serviceId || i.productId}|${i.variantId || ''}|${i.units || 1}|${i.kind || 'sale'}|${i.note || ''}`;
+export const lineKey = i => `${i.serviceId || i.productId || `pack:${i.packId}`}|${i.variantId || ''}|${i.units || 1}|${i.kind || 'sale'}|${i.note || ''}`;
 
 // A service costs less by quantity, unless its price was typed by hand.
 function priced(i) {

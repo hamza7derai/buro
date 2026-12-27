@@ -60,6 +60,13 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Collections of children's stories (their titles are products).
+    match /storySeries/{docId} {
+      allow read: if true;
+      allow create, update: if isManager();
+      allow delete: if isAdmin();
+    }
+
     match /manuels/{docId} {
       allow read: if true;
       allow write: if isManager();
