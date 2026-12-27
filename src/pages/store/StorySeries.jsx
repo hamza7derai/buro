@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { Check, Headphones, X } from 'lucide-react';
 import CachedImage from '../../components/CachedImage';
 import { Skeleton } from '../../components/Skeleton';
@@ -12,13 +12,13 @@ import { useStories } from '../../hooks/useStories';
 import { flat } from '../../lib/codes';
 import { buildWhatsAppLink } from '../../lib/contact';
 import { formatPrice, getPrice } from '../../lib/pricing';
-import { ageText, inAge, langAge, packName, readSeries } from '../../lib/stories';
+import { langAge, packName, readSeries } from '../../lib/stories';
 
 const h2 = 'text-[21px] lg:text-[26px] font-black leading-tight';
 const short = n => formatPrice(n).replace(',00', '');
 const FEW = 12;
 
-function Series({ r, age, clearAge }) {
+function Series({ r }) {
   const { s, titles, pack } = r;
   const toast = useToast();
   const { cartItems, addToCart, updateQuantity } = useCart();
@@ -29,7 +29,7 @@ function Series({ r, age, clearAge }) {
   usePage('Histoires', { bar: true, tab: s.name });
 
   const words = flat(q).split(/\s+/).filter(Boolean);
-  const right = titles.filter(t => (!age || inAge(t.ages, age)) && words.every(w => flat(`${t.n} ${t.title}`).includes(w)));
+  const right = titles.filter(t => words.every(w => flat(`${t.n} ${t.title}`).includes(w)));
   const found = [...right.filter(t => !t.out), ...right.filter(t => t.out)]; // what can be bought first
   const list = all || words.length ? found : found.slice(0, FEW);
   const chosen = titles.filter(t => picked.has(t.p.id) && !t.out);
@@ -79,7 +79,7 @@ function Series({ r, age, clearAge }) {
 
         <section>
           <h2 className={h2}>Choisissez les titres</h2>
-          <div className="mb-3 flex flex-wrap items-center gap-x-3"><p className="text-[16px] font-semibold text-txt-2">{found.length} titre{found.length > 1 ? 's' : ''}{age ? ` pour ${age} ans` : ''}</p>{age && right.length < titles.length && <button onClick={clearAge} className="press min-h-11 text-[16px] font-extrabold text-blue underline">Voir tous les âges</button>}</div>
+          <div className="mb-3 flex flex-wrap items-center gap-x-3"><p className="text-[16px] font-semibold text-txt-2">{found.length} titre{found.length > 1 ? 's' : ''}</p></div>
           {titles.length > FEW && <input type="search" dir="auto" value={q} onChange={e => setQ(e.target.value)} placeholder="Chercher un titre" aria-label="Chercher un titre" className={`${field} mb-3`} />}
           <ul className="lg:grid lg:grid-cols-2 lg:gap-x-8">{list.map(t => {
             const on = picked.has(t.p.id) && !t.out;
@@ -89,7 +89,7 @@ function Series({ r, age, clearAge }) {
                 <input type="checkbox" checked={on} disabled={t.out} onChange={() => toggle(t.p.id)} className="peer sr-only" />
                 <span aria-hidden="true" className={`w-[30px] h-[30px] shrink-0 rounded-[9px] border-2 grid place-items-center peer-focus-visible:ring-2 peer-focus-visible:ring-blue ${on ? 'bg-[#0D47A1] border-[#0D47A1] text-white' : 'border-[#9FB2CF] bg-white'}`}>{on && <Check size={20} strokeWidth={3.5} />}</span>
                 {t.p.mainImage && <CachedImage src={t.p.mainImage} alt="" className="w-[52px] h-[70px] shrink-0 object-contain rounded-md" />}
-                <span className="flex-1 min-w-0"><b className="block text-[18px] font-black leading-snug">{t.n > 0 && <span className="text-blue">{t.n} </span>}<bdi>{t.title}</bdi></b>{t.about && <span className="block text-[16px] font-semibold leading-snug text-txt-2"><bdi>{t.about}</bdi></span>}<span className={`block mt-0.5 text-[15px] font-extrabold ${t.out ? 'text-danger' : 'text-blue'}`}>{t.out ? 'Épuisé' : ageText(t.ages)}</span></span>
+                <span className="flex-1 min-w-0"><b className="block text-[18px] font-black leading-snug">{t.n > 0 && <span className="text-blue">{t.n} </span>}<bdi>{t.title}</bdi></b>{t.about && <span className="block text-[16px] font-semibold leading-snug text-txt-2"><bdi>{t.about}</bdi></span>}{t.out && <span className="block mt-0.5 text-[15px] font-extrabold text-danger">Épuisé</span>}</span>
                 {(r.varies || oldPrice > 0) && <b className="shrink-0 text-[17px] font-black">{short(price)}</b>}
               </label></li>
             );
@@ -112,12 +112,11 @@ function Series({ r, age, clearAge }) {
 
 export default function StorySeries() {
   const { id } = useParams();
-  const [params, setParams] = useSearchParams();
   const { list, loading } = useStories();
   const { products, loading: loadingProducts } = useProducts();
   const series = list.find(s => s.id === id && s.isVisible !== false);
   const r = useMemo(() => (series ? readSeries(series, products) : null), [series, products]);
   if (loading || loadingProducts) return <div className="px-4 lg:px-0 pt-5 flex flex-col gap-4"><Skeleton className="h-[190px] !rounded-[18px]" /><Skeleton className="h-16" /><Skeleton className="h-16" /></div>;
   if (!r?.titles.length) return <div className="px-4 py-16 flex flex-col items-center gap-5 text-center"><p className="text-[24px] font-black">Cette collection n'est plus là</p><Link to="/histoires" className={primary}>Voir les histoires</Link></div>;
-  return <Series key={id} r={r} age={params.get('age') || ''} clearAge={() => setParams({}, { replace: true, preventScrollReset: true })} />;
+  return <Series key={id} r={r} />;
 }

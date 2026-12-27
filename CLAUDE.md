@@ -283,10 +283,10 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 
 ## Histoires (`/histoires`, `/admin/histoires`)
 - Children's stories come in collections: `/storySeries/{id}` (public read; `name`, `publisher`, `language`, `price`, `packPrice` 0 = no pack, `from` and `to` = ages, `codes[]`, `audio`, `image`, `pages[]` = photos of the inside, `isVisible`). `src/lib/stories.js` (pure) holds everything.
-- Each title is a normal product with its own stock, named "Titre - Collection", carrying `story: { series, n, title, from, to }` (ages only when not those of the collection); its `description` = one sentence on the story, because parents want to know what is inside. The pages of a category leave them out; search finds them.
+- Each title is a normal product with its own stock, named "Titre - Collection", carrying `story: { series, n, title }`; its `description` = one sentence on the story, because parents want to know what is inside. The pages of a category leave them out; search finds them.
 - A pack = one of each title, never counted apart: opening one changes nothing. Its stock is the title we have the least of. In a cart or a sale it is one line with `components` (`story: true` online, `packId` in the caisse).
 - Many titles have no barcode: the code of the collection (short, or the one on the pack) opens the list of titles in the caisse (`StoryPicker`).
-- Titles are pasted, one per line: `2 Titre | phrase | 6-9` (`parseTitles`). Changing the price or name of a collection changes its titles, except those with their own price.
+- Titles are pasted, one per line: `2 Titre | phrase` (`parseTitles`). All the books of a collection have the same price and the same ages (owner's rule): both are set on the collection only, and changing one changes every title.
 - No themes (owner's choice): collections, age, language only. Le Bibliobus stays in "Romans scolaires": private schools ask for it.
 
 ## Products page (`/admin/produits`)

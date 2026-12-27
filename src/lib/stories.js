@@ -6,8 +6,8 @@ import { isSoldOut } from './shop';
 // Stories for children come in collections (`/storySeries`): one price, one age
 // range, sometimes one code. Each title is a normal product, so the stock, the
 // caisse and the orders count it alone. It carries `story`:
-//   { series: id of its collection, n: its number, title, from, to }
-// `from` and `to` are there only when its age is not the one of the collection.
+//   { series: id of its collection, n: its number, title }
+// Price and ages are those of the collection, the same for all its titles.
 // A pack is one of each title: opening it changes nothing in the stock.
 
 export const LANGS = ['Arabe', 'Français', 'Anglais'];
@@ -18,7 +18,7 @@ export const kidsShelf = categories => {
   return sub ? { categoryId: sub.parentId, subcategoryId: sub.id } : null;
 };
 
-export const agesOf = (title, series) => (title?.from ? [title.from, title.to || 0] : [series?.from || 0, series?.to || 0]);
+export const agesOf = series => [series?.from || 0, series?.to || 0];
 export const ageText = ([from, to]) => (!from ? '' : to > from ? `${from}-${to} ans` : `Dès ${from} ans`);
 export const langAge = (series, ages) => [series.language, ageText(ages).replace('Dès', 'dès')].filter(Boolean).join(', ');
 export function inAge([from, to], key) {
@@ -28,20 +28,18 @@ export function inAge([from, to], key) {
 
 // The titles of a collection, in the order of the publisher.
 export const titlesOf = (series, products) => products.filter(p => p.story?.series === series.id)
-  .map(p => ({ p, n: p.story.n || 0, title: p.story.title || p.name, about: p.description || '', ages: agesOf(p.story, series), out: isSoldOut(p) }))
+  .map(p => ({ p, n: p.story.n || 0, title: p.story.title || p.name, about: p.description || '', out: isSoldOut(p) }))
   .sort((a, b) => (a.n || 999) - (b.n || 999) || a.title.localeCompare(b.title, 'fr', { numeric: true }));
 
 const cents = n => Math.round((n + Number.EPSILON) * 100) / 100;
-// What the site shows of a collection. `ages` covers those of its titles.
+// What the site shows of a collection.
 export function readSeries(series, products) {
   const titles = titlesOf(series, products).filter(t => t.p.isVisible !== false);
   const prices = titles.map(t => getPrice(t.p).price).filter(x => x > 0);
-  const known = titles.map(t => t.ages).filter(a => a[0]);
-  const open = known.some(a => !a[1]);
   return {
     s: series, titles, left: titles.filter(t => !t.out).length,
     price: prices.length ? Math.min(...prices) : 0, varies: new Set(prices).size > 1,
-    ages: known.length ? [Math.min(...known.map(a => a[0])), open ? 0 : Math.max(...known.map(a => a[1]))] : agesOf(null, series),
+    ages: agesOf(series),
     pack: packOf(series, titles),
   };
 }
@@ -63,16 +61,15 @@ const norm = c => String(c ?? '').trim().toLowerCase();
 export const findSeries = (list, code) => (norm(code) ? list.find(s => (s.codes || []).some(c => norm(c) === norm(code))) : null) || null;
 export const searchSeries = (list, q) => { const words = flat(q).split(/\s+/).filter(Boolean); return words.length ? list.filter(s => words.every(w => flat(`${s.name} ${s.publisher || ''} ${(s.codes || []).join(' ')}`).includes(w))) : []; };
 
-// A pasted list, one title per line: "2 سندريلا | what it says | 6-9". Only the title is needed.
+// A pasted list, one title per line: "2 سندريلا | what it says". Only the title is needed.
 const western = s => s.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 export function parseTitles(text) {
   return text.split('\n').map(l => l.trim()).filter(Boolean).map((line, i) => {
     const parts = line.split('|').map(x => x.trim());
     const m = western(parts[0]).match(/^(\d{1,3})\s*[.):–-]?\s+(?=\S)/) || western(parts[0]).match(/^(\d{1,3})[.):–-]\s*(?=\S)/);
-    const age = parts.slice(1).map(x => western(x).match(/^(\d{1,2})(?:\s*(?:-|à)\s*(\d{1,2}))?(?:\s*ans)?$/)).find(Boolean);
     return {
       key: `${i}`, n: m ? Number(m[1]) : i + 1, title: (m ? parts[0].slice(m[0].length) : parts[0]).trim(),
-      about: parts.slice(1).find(x => x && !/^[\d٠-٩]/.test(x)) || '', from: age ? Number(age[1]) : 0, to: age?.[2] ? Number(age[2]) : 0,
+      about: parts.slice(1).join(' ').trim(),
     };
   }).filter(t => t.title);
 }
@@ -83,6 +80,6 @@ export function titleProduct(t, series, shelf) {
     ...newProduct({ name: titleName(t.title, series), price: series.price, quantity: t.qty, isVisible: true, ...shelf }),
     description: t.about, lowStockThreshold: 0, isBook: true,
     bookInfo: { author: '', publisher: series.publisher || '', language: series.language, genres: [], pages: '', isbn: '' },
-    story: { series: series.id, n: t.n, title: t.title, ...(t.from && { from: t.from, to: t.to || 0 }) },
+    story: { series: series.id, n: t.n, title: t.title },
   };
 }

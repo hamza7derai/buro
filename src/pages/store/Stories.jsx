@@ -41,8 +41,7 @@ export default function Stories() {
   const all = useMemo(() => list.filter(s => s.isVisible !== false).map(s => readSeries(s, products)).filter(r => r.titles.length), [list, products]);
   const singles = useMemo(() => sortForShop(tree.flatMap(c => c.children).find(isKidsShelf)?.products.filter(p => !p.story) || []).map(p => ({ p, lang: readRoman(p).lang })), [tree]);
   const langs = LANGS.filter(l => all.some(r => r.s.language === l) || singles.some(x => x.lang === l));
-  // A collection stays when one of its titles is for this age.
-  const shown = all.filter(r => (!lang || r.s.language === lang) && (!age || r.titles.some(t => inAge(t.ages, age)))).sort((a, b) => !a.left - !b.left);
+  const shown = all.filter(r => (!lang || r.s.language === lang) && (!age || inAge(r.ages, age))).sort((a, b) => !a.left - !b.left);
   const others = age ? [] : singles.filter(x => !lang || x.lang === lang).map(x => x.p);
   const wish = ['Bonjour, je cherche des histoires pour enfant.', `Âge : ${age ? `${age} ans` : ''}`, `Langue : ${lang}`, 'Budget : '].join('\n');
 
@@ -65,7 +64,7 @@ export default function Stories() {
           <div className="min-h-11 mb-1 flex items-center justify-between gap-3"><h2 className={h2}>Les collections</h2>{(age || lang) && <button onClick={() => setParams({}, { replace: true, preventScrollReset: true })} className="press min-h-11 flex items-center gap-1 text-[16px] font-extrabold text-blue"><X size={19} strokeWidth={3} /> Effacer</button>}</div>
           {!shown.length && <p className="text-[18px] font-bold leading-snug">Rien ici pour le moment. Demandez-nous, on cherche pour vous.</p>}
           <div className="lg:grid lg:grid-cols-2 lg:gap-x-12">{shown.map(r => (
-            <Link key={r.s.id} to={`/histoires/${r.s.id}${age ? `?age=${age}` : ''}`} className="press flex items-center gap-4 py-4 border-t border-bord">
+            <Link key={r.s.id} to={`/histoires/${r.s.id}`} className="press flex items-center gap-4 py-4 border-t border-bord">
               <span className="w-[98px] h-[132px] shrink-0 grid place-items-center">{r.s.image ? <CachedImage src={r.s.image} alt="" className="max-w-full max-h-full object-contain rounded-lg" /> : <span className="w-full h-full rounded-xl bg-[#0D47A1] text-white grid place-items-center p-2 text-center text-[14px] font-black leading-tight overflow-hidden"><bdi>{r.s.name}</bdi></span>}</span>
               <span className="flex-1 min-w-0 flex flex-col items-start gap-1"><b className="text-[19px] lg:text-[21px] font-black leading-tight"><bdi>{r.s.name}</bdi></b><span className="text-[15px] font-semibold text-txt-2">{langAge(r.s, r.ages)}</span>{r.s.audio && <span className="mt-0.5 h-8 px-2.5 rounded-[10px] bg-[#FFF1C2] text-[15px] font-extrabold flex items-center gap-1.5"><Headphones size={17} /> Avec audio</span>}
                 <span className="mt-1 text-[20px] font-black">{r.varies && <small className="text-[15px] font-bold text-txt-2">Dès </small>}{short(r.price)} <small className="text-[15px] font-bold text-txt-2">le livre</small></span>{!r.left ? <span className="text-[15px] font-extrabold text-danger">Épuisé</span> : r.pack?.stock > 0 && <span className="text-[15px] font-extrabold text-blue">Pack complet : {short(r.pack.price)}</span>}</span>
