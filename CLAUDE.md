@@ -148,6 +148,7 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/recherche?q=` | Storefront search results |
 | `/promotions` | Storefront promotions of today |
 | `/manuels` | Storefront Manuels scolaires (`?niveau=Primaire` opens one level) |
+| `/coran` | Storefront Corans: reading, size, models (`?lecture=Warsh&taille=17×24`) |
 | `/packs` | Storefront school lists: school, then class (`/packs/ecole/:id` opens one school) |
 | `/packs/:id` | Storefront Pack detail |
 | `/panier` | Storefront Cart |
@@ -263,6 +264,12 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - A product without a price shows "Prix en boutique" and can't be ordered. One with colors opens its page instead of going in the cart.
 - Changes only in `/admin/categories` through `src/lib/categoryMoves.js`: products are changed first, then the category, so doing it again finishes a move that was cut. A slug never changes after creation.
 - `categories.image` = own picture; otherwise found by a word of the name (`categoryImage()`).
+
+## Coran (`/coran`)
+- The subcategory named "Coran" (inside Livres & Culture) opens this page everywhere (`linkTo`). `src/lib/coran.js` (pure) reads the reading (Warsh, Hafs), size, zip and tajwid from the name, Arabic or French, and the tags.
+- Its types (Porte-Coran, Tasbih) are other articles: each gets its own part at the bottom, never offered "with" a Coran.
+- No promo look on Corans (owner's choice). Several at once: up to 10 % less, asked on WhatsApp.
+- Photos of Corans are real ones from the shop. Never draw or generate Quran text.
 
 ## Products page (`/admin/produits`)
 - `src/lib/productSmart.js` (pure) works everything out: class and subject read in a French or Arabic name, shelf and publisher taken from the closest products, look-alike names, duplicates, what is missing, new prices.

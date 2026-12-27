@@ -76,6 +76,7 @@ async function fixed() {
   await page('/', { title: "younasser, tout pour l'école et le bureau à Marrakech", text: "Manuels, fournitures scolaires, cartables et papeterie. Commandez en ligne : livraison à Marrakech ou retrait au magasin.", data: shop });
   await page('/packs', { title: 'Votre liste scolaire, prête à emporter | younasser', text: "Choisissez l'école et la classe : on prépare toute la liste. Livraison à Marrakech ou retrait au magasin.", folder: true });
   await page('/manuels', { title: 'Manuels scolaires à Marrakech | younasser', text: 'Les manuels par classe et par matière, du primaire au lycée. Livraison à Marrakech ou retrait au magasin.' });
+  await page('/coran', { title: 'Coran Warsh et Hafs à Marrakech | younasser', text: 'Du format de poche au très grand format. Livraison à Marrakech ou retrait au magasin. Prix spécial pour les mosquées.', image: `${SITE}/images/coran.jpg`, wide: true });
   await page('/categories', { title: 'Fournitures scolaires et papeterie | younasser', text: 'Cahiers, stylos, cartables, bureau et jeux éducatifs. Livraison à Marrakech ou retrait au magasin.', folder: true });
   await page('/promotions', { title: 'Promotions | younasser', text: 'Les articles en promotion chez younasser, à Marrakech.' });
 }

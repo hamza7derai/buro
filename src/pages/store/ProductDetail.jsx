@@ -19,6 +19,7 @@ import { buildWhatsAppLink } from '../../lib/contact';
 import { formatPrice, getPrice } from '../../lib/pricing';
 import { shortGrade } from '../../lib/schoolLists';
 import { hasPrice, isSoldOut, linkTo, pathOf, readName, sortForShop } from '../../lib/shop';
+import { readCoran } from '../../lib/coran';
 import { variantStock } from '../../lib/stock';
 
 const four = 'grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-x-3 gap-y-6 lg:gap-x-4';
@@ -101,6 +102,7 @@ function Product({ product, variants }) {
               <h2 className="text-[25px] lg:text-[38px] font-black leading-[1.15] tracking-tight" dir="auto">{product.name}</h2>
               {product.isBook && product.bookInfo?.author && <p className="text-[17px] font-bold text-txt-2" dir="auto">{product.bookInfo.author}</p>}
               {product.isManuel && <p className="text-[17px] font-bold text-txt-2"><bdi>{[product.manuelInfo?.grade, product.manuelInfo?.subject, product.manuelInfo?.edition, product.manuelInfo?.year].filter(Boolean).join(', ')}</bdi></p>}
+              {!product.isManuel && !product.isBook && !/porte|support/i.test(product.name) && readCoran(product) && <p className="text-[18px] font-extrabold text-txt-2">{[readCoran(product).title, ...readCoran(product).facts].join(', ')}</p>}
               {(format || ruling) && <div className="flex flex-wrap gap-2">{format && <span className="px-2.5 py-1 rounded-lg bg-[#0D47A1] text-white text-[15px] font-black">{format}</span>}{ruling && <span className="px-2.5 py-1 rounded-lg bg-blue-light text-blue text-[15px] font-extrabold">{ruling}</span>}</div>}
               <p className="text-[32px] lg:text-[38px] font-black leading-tight">{priced ? <>{from && <span className="text-[18px] font-bold text-txt-2">À partir de </span>}{formatPrice(from ? product.variantMinPrice : price)}{oldPrice > 0 && !from && <s className="ml-3 text-[20px] font-bold text-txt-2">{formatPrice(oldPrice)}</s>}</> : <span className="text-[24px]">Prix en boutique</span>}</p>
               <p className={`flex items-center gap-2 text-[16px] font-extrabold ${stock > 0 ? 'text-success' : 'text-danger'}`}>{stock > 0 ? <><Check size={20} strokeWidth={3} /> En stock, livraison {cities ? 'partout au Maroc' : 'à Marrakech'}</> : variant ? 'Ce modèle est épuisé' : 'Épuisé pour le moment'}</p>

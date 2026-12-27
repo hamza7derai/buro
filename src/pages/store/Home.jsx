@@ -8,6 +8,8 @@ import { Skeleton } from '../../components/Skeleton';
 import { categoryImage } from '../../lib/categoryIcons';
 import { hasPrice, linkTo, sortForShop } from '../../lib/shop';
 import { getPrice } from '../../lib/pricing';
+import { coranShelf } from '../../lib/coran';
+import Dot from '../../components/Dot';
 
 const LEVELS = ['Maternelle', 'Primaire', 'Collège', 'Lycée'];
 const h2 = 'text-[22px] lg:text-[28px] font-black leading-tight';
@@ -19,6 +21,7 @@ export default function Home() {
   const { products, loading } = useProducts();
   const { tree, loading: treeLoading } = useShopTree();
   const { openSearch } = useOutletContext();
+  const coran = useMemo(() => !!coranShelf(tree)?.corans.length, [tree]);
 
   const { promos, best } = useMemo(() => {
     const list = products.filter(p => p.isVisible !== false && !p.isManuel && hasPrice(p));
@@ -55,6 +58,17 @@ export default function Home() {
             <div className="grid grid-cols-2 gap-2.5">{LEVELS.map(l => <Link key={l} to={`/manuels?niveau=${encodeURIComponent(l)}`} className="press h-14 rounded-[14px] bg-white text-blue flex items-center justify-center text-[17px] font-extrabold">{l}</Link>)}</div>
           </div>
         </section>
+
+        {coran && (
+          <Link to="/coran" className="press overflow-hidden rounded-[20px] lg:rounded-[26px] bg-blue-light flex items-stretch min-h-[148px] lg:min-h-[220px]">
+            <img src={`${import.meta.env.BASE_URL}images/coran.jpg`} alt="" loading="lazy" className="w-[42%] lg:w-[340px] shrink-0 object-cover " />
+            <span className="flex-1 min-w-0 p-4 lg:p-10 flex flex-col justify-center">
+              <span className="text-[24px] lg:text-[38px] font-black leading-[1.08]">Le Coran<Dot /></span>
+              <span className="mt-1.5 lg:mt-3 text-[15px] lg:text-[19px] font-semibold leading-snug text-txt-2">Warsh et Hafs, de la poche au très grand format</span>
+              <span className="mt-2.5 lg:mt-4 text-[16px] lg:text-[18px] font-extrabold text-blue flex items-center gap-1">Choisir la taille <ChevronRight size={20} strokeWidth={2.8} /></span>
+            </span>
+          </Link>
+        )}
 
         <section aria-label="Catégories">
           <h2 className={`${h2} mb-3 lg:mb-[18px]`}>Catégories</h2>

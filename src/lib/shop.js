@@ -23,6 +23,7 @@ export function shopTree(categories, products) {
 // ?sub= and ?type= hold a slug; older links hold a name.
 export const findIn = (list, key) => (key ? list.find(c => c.slug === key || c.id === key || c.name === key) : null) || null;
 export const linkTo = (cat, sub, type) => {
+  if (sub && !type && (sub.slug === 'coran' || flat(sub.name).trim() === 'coran')) return '/coran';
   const q = new URLSearchParams();
   if (sub) q.set('sub', sub.slug || sub.id);
   if (sub && type) q.set('type', type.slug || type.id);
