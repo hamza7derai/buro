@@ -3,6 +3,7 @@ import { useClients } from '../../hooks/useClients';
 import { useToast } from '../Toast';
 import Sheet from './Sheet';
 import { fieldCls, labelCls } from './styles';
+import Loading from '../Loading';
 
 const flat = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
@@ -60,7 +61,7 @@ export default function ClientPicker({ onPick, onClose, allowNone }) {
           <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Nom, téléphone ou ICE" aria-label="Chercher un client" className={fieldCls} />
           <div className="flex flex-col gap-2 max-h-[46vh] overflow-y-auto">
             {allowNone && !q && <button onClick={() => onPick(null)} className="press shrink-0 min-h-[52px] rounded-xl bg-[#F3F6FB] px-4 text-left text-[17px] font-extrabold">Client comptoir</button>}
-            {loading && <p className="text-[16px] font-bold text-[#52617A] py-3">Chargement...</p>}
+            {loading && <p className="text-[16px] font-bold text-[#52617A] py-3"><Loading /></p>}
             {found.slice(0, 40).map(c => (
               <button key={c.id} onClick={() => onPick({ id: c.id, name: c.name, phone: c.phone || '', ice: c.ice || '', address: c.address || '', type: c.type || 'retail' })} className="press shrink-0 rounded-xl bg-[#F3F6FB] px-4 py-2.5 text-left">
                 <span className="block text-[17px] font-extrabold">{c.name}</span>

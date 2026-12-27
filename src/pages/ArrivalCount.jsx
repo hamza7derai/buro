@@ -9,6 +9,7 @@ import { useToast } from '../components/Toast';
 import { flat } from '../lib/codes';
 import { gotOf, totalsOf } from '../lib/purchases';
 import { beep } from '../lib/beep';
+import Loading from '../components/Loading';
 
 // Counting the boxes with a phone while the bon is typed on the computer. Each
 // line is saved alone, so both can work at the same time.
@@ -25,7 +26,7 @@ export default function ArrivalCount() {
   const inputRef = useRef(null);
   useEffect(() => { if (lit) document.getElementById(lit)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, [lit]);
 
-  if (loading) return <div className="h-full grid place-items-center bg-[#F3F6FB] text-[17px] font-bold text-[#52617A]">Chargement...</div>;
+  if (loading) return <div className="h-full grid place-items-center bg-[#F3F6FB] text-[17px] font-bold text-[#52617A]"><Loading /></div>;
   if (arrival?.status !== 'draft') return <div className="h-full grid place-items-center bg-[#F3F6FB] text-center text-[18px] font-extrabold p-6"><div>{arrival ? 'Cet arrivage est déjà terminé.' : "Cet arrivage n'existe plus."}<Link to="/admin/achats" className="mt-4 h-12 rounded-xl bg-[#FFC107] grid place-items-center">Retour aux achats</Link></div></div>;
 
   const { lines } = arrival;

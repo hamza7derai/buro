@@ -26,6 +26,7 @@ import { currentSchoolYear } from '../lib/schoolLists';
 import { findService, tierPrice } from '../lib/services';
 import { isCounted, variantStock } from '../lib/stock';
 import { KIND_LABELS, toStockLines } from '../lib/stockMoves';
+import Loading from '../components/Loading';
 
 const REFUSED_KEY = 'younasser_refused_sales';
 const num = v => parseFloat(String(v).replace(',', '.')) || 0;
@@ -84,7 +85,7 @@ function ChooseVariant({ product, variants, onPick, onClose }) {
   return (
     <Sheet title={product.name} onClose={onClose}>
       <div className="flex flex-col gap-2 max-h-[60vh] overflow-y-auto">
-        {!variants && <p className="text-[16px] font-bold text-[#52617A]">Chargement...</p>}
+        {!variants && <p className="text-[16px] font-bold text-[#52617A]"><Loading /></p>}
         {variants?.map(v => (
           <button key={v.id} onClick={() => onPick(v)} className="press shrink-0 min-h-[56px] rounded-xl bg-[#F3F6FB] px-4 py-2 flex items-center gap-4 text-left">
             <span className="flex-1 text-[17px] font-extrabold">{v.label}{product.stockByVariant !== false && isCounted(product) && <span className="block text-[14px] font-bold text-[#52617A]">{variantStock(product, v)} en stock</span>}</span>

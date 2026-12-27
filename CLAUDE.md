@@ -172,6 +172,7 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/admin/preparations` | School bags: list, arrivals, what to order (private, all staff) |
 | `/admin/preparations/:id` | One bag (private, all staff) |
 | `/admin/services` | Services and their prices (private, admin and manager) |
+| `/admin/horaires` | Opening hours and special periods (private, admin) |
 | `/admin/listes` | School lists (private, all staff) |
 | `/admin/listes/:id` | One list and its pack (private) |
 | `/admin/factures` | Factures (private) |
@@ -294,6 +295,10 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - A price can be changed for one line of one sale (`PriceSheet`, `editLine`): products by admin and manager, services by everyone. `saleItems.priceTyped`, and `regularPrice` = the normal price when lowered (shown like a promo). The product never changes.
 - No internet: Firestore keeps writes on the computer (`commitSale`), and `public/sw.js` opens the app. Never `await` a plain write in the caisse: it only answers once online.
 
+## Horaires (`/admin/horaires`, admin only)
+- `/settings/hours` (public read, admin write): `days.mon..sun` = one or two `{ from, to }` (none = closed, `to` before `from` = after midnight), `periods` = `{ name, start, end, ranges }` that replace the week (Ramadan, summer, a closed day). `src/lib/hours.js` (pure) writes every text and what Google reads; `HOURS` there is used until something is saved.
+- Shown by `<Hours />` in the footer and at checkout, "Ouvert jusqu'à 23h" by the clock of the device. Google Maps is separate: changed by hand.
+
 ## Services (`/admin/services`, admin and manager)
 - Photocopies, prints, plastification: `/services/{srv_...}` = `name`, `code` (`FC`), `tiers: [{ from, price }]` (price of one by quantity), `active`, `order`. No stock, never in Stock, Comptage or Achats. Not on the website yet.
 - What one costs is in `/productCosts/{same id}` (admin only), so profit and Analyses (group "Services") work like for a product.
@@ -379,6 +384,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 ## Back Office Design
 - Blue `#0D47A1`, yellow `#FFC107` (main action, dark text on it), ink `#14213D`, grey text `#52617A`, ground `#F3F6FB`. Font Nunito, heavy weights, large numbers.
 - Every page title ends with the yellow dot of the logo (`<Dot />`), also on the site.
+- The yellow dot moves in three places only: `<Loading />` (three dots, never a "Chargement..." text), the thank you page (`dot-grow`: the dot becomes a ✓), the Commandes badge (`dot-pulse`, until this device opens Commandes). No animation between pages.
 - Computer: blue side menu. Phone: bottom tabs. Touch targets at least 44px. Short animations only (`press`, `item-rise`, `sheet-up` in `src/index.css`).
 - Done so far: menu, tableau de bord, analyses, commandes, ventes, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, achats, clients, lists, bags, factures, products, services, login, sauvegarde. Other pages get it when they are rebuilt.
 

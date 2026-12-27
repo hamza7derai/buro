@@ -12,6 +12,7 @@ import { searchProducts } from '../lib/codes';
 import { betterThan, guessOwns, ownerOf } from '../lib/purchases';
 import { isCounted } from '../lib/stock';
 import { ArrivalLine } from './Purchases';
+import Loading from '../components/Loading';
 
 export default function Supplier() {
   const { id } = useParams();
@@ -26,7 +27,7 @@ export default function Supplier() {
   const supplier = suppliers.find(x => x.id === id);
 
   const rows = useMemo(() => (supplier ? products.map(p => ({ p, offer: costs[p.id]?.offers?.[id], own: ownerOf(p, suppliers)?.id === id })).filter(r => r.offer || r.own) : []), [supplier, products, costs, suppliers, id]);
-  if (!supplier) return <div className="h-full grid place-items-center bg-[#F3F6FB] text-[17px] font-bold text-[#52617A]">{loading ? 'Chargement...' : 'Fournisseur introuvable'}</div>;
+  if (!supplier) return <div className="h-full grid place-items-center bg-[#F3F6FB] text-[17px] font-bold text-[#52617A]">{loading ? <Loading /> : 'Fournisseur introuvable'}</div>;
 
   const mine = arrivals.filter(a => a.supplierId === id);
   const hits = new Set(searchProducts(q, rows.map(r => r.p)).map(p => p.id));

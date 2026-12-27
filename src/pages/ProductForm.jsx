@@ -21,6 +21,7 @@ import Sheet from '../components/caisse/Sheet';
 import { BOOK_LANGUAGES, isBookCategoryName, genreKey } from '../lib/bookMeta';
 import { useBookGenres } from '../hooks/useBookGenres';
 import { Section, Field, Toggle, Pill, ChipInput, Dropzone, ProductPicker, inputCls } from '../components/FormUI';
+import Loading from '../components/Loading';
 
 const PRODUCT_DRAFT_KEY = 'younasser_product_draft';
 
@@ -675,7 +676,7 @@ export default function ProductForm() {
   }
 
   if (loading) {
-    return <div className="h-full flex items-center justify-center bg-[#F3F6FB] text-[17px] font-bold text-[#52617A]">Chargement...</div>;
+    return <div className="h-full flex items-center justify-center bg-[#F3F6FB] text-[17px] font-bold text-[#52617A]"><Loading /></div>;
   }
 
   const sharedStock = isEditing && loadedRef.current?.stockByVariant === false;

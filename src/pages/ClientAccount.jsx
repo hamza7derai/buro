@@ -17,6 +17,7 @@ import { groupItems, isOpen, sumDue } from '../lib/accounts';
 import { printNodes } from '../lib/printTickets';
 import { formatPrice } from '../lib/pricing';
 import { KIND_LABELS } from '../lib/stockMoves';
+import Loading from '../components/Loading';
 
 const when = s => s?.seconds ? new Date(s.seconds * 1000).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : "à l'instant";
 const loadItems = async id => (await getDocs(collection(db, 'sales', id, 'saleItems'))).docs.map(d => d.data());
@@ -78,7 +79,7 @@ function Bon({ sale, checked, onCheck }) {
       </div>
       {open && (
         <div className="px-4 pb-3 border-t border-[#E4EAF4] pt-2">
-          {items ? <Items lines={items} /> : <p className="py-2 text-[15px] font-bold text-[#52617A]">Chargement...</p>}
+          {items ? <Items lines={items} /> : <p className="py-2 text-[15px] font-bold text-[#52617A]"><Loading /></p>}
           {sale.discountAmount > 0 && <p className="flex justify-between text-[15px] font-bold py-1.5"><span>Remise du bon</span><span>-{formatPrice(sale.discountAmount)}</span></p>}
           {sale.discountGiven > 0 && <p className="flex justify-between text-[15px] font-bold py-1.5"><span>Remise du compte</span><span>-{formatPrice(sale.discountGiven)}</span></p>}
         </div>
@@ -140,7 +141,7 @@ export default function ClientAccount() {
   if (!client) {
     return (
       <div className="h-full grid place-items-center bg-[#F3F6FB] text-[#14213D] p-6 text-center">
-        <div><p className="text-[19px] font-extrabold">{loadingClients ? 'Chargement...' : "Ce client n'existe plus"}</p>{!loadingClients && <Link to="/admin/clients" className="inline-block mt-3 text-[17px] font-extrabold text-[#0D47A1] underline">Tous les clients</Link>}</div>
+        <div><p className="text-[19px] font-extrabold">{loadingClients ? <Loading /> : "Ce client n'existe plus"}</p>{!loadingClients && <Link to="/admin/clients" className="inline-block mt-3 text-[17px] font-extrabold text-[#0D47A1] underline">Tous les clients</Link>}</div>
       </div>
     );
   }

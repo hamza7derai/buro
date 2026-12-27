@@ -24,6 +24,7 @@ import { asNew, asPrepared, betterThan, cents, gotOf, isLinked, linkLine, makeLi
 import { planChanges, pricePlan } from '../lib/productSmart';
 import { currentSchoolYear } from '../lib/schoolLists';
 import { readBonFile } from '../lib/readBon';
+import Loading from '../components/Loading';
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const day = d => (d ? d.split('-').reverse().join('/') : '');
@@ -384,7 +385,7 @@ export default function Arrival() {
   const { state } = useLocation();
   const { arrival, loading } = useArrival(id);
   const { loading: loadingProducts, costsLoaded } = useProducts();
-  if (loading || loadingProducts || !costsLoaded) return <div className="h-full grid place-items-center bg-[#F3F6FB] text-[17px] font-bold text-[#52617A]">Chargement...</div>;
+  if (loading || loadingProducts || !costsLoaded) return <div className="h-full grid place-items-center bg-[#F3F6FB] text-[17px] font-bold text-[#52617A]"><Loading /></div>;
   if (!arrival && !state?.isNew) return <div className="h-full grid place-items-center bg-[#F3F6FB] text-center text-[18px] font-extrabold"><div>Cet arrivage n'existe plus.<Link to="/admin/achats" className="mt-4 h-12 rounded-xl bg-[#FFC107] grid place-items-center">Retour aux achats</Link></div></div>;
   if (arrival && arrival.status !== 'draft') return <Finished key={id} arrival={arrival} />;
   return <Draft key={id} id={id} saved={arrival} start={state || {}} />;

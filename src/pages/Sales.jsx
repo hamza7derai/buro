@@ -21,6 +21,7 @@ import { printTickets, saleCopies } from '../lib/printTickets';
 import { saleDay } from '../lib/stats';
 import { KIND_LABELS, toStockLines } from '../lib/stockMoves';
 import Dot from '../components/Dot';
+import Loading from '../components/Loading';
 
 const FROM = { order: 'Site', bag: 'Sac' };
 const KINDS = [['all', 'Tout'], ['pos', 'Caisse'], ['order', 'Site'], ['bag', 'Sacs'], ['due', 'Pas payées'], ['back', 'Retours']];
@@ -96,7 +97,7 @@ function SaleSheet({ sale, onClose, onInvoice }) {
   return (
     <Sheet title={numberOf(sale)} onClose={onClose} wide>
       <p className="-mt-2 text-[16px] font-bold text-[#52617A]"><bdi>{sale.clientName || 'Client comptoir'}</bdi>, {dateOf(sale).toLocaleDateString('fr-FR')} à {hour(sale)}{numberOf(sale) !== sale.saleNumber && `, ticket ${sale.saleNumber}`}{state && <b className="font-black" style={{ color: state[1] }}>, {state[0]}</b>}</p>
-      {!items ? <p className="py-6 text-center text-[16px] font-bold text-[#52617A]">Chargement...</p> : (
+      {!items ? <p className="py-6 text-center text-[16px] font-bold text-[#52617A]"><Loading /></p> : (
         <ul>{items.map(i => (
           <li key={i.id} className="py-2.5 border-t border-[#E4EAF4] flex items-center gap-3">
             <Thumb src={products.find(p => p.id === i.productId)?.mainImage} className="w-11 h-11" />
@@ -200,7 +201,7 @@ export default function Sales() {
             <div role="group" aria-label="Filtrer" className="flex gap-2 overflow-x-auto max-w-full">{KINDS.map(([k, l]) => <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)} className={`press h-[50px] px-4 shrink-0 rounded-[14px] text-[16px] font-extrabold ${kind === k ? 'bg-[#14213D] text-white' : 'bg-white'}`}>{l}</button>)}</div>
           </div>
           {failed && <p role="alert" className="text-[16px] font-extrabold text-[#B3261E]">Les ventes ne se chargent pas. Rechargez la page.</p>}
-          {loading ? <p className="py-10 text-center text-[16px] font-bold text-[#52617A]">Chargement...</p> : !shown.length ? !failed && <div className="py-10 flex flex-col items-center gap-3 text-center"><NotFoundDrawing /><p className="text-[18px] font-extrabold">{looking ? 'Aucune vente trouvée' : 'Aucune vente'}</p></div> : <>
+          {loading ? <p className="py-10 text-center text-[16px] font-bold text-[#52617A]"><Loading /></p> : !shown.length ? !failed && <div className="py-10 flex flex-col items-center gap-3 text-center"><NotFoundDrawing /><p className="text-[18px] font-extrabold">{looking ? 'Aucune vente trouvée' : 'Aucune vente'}</p></div> : <>
             <div className="hidden md:block bg-white rounded-[18px] overflow-hidden">
               <table className="w-full text-[17px] font-bold">
                 <thead><tr className="text-[15px] text-[#52617A] text-left"><th scope="col" className="py-3.5 pl-5 pr-2">Numéro</th><th scope="col" className="px-2">{looking ? 'Date' : 'Heure'}</th><th scope="col" className="px-2">Client</th><th scope="col" className="px-2">Contenu</th><th scope="col" className="px-2">Où</th><th scope="col" className="pl-2 pr-5 text-right">Total</th></tr></thead>

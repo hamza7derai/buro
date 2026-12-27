@@ -4,6 +4,7 @@
 // Runs at each push and every hour (deploy.yml), for new products and prices.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { HOURS, hoursForGoogle } from '../src/lib/hours.js';
 import { createServer, loadEnv } from 'vite';
 
 const SITE = 'https://younasser.ma';
@@ -64,11 +65,19 @@ async function page(path, { title, text, image, wide, data, updated, folder }) {
   map.push(`<url><loc>${esc(url)}</loc>${updated ? `<lastmod>${updated.slice(0, 10)}</lastmod>` : ''}</url>`);
 }
 
+// The hours of /admin/horaires; those of the code when they can't be read.
+async function openHours() {
+  try {
+    const res = await fetch(`${api}/settings/hours`, { signal: AbortSignal.timeout(30_000) });
+    return res.ok ? { ...HOURS, ...fields((await res.json()).fields) } : HOURS;
+  } catch { return HOURS; }
+}
+
 const shop = {
   '@type': 'Store', name: 'younasser', legalName: 'Librairie Younasser SARL', url: SITE, logo: `${SITE}/icone-512.png`, image: `${SITE}/partage.jpg`,
   telephone: '+212706447525', email: 'contact@younasser.ma', currenciesAccepted: 'MAD', paymentAccepted: 'Cash',
   address: { '@type': 'PostalAddress', streetAddress: 'Magaz N°1, N°40, Quartier Industriel Syba', addressLocality: 'Marrakech', addressCountry: 'MA' },
-  openingHours: 'Mo-Sa 09:00-19:00',
+  ...hoursForGoogle(await openHours()),
   sameAs: ['https://instagram.com/younasser.ma', 'https://tiktok.com/@younasser.ma', 'https://www.facebook.com/younasser.ma'],
 };
 

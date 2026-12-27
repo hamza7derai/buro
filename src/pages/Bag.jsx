@@ -20,6 +20,7 @@ import { DESKS, getDesk, saveDesk } from '../lib/desk';
 import { formatPrice, getPrice } from '../lib/pricing';
 import { printTickets } from '../lib/printTickets';
 import { shortGrade } from '../lib/schoolLists';
+import Loading from '../components/Loading';
 
 const num = v => parseFloat(String(v).replace(',', '.')) || 0;
 const keyOf = l => l.productId || l.name;
@@ -200,7 +201,7 @@ export default function Bag() {
 
   const missingCount = useMemo(() => (bag?.lines || []).filter(l => missingOf(l) > 0).length, [bag]);
 
-  if (loading) return <div className="h-full grid place-items-center bg-[#F3F6FB] text-[19px] font-extrabold text-[#14213D]">Chargement...</div>;
+  if (loading) return <div className="h-full grid place-items-center bg-[#F3F6FB] text-[19px] font-extrabold text-[#14213D]"><Loading /></div>;
   if (!bag) return <div className="h-full grid place-items-center bg-[#F3F6FB]"><Link to="/admin/preparations" className="text-[19px] font-extrabold text-[#0D47A1] underline">Cette préparation n'existe pas</Link></div>;
 
   async function run(fn, ok) {

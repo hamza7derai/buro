@@ -12,6 +12,7 @@ import { categoryImage } from '../lib/categoryIcons';
 import { shrinkImage } from '../lib/shrinkImage';
 import { uploadProductImage } from '../lib/uploadImage';
 import Dot from '../components/Dot';
+import Loading from '../components/Loading';
 
 const icon = 'press w-11 h-11 shrink-0 rounded-xl grid place-items-center text-[#0D47A1] disabled:opacity-25';
 const big = 'press min-h-14 rounded-xl text-[18px] font-black disabled:opacity-50';
@@ -79,7 +80,7 @@ export default function Categories() {
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="max-w-[884px] mx-auto px-3.5 md:px-8 py-4 flex flex-col gap-3">
           <p className="text-[16px] font-bold text-[#52617A]">L'ordre ici est celui du site. Une catégorie sans article n'y apparaît pas.</p>
-          {loading ? <p className="py-12 text-center text-[17px] font-bold text-[#52617A]">Chargement...</p> : <ul className="flex flex-col gap-2.5">{mains.map((c, i) => row(c, 0, i, mains))}</ul>}
+          {loading ? <p className="py-12 text-center text-[17px] font-bold text-[#52617A]"><Loading /></p> : <ul className="flex flex-col gap-2.5">{mains.map((c, i) => row(c, 0, i, mains))}</ul>}
         </div>
       </div>
 

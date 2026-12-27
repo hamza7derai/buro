@@ -13,6 +13,7 @@ import { useProducts } from '../hooks/useProducts';
 import { givenOf, gotOf, missingOf, missingParts } from '../lib/bags';
 import { beep } from '../lib/beep';
 import { allIn, isHome, nameOf, nowOf, restOf } from '../lib/orders';
+import Loading from '../components/Loading';
 
 const REFUSED = { wrong: "Ce n'est pas dans la commande", already: 'Il y est déjà', color: "Ce n'est pas la bonne couleur" };
 
@@ -51,7 +52,7 @@ export default function PrepareOrder() {
   }, [alert, focus]);
 
   const back = `/admin/commandes/${id}`;
-  if (loading) return <div className="h-full grid place-items-center bg-[#F3F6FB] text-[19px] font-extrabold">Chargement...</div>;
+  if (loading) return <div className="h-full grid place-items-center bg-[#F3F6FB] text-[19px] font-extrabold"><Loading /></div>;
   if (!order || !['pack', 'ready'].includes(order.step)) return <div className="h-full bg-[#F3F6FB] flex flex-col items-center justify-center gap-4 p-6 text-center text-[#14213D]"><p className="text-[20px] font-extrabold">{order?.step === 'call' ? 'Il faut d\'abord appeler le client' : order?.step === 'wait' ? 'Cette commande attend un article' : 'Rien à préparer'}</p><Link to={order ? back : '/admin/commandes'} className={yellow}>Voir la commande</Link></div>;
 
   const now = nowOf(order.lines);

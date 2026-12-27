@@ -209,6 +209,11 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAdmin();
     }
+    // Opening hours are shown on the site.
+    match /settings/hours {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
     match /settings/bookGenres {
       allow write: if isManager();
     }

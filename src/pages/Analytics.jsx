@@ -13,6 +13,7 @@ import { currentSchoolYear } from '../lib/schoolLists';
 import { dateOf, FEE, periodOf, rank, sameSpan, sleeping, sumDays, toPlan } from '../lib/stats';
 import Dot from '../components/Dot';
 import { isServiceId } from '../lib/services';
+import Loading from '../components/Loading';
 
 const KINDS = [['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année scolaire']];
 const FEW = 5;
@@ -192,7 +193,7 @@ export default function Analytics() {
         <h1 className="bg-[#0D47A1] text-white lg:bg-transparent lg:text-[#14213D] px-[18px] lg:px-0 pt-5 lg:pt-0 text-[27px] lg:text-[32px] font-black tracking-tight leading-none">Analyses<Dot /></h1>
         {stats.failed && <p role="alert" className="px-[18px] lg:px-0 py-3 text-[16px] font-extrabold text-[#B3261E]">Certains chiffres ne se chargent pas. Rechargez la page.</p>}
         {stats.left > 0 && <p role="status" className="mx-3.5 lg:mx-0 my-3 lg:my-0 px-4 py-3 rounded-xl bg-[#FFF1C2] text-[16px] font-extrabold">Calcul des anciens jours, encore {stats.left}. Une seule fois, gardez la page ouverte.</p>}
-        {!ready ? !stats.failed && <p className="py-16 text-center text-[17px] font-bold text-[#52617A]">Chargement...</p> : <>
+        {!ready ? !stats.failed && <p className="py-16 text-center text-[17px] font-bold text-[#52617A]"><Loading /></p> : <>
           <Period {...{ stats, kind, back, bar, setKind, setBack, setBar, now, chosen }} gain={totals.gain} unknown={totals.unknown} />
           <div className="px-3.5 lg:px-0 py-5 lg:py-1 grid lg:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-8 items-start"><Earns chosen={chosen} costOf={costOf} /><Sleeps stats={stats} costOf={costOf} now={now} /><Plan stats={stats} now={now} /></div>
         </>}

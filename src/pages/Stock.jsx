@@ -12,6 +12,7 @@ import { searchProducts } from '../lib/codes';
 import { stockLevel, isCounted } from '../lib/stock';
 import { formatPrice } from '../lib/pricing';
 import { MOVE_LABELS } from '../lib/stockMoves';
+import Loading from '../components/Loading';
 
 const STEP = 40;
 const FILTERS = [
@@ -39,7 +40,7 @@ function History({ product }) {
   }, [product.id]);
 
   if (failed) return <p className="text-[15px] font-semibold text-[#B3261E]">L'historique n'a pas pu être chargé.</p>;
-  if (!moves) return <p className="text-[15px] font-semibold text-[#52617A]">Chargement...</p>;
+  if (!moves) return <p className="text-[15px] font-semibold text-[#52617A]"><Loading /></p>;
   if (!moves.length) return <p className="text-[15px] font-semibold text-[#52617A]">Aucun changement pour le moment.</p>;
 
   return (

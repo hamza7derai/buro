@@ -15,6 +15,7 @@ import Sheet from '../caisse/Sheet';
 import { fieldCls, labelCls } from '../caisse/styles';
 import { DoneDrawing } from '../Drawings';
 import { printInvoice } from './printInvoice';
+import Loading from '../Loading';
 
 const loadItems = async id => (await getDocs(collection(db, 'sales', id, 'saleItems'))).docs.map(d => d.data());
 
@@ -64,7 +65,7 @@ export default function InvoiceSheet({ sales, onClose, onKeep, onDone }) {
   }
   if (!clientId) return <ClientPicker onPick={setPicked} onClose={onClose} />;
   if (!items || lastSeq === undefined || loadingClients || ids.split(',').some(id => !items[id])) {
-    return <Sheet title="Facture" onClose={onClose}><p className="py-6 text-[16px] font-bold text-[#52617A]">Chargement...</p></Sheet>;
+    return <Sheet title="Facture" onClose={onClose}><p className="py-6 text-[16px] font-bold text-[#52617A]"><Loading /></p></Sheet>;
   }
 
   const form = {

@@ -15,6 +15,7 @@ import { useProducts } from '../hooks/useProducts';
 import { flat } from '../lib/codes';
 import { isActive, isHome, linesOf, orderCode } from '../lib/orders';
 import Dot from '../components/Dot';
+import Loading from '../components/Loading';
 
 const NOTHING = { call: 'Personne à appeler', pack: 'Rien à préparer', ready: 'Aucune commande prête', wait: "Aucune commande n'attend" };
 const wide = () => window.matchMedia('(min-width: 1024px)').matches;
@@ -87,7 +88,7 @@ export default function Orders() {
       <div className="flex-1 min-h-0 flex lg:gap-[18px] lg:p-6 lg:pt-[18px]">
         <div className={`${id ? 'hidden lg:flex' : 'flex'} w-full lg:w-[42%] lg:max-w-[460px] flex-col gap-2.5 overflow-y-auto p-3.5 lg:p-0`}>
           {failed && <p role="alert" className="text-[16px] font-extrabold text-[#B3261E]">Les commandes ne se chargent pas. Rechargez la page.</p>}
-          {(loading || ((old || text) && !finished)) && <p className="py-6 text-center text-[16px] font-bold text-[#52617A]">Chargement...</p>}
+          {(loading || ((old || text) && !finished)) && <p className="py-6 text-center text-[16px] font-bold text-[#52617A]"><Loading /></p>}
           {!text && !old && step === 'pack' && mine.length > 1 && <button onClick={() => printGather(mine, products)} className={`${soft} shrink-0`}><Printer size={19} /> Les {mine.length} papiers pour préparer</button>}
           {shown.map(o => <OrderCard key={o.id} order={o} open={o.id === current?.id} />)}
           {!loading && !shown.length && !failed && (!(old || text) || finished) && <div className="py-10 flex flex-col items-center gap-3 text-center"><NotFoundDrawing /><p className="text-[18px] font-extrabold">{text ? 'Aucune commande trouvée' : old ? 'Aucune commande terminée' : NOTHING[step]}</p></div>}

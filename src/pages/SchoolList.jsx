@@ -12,6 +12,7 @@ import PickProduct from '../components/lists/PickProduct';
 import { printList } from '../components/lists/printList';
 import { formatPrice } from '../lib/pricing';
 import { discountOf, isLocked, itemOf, mergeLines, packTotals, shortGrade, withPrices } from '../lib/schoolLists';
+import Loading from '../components/Loading';
 
 const noProduct = i => !i.productId && !i.unitPrice; // an old typed line with a price is fine
 const ready = i => !noProduct(i) && !i.check;
@@ -69,7 +70,7 @@ export default function SchoolList() {
   }, [saved, pack, loadingProducts, products]);
 
   if (loading || !start) {
-    return <div className="h-full grid place-items-center bg-[#F3F6FB] text-[#14213D] text-[19px] font-extrabold p-6 text-center">{!loading && !pack ? <Link to="/admin/listes" className="text-[#0D47A1] underline">Cette liste n'existe plus</Link> : 'Chargement...'}</div>;
+    return <div className="h-full grid place-items-center bg-[#F3F6FB] text-[#14213D] text-[19px] font-extrabold p-6 text-center">{!loading && !pack ? <Link to="/admin/listes" className="text-[#0D47A1] underline">Cette liste n'existe plus</Link> : <Loading />}</div>;
   }
   if (!pack) return <div className="h-full grid place-items-center bg-[#F3F6FB]"><Link to="/admin/listes" className="text-[19px] font-extrabold text-[#0D47A1] underline">Cette liste n'existe plus</Link></div>;
 

@@ -9,7 +9,8 @@ import { usePage } from '../../hooks/usePage';
 import CartLines, { isList, KIDS } from '../../components/store/CartLines';
 import { field, h1, h2, label, note, out, primary } from '../../components/store/ui';
 import { useToast } from '../../components/Toast';
-import { buildWhatsAppLink, STORE_ADDRESS, STORE_HOURS, STORE_MAP_URL } from '../../lib/contact';
+import Hours from '../../components/store/Hours';
+import { buildWhatsAppLink, STORE_ADDRESS, STORE_MAP_URL } from '../../lib/contact';
 import { CITIES, cleanPhone, deliveryFee, HOME_CITY, OTHER } from '../../lib/delivery';
 import { rememberOrder, saveMe, whoAmI } from '../../lib/myOrders';
 import { formatPrice } from '../../lib/pricing';
@@ -124,7 +125,7 @@ export default function Checkout() {
             </>
           ) : (
             <>
-              <p className="bg-surface-2 rounded-2xl p-4 text-[16px] font-bold leading-relaxed">{STORE_ADDRESS}<br />{STORE_HOURS}<br /><a href={STORE_MAP_URL} {...out} className="text-blue font-extrabold underline underline-offset-4">Itinéraire</a></p>
+              <p className="bg-surface-2 rounded-2xl p-4 text-[16px] font-bold leading-relaxed">{STORE_ADDRESS}<br /><Hours /><a href={STORE_MAP_URL} {...out} className="text-blue font-extrabold underline underline-offset-4">Itinéraire</a></p>
               <p className={note}>On vous appelle quand c'est prêt.{lists && ' Après le paiement, on couvre vos livres gratuitement.'}</p>
             </>
           )}

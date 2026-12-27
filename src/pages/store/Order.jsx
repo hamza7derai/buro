@@ -1,5 +1,4 @@
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { Check } from 'lucide-react';
 import { useMyOrders } from '../../hooks/useMyOrder';
 import { usePage } from '../../hooks/usePage';
 import OrderSteps, { statusText } from '../../components/store/OrderSteps';
@@ -23,7 +22,7 @@ export default function Order() {
     <div className="px-5 lg:px-0 pt-7 lg:pt-10 grid lg:grid-cols-2 gap-8 lg:gap-16 max-w-[1000px] mx-auto items-start">
       <div className="flex flex-col gap-6">
         {state?.fresh && order.status === 'pending'
-          ? <div><span className="w-[76px] h-[76px] rounded-full bg-[#FFC107] grid place-items-center"><Check size={44} strokeWidth={3} /></span><h2 className="mt-5 text-[34px] font-black leading-[1.1] tracking-tight">Merci, on a reçu votre commande</h2><p className="mt-3 text-[18px] font-semibold text-txt-2">On vous appelle au <b className="font-black text-txt-1 whitespace-nowrap">{order.clientPhone.replace(/(\d\d)(?=\d)/g, '$1 ')}</b> pour confirmer.</p></div>
+          ? <div><span className="dot-grow w-[76px] h-[76px] rounded-full bg-[#FFC107] grid place-items-center"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6" /></svg></span><h2 className="mt-5 text-[34px] font-black leading-[1.1] tracking-tight">Merci, on a reçu votre commande</h2><p className="mt-3 text-[18px] font-semibold text-txt-2">On vous appelle au <b className="font-black text-txt-1 whitespace-nowrap">{order.clientPhone.replace(/(\d\d)(?=\d)/g, '$1 ')}</b> pour confirmer.</p></div>
           : <h2 className="text-[30px] font-black leading-tight">{statusText(order)}</h2>}
         <div className="bg-blue-light rounded-[20px] p-[18px] flex justify-between gap-3"><div><p className="text-[15px] font-bold text-txt-2">Numéro</p><p className="text-[21px] font-black">{order.orderNumber}</p></div><div className="text-right"><p className="text-[15px] font-bold text-txt-2">{['cancelled', 'delivered'].includes(order.status) ? 'Total' : 'À payer'}</p><p className="text-[21px] font-black whitespace-nowrap">{formatPrice(order.total)}</p></div></div>
         <OrderSteps order={order} />

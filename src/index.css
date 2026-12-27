@@ -279,5 +279,19 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .item-rise, .sheet-up, .done-pop, .done-tick { animation: none; }
 }
+/* The yellow dot: loading, order confirmed, new order. */
+@keyframes dot-jump { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-9px); } }
+.dots { display: inline-flex; gap: 7px; padding-top: 9px; opacity: 0; animation: dots-in .2s .15s forwards; }
+.dots i { width: 11px; height: 11px; border-radius: 50%; background: #FFC107; animation: dot-jump 1s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: .13s; }
+.dots i:nth-child(3) { animation-delay: .26s; }
+@keyframes dots-in { to { opacity: 1; } }
+.dot-jump { display: inline-block; animation: dot-jump 1s ease-in-out infinite; }
+@keyframes dot-grow { 0% { transform: scale(.16); } 30% { transform: scale(.16) translateY(-60px); } 50% { transform: scale(.16); } 80% { transform: scale(1.08); } 100% { transform: none; } }
+.dot-grow { transform-origin: 50% 100%; animation: dot-grow .9s ease-out; }
+.dot-grow path { stroke-dasharray: 60; animation: done-tick .4s .8s ease-out backwards; }
+@keyframes dot-pulse { 0% { box-shadow: 0 0 0 0 rgb(255 193 7 / .75); } 70%, 100% { box-shadow: 0 0 0 11px rgb(255 193 7 / 0); } }
+.dot-pulse { animation: dot-pulse 1.4s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .dots i, .dot-jump, .dot-grow, .dot-grow path, .dot-pulse { animation: none; } }
 @keyframes line-land { from { background-color: #FFE9A6; } }
 .line-land { animation: line-land .7s ease-out; }

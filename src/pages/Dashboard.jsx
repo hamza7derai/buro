@@ -18,6 +18,7 @@ import { isUnpriced } from '../lib/productSmart';
 import { currentSchoolYear } from '../lib/schoolLists';
 import { stockLevel } from '../lib/stock';
 import Dot from '../components/Dot';
+import Loading from '../components/Loading';
 
 const s = n => (n > 1 ? 's' : '');
 const card = 'bg-white rounded-[18px]';
@@ -91,7 +92,7 @@ function ToDo({ bags, drafts }) {
     ['Produit', 'à vérifier', level('error'), 'Le stock est sous zéro', '/admin/stock', { filter: 'error' }, false],
     ['Produit', 'sans prix', products.filter(p => isUnpriced(p, variantBarcodeIndex.filter(v => v.productId === p.id))).length, 'Pas vendus sur le site', '/admin/produits', { view: 'price' }, false],
   ].filter(r => r[2] > 0);
-  if (loading) return <p className={`${card} py-10 text-center text-[16px] font-bold text-[#52617A]`}>Chargement...</p>;
+  if (loading) return <p className={`${card} py-10 text-center text-[16px] font-bold text-[#52617A]`}><Loading /></p>;
   if (!rows.length) return <div className={`${card} py-8 flex flex-col items-center gap-3`}><DoneDrawing /><p className="text-[18px] font-extrabold">Tout est fait</p></div>;
   return (
     <ul className={`${card} overflow-hidden`}>{rows.map(([what, state, n, note, to, ask, hot]) => (
@@ -109,7 +110,7 @@ function ToDo({ bags, drafts }) {
 function Cash({ day, bags }) {
   const { live, today } = day;
   const ready = live.sales && live.payments && live.refunded && live.out;
-  if (!ready) return <p className={`${card} py-10 text-center text-[16px] font-bold text-[#52617A]`}>{day.failed ? 'Pas chargé. Rechargez la page.' : 'Chargement...'}</p>;
+  if (!ready) return <p className={`${card} py-10 text-center text-[16px] font-bold text-[#52617A]`}>{day.failed ? 'Pas chargé. Rechargez la page.' : <Loading />}</p>;
   const m = cashOf({ sales: live.sales, payments: live.payments, bags, refunded: live.refunded, out: live.out.reduce((t, o) => t + (o.cashOut || 0), 0), from: today.getTime() });
   const credit = live.sales.filter(x => x.status !== 'refunded' && x.dueAmount > 0).reduce((t, x) => t + x.dueAmount, 0);
   const rows = [['Caisse', m.caisse], ['Sacs', m.bags], ['Commandes du site', m.site], ['Anciens bons payés', m.accounts], ['Remboursé', -m.refunds]].filter(([, v]) => v);
@@ -137,7 +138,7 @@ function Owed() {
 function Best({ moves }) {
   const { products } = useProducts();
   const best = bestOf(moves || []);
-  if (!best.length) return <p className={`${card} py-10 text-center text-[17px] font-extrabold`}>{moves ? 'Rien de vendu pour le moment' : 'Chargement...'}</p>;
+  if (!best.length) return <p className={`${card} py-10 text-center text-[17px] font-extrabold`}>{moves ? 'Rien de vendu pour le moment' : <Loading />}</p>;
   return (
     <ul className={`${card} overflow-hidden`}>{best.map(b => {
       const p = products.find(x => x.id === b.productId);

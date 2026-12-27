@@ -17,6 +17,7 @@ import { useSuppliers } from '../hooks/useSuppliers';
 import { bestSupplier, betterThan } from '../lib/purchases';
 import { printPurchaseOrder } from '../lib/purchaseOrderPdf';
 import { poStatusMeta } from '../lib/purchaseOrderStatus';
+import Loading from '../components/Loading';
 
 const isoDay = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const itemOf = p => ({ productId: p.id, name: p.name, barcode: p.barcode || '', currentStock: p.totalStock ?? 0, quantityOrdered: 1, isNewProduct: false });
@@ -182,6 +183,6 @@ export default function PurchaseOrderForm() {
   const navigate = useNavigate();
   const missing = !!id && !loading && !order;
   useEffect(() => { if (missing) navigate('/admin/achats', { replace: true }); }, [missing]);
-  if (loading || missing) return <div className="h-full grid place-items-center bg-[#F3F6FB] text-[17px] font-bold text-[#52617A]">Chargement...</div>;
+  if (loading || missing) return <div className="h-full grid place-items-center bg-[#F3F6FB] text-[17px] font-bold text-[#52617A]"><Loading /></div>;
   return <OrderForm key={id || 'new'} order={order} />;
 }

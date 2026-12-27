@@ -2,7 +2,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Sheet from './caisse/Sheet';
 import { useState, useEffect } from 'react';
-import { LayoutDashboard, Package, ClipboardList, Truck, Users, BarChart3, Bell, X, DatabaseBackup, Search, ClipboardCheck, ScanBarcode, Ellipsis, FileText, School, Backpack, Receipt, Printer } from 'lucide-react';
+import { LayoutDashboard, Package, ClipboardList, Truck, Users, BarChart3, Bell, X, DatabaseBackup, Search, ClipboardCheck, ScanBarcode, Ellipsis, FileText, School, Backpack, Receipt, Printer, Clock } from 'lucide-react';
 import { db } from '../firebase';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { keepAppOffline } from '../lib/offline';
@@ -27,10 +27,13 @@ const NAV_ITEMS = [
   { to: '/admin/factures', icon: FileText, label: 'Factures', access: 'manager' },
   { to: '/admin/services', icon: Printer, label: 'Services', access: 'manager' },
   { to: '/admin/listes', icon: School, label: 'Listes' },
+  { to: '/admin/horaires', icon: Clock, label: 'Horaires', access: 'admin' },
   { to: '/admin', icon: LayoutDashboard, label: 'Tableau de bord', end: true, access: 'admin' },
   { to: '/admin/analytics', icon: BarChart3, label: 'Analyses', access: 'admin' },
   { to: '/admin/sauvegarde', icon: DatabaseBackup, label: 'Sauvegarde', access: 'admin' },
 ];
+
+const SEEN = 'younasser_commandes_vues';
 
 function NewOrderBanner() {
   const navigate = useNavigate();
@@ -59,10 +62,10 @@ function NewOrderBanner() {
   );
 }
 
-function Badge({ count }) {
+function Badge({ count, fresh }) {
   if (!count) return null;
   return (
-    <span className="absolute -top-1.5 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FFC107] text-[#14213D] text-[11px] font-black flex items-center justify-center">
+    <span className={`${fresh ? 'dot-pulse' : ''} absolute -top-1.5 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FFC107] text-[#14213D] text-[11px] font-black flex items-center justify-center`}>
       {count > 9 ? '9+' : count}
     </span>
   );
@@ -93,7 +96,7 @@ function LayoutInner() {
   const [more, setMore] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [suspendedCount, setSuspendedCount] = useState(0);
-  const { pendingCount } = useOrderNotifications();
+  const { orders, pendingCount } = useOrderNotifications();
   const name = userData?.displayName || userData?.email || 'Compte';
 
   useEffect(() => { keepAppOffline(); }, []);
@@ -102,6 +105,14 @@ function LayoutInner() {
     const q = query(collection(db, 'drafts'), where('status', '==', 'suspended'));
     return onSnapshot(q, snap => setSuspendedCount(snap.size), err => console.error(err));
   }, []);
+
+  // The badge pulses for the orders to call that this device has not shown yet.
+  const [seen, setSeen] = useState(() => { try { return JSON.parse(localStorage.getItem(SEEN)) || []; } catch { return []; } });
+  const toCall = orders.filter(o => o.step === 'call').map(o => o.id).join();
+  const onOrders = location.pathname.startsWith('/admin/commandes');
+  if (onOrders && toCall && seen.join() !== toCall) setSeen(toCall.split(','));
+  useEffect(() => { try { localStorage.setItem(SEEN, JSON.stringify(seen)); } catch { /* private window */ } }, [seen]);
+  const fresh = !!toCall && toCall.split(',').some(id => !seen.includes(id));
 
   const badge = item => item.label === 'Commandes' ? pendingCount : item.label === 'Ventes' ? suspendedCount : 0;
   // The caisse is a computer screen: on a phone it moves under "Plus".
@@ -125,7 +136,7 @@ function LayoutInner() {
               title={item.label}
               className={({ isActive }) => `press h-[46px] shrink-0 rounded-[10px] flex items-center justify-center lg:justify-start gap-3 px-3 text-[15px] ${isActive ? 'bg-white text-[#0D47A1] font-extrabold' : 'text-[#DCE8FA] font-bold hover:bg-white/10'}`}
             >
-              <span className="relative shrink-0"><item.icon size={21} aria-hidden="true" /><Badge count={badge(item)} /></span>
+              <span className="relative shrink-0"><item.icon size={21} aria-hidden="true" /><Badge count={badge(item)} fresh={fresh && item.label === 'Commandes'} /></span>
               <span className="hidden lg:inline whitespace-nowrap">{item.label}</span>
             </NavLink>
           ))}
@@ -155,7 +166,7 @@ function LayoutInner() {
           <nav aria-label="Autres pages" className="sheet-up w-full bg-white rounded-t-3xl p-4 pb-24 grid grid-cols-2 gap-2.5" onClick={e => e.stopPropagation()}>
             {rest.map(item => (
               <NavLink key={item.to} to={item.to} end={item.end} onClick={() => setMore(false)} className={({ isActive }) => `press h-[60px] rounded-2xl px-4 flex items-center gap-3 text-[16px] font-extrabold ${isActive ? 'bg-[#0D47A1] text-white' : 'bg-[#F3F6FB] text-[#14213D]'}`}>
-                <span className="relative shrink-0"><item.icon size={22} aria-hidden="true" /><Badge count={badge(item)} /></span>{item.label}
+                <span className="relative shrink-0"><item.icon size={22} aria-hidden="true" /><Badge count={badge(item)} fresh={fresh && item.label === 'Commandes'} /></span>{item.label}
               </NavLink>
             ))}
             <button onClick={() => setLeaving(true)} className="press h-[60px] rounded-2xl px-4 text-left text-[16px] font-extrabold text-[#B3261E] bg-[#F3F6FB]">Déconnexion</button>
@@ -176,12 +187,12 @@ function LayoutInner() {
       <nav aria-label="Menu principal" className="md:hidden relative z-50 shrink-0 bg-white border-t border-[#E4EAF4] flex pb-[env(safe-area-inset-bottom)]">
         {tabs.map(item => (
           <NavLink key={item.to} to={item.to} end={item.end} onClick={() => setMore(false)} className={({ isActive }) => `press flex-1 h-16 flex flex-col items-center justify-center gap-1 text-[12px] font-extrabold ${isActive && !more ? 'text-[#0D47A1]' : 'text-[#52617A]'}`}>
-            <span className="relative"><item.icon size={24} aria-hidden="true" /><Badge count={badge(item)} /></span>{item.label}
+            <span className="relative"><item.icon size={24} aria-hidden="true" /><Badge count={badge(item)} fresh={fresh && item.label === 'Commandes'} /></span>{item.label}
           </NavLink>
         ))}
         {rest.length > 0 && (
           <button onClick={() => setMore(m => !m)} aria-expanded={more} className={`press flex-1 h-16 flex flex-col items-center justify-center gap-1 text-[12px] font-extrabold ${more || inRest ? 'text-[#0D47A1]' : 'text-[#52617A]'}`}>
-            <span className="relative"><Ellipsis size={24} aria-hidden="true" /><Badge count={rest.reduce((n, i) => n + badge(i), 0)} /></span>Plus
+            <span className="relative"><Ellipsis size={24} aria-hidden="true" /><Badge count={rest.reduce((n, i) => n + badge(i), 0)} fresh={fresh && rest.some(i => i.label === 'Commandes')} /></span>Plus
           </button>
         )}
       </nav>

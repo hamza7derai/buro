@@ -7,6 +7,7 @@ import LoadingSpinner from './components/LoadingSpinner';
 // Admin/POS layout + pages
 const Layout = lazy(() => import('./components/Layout'));
 const Services = lazy(() => import('./pages/Services'));
+const Hours = lazy(() => import('./pages/Hours'));
 const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const POS = lazy(() => import('./pages/POS'));
@@ -54,7 +55,7 @@ const StoreNotFound = lazy(() => import('./pages/store/NotFound'));
 
 function PrivateRoute({ children }) {
   const { user, loading, isStaff } = useAuth();
-  if (loading) return <LoadingScreen />;
+  if (loading) return <LoadingSpinner />;
   if (!user) return <Navigate to="/admin/login" />;
   return isStaff ? children : <NoAccess />;
 }
@@ -82,19 +83,6 @@ function NoAccess() {
 function Only({ admin = false, children }) {
   const { isAdmin, isManager } = useAuth();
   return (admin ? isAdmin : isManager) ? children : <Navigate to="/admin/pos" replace />;
-}
-
-function LoadingScreen() {
-  return (
-    <div className="h-screen bg-surface-0 flex items-center justify-center">
-      <div className="text-center">
-        <div className="text-2xl font-bold tracking-wider mb-2">
-          younasser
-        </div>
-        <div className="text-txt-3 text-sm">Chargement...</div>
-      </div>
-    </div>
-  );
 }
 
 // GitHub Pages SPA support: public/404.html redirects unknown paths to
@@ -141,6 +129,7 @@ export default function App() {
             <Route path="clients/:id" element={<Only><ClientAccount /></Only>} />
             <Route path="preparations" element={<Bags />} />
             <Route path="preparations/:id" element={<Bag />} />
+            <Route path="horaires" element={<Only admin><Hours /></Only>} />
             <Route path="services" element={<Only><Services /></Only>} />
             <Route path="listes" element={<SchoolLists />} />
             <Route path="listes/:id" element={<SchoolList />} />

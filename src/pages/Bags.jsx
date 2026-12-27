@@ -14,6 +14,7 @@ import { bagCode, groupOf, missingOf, planBags, totalOf } from '../lib/bags';
 import { flat, searchProducts } from '../lib/codes';
 import { formatPrice } from '../lib/pricing';
 import { currentSchoolYear, shortGrade } from '../lib/schoolLists';
+import Loading from '../components/Loading';
 
 const GROUPS = [
   ['now', 'En cours'],  ['todo', 'En pile'], ['wait', 'Attendent un livre'], ['short', 'Incomplets'], ['ready', 'Prêts'], ['taken', 'Pris, incomplets'], ['done', 'Terminés'],
@@ -181,7 +182,7 @@ export default function Bags() {
       </header>
       <main className="max-w-[860px] mx-auto px-3.5 md:px-8 py-3.5 flex flex-col gap-2.5">
         {failed && <p role="alert" className="text-[16px] font-extrabold text-[#B3261E]">Les sacs ne se chargent pas. Rechargez la page.</p>}
-        {loading && <p className="py-10 text-center text-[16px] font-bold text-[#52617A]">Chargement...</p>}
+        {loading && <p className="py-10 text-center text-[16px] font-bold text-[#52617A]"><Loading /></p>}
         {!loading && !failed && tab === 'bags' && (
           <>
             {!text && (
