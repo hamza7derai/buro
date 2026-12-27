@@ -946,7 +946,7 @@ export default function ProductForm() {
               </Field>
             </div>
             {isRoman && <Field label="Coup de cœur : votre phrase (vide = pas un coup de cœur)">
-              <textarea dir="auto" aria-label="Coup de cœur" maxLength={160} value={form.bookInfo.pick} onChange={e => setNested('bookInfo', 'pick', e.target.value)} className={`${inputCls} !h-24 py-3 resize-none`} placeholder="Je l'ai lu en une nuit." />
+              <textarea dir="auto" aria-label="Coup de cœur" maxLength={160} value={form.bookInfo.pick} onChange={e => setNested('bookInfo', 'pick', e.target.value)} className={`${inputCls} !h-24 py-3 resize-none`} placeholder="On l'a lu en une nuit." />
             </Field>}
             <Field label="ISBN (optionnel)">
               <input

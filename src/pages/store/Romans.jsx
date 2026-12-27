@@ -96,7 +96,7 @@ export default function Romans() {
       ) : (
         <>
           {picks.length > 0 && <section>
-            <h2 className={`${h2} mb-3`}>Les coups de cœur de Hamza</h2>
+            <h2 className={`${h2} mb-3`}>Nos coups de cœur</h2>
             <div className={`flex gap-3 ${picks.length > 1 ? 'overflow-x-auto scrollbar-hide snap-x -mx-4 px-4 lg:mx-0 lg:px-0' : ''}`}>{picks.map(x => (
               <Link key={x.p.id} to={romanLink(x.p)} className={`press snap-center shrink-0 bg-blue-light rounded-[20px] p-3.5 flex gap-3.5 ${picks.length > 1 ? 'w-[318px] lg:w-[400px]' : 'w-full lg:w-[480px]'}`}>
                 <Cover book={x} className="w-[132px] shrink-0 self-start !border-0" />

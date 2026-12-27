@@ -275,7 +275,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 
 ## Romans (`/romans`)
 - For readers only. Three shelves inside Livres & Culture: "Romans" (this page), "Romans scolaires" (asked by a teacher), "Histoires pour enfants". "Ranger les romans et histoires" in `/admin/categories` proposes who goes where (`SortBooks`, `guessShelf`), shown while something is out of place.
-- `src/lib/romans.js` (pure): `readRoman()` takes author, language, series and part from `bookInfo`, else from the name ("Titre - Auteur", "Tome 2", "الجزء الثاني"). `bookInfo.series`, `part`, `genres` (`ROMAN_GENRES` first), `pick` = the sentence of a "coup de cœur" (empty = not one), all typed in "Livre" of the full form.
+- `src/lib/romans.js` (pure): `readRoman()` takes author, language, series and part from `bookInfo`, else from the name ("Titre - Auteur", "Tome 2", "الجزء الثاني"). `bookInfo.series`, `part`, `genres` (`ROMAN_GENRES` first), `pick` = the sentence of a "coup de cœur" (empty = not one; shown as "Nos coups de cœur", never with a person's name), all typed in "Livre" of the full form.
 - A sold-out novel is "Sur commande", never "Épuisé": it is asked on WhatsApp, the shop answers with price and delay. So a novel can be on the site before the shop has it.
 - A novel without a photo gets a plain cover with its title (`Cover`). Never copy a real cover.
 

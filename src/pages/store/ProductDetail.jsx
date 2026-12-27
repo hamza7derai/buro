@@ -143,7 +143,7 @@ function Product({ product, variants }) {
 
             <div className="hidden lg:flex gap-3">{buy}</div>
 
-            {roman?.pick && <p className="bg-[#FFF1C2] rounded-2xl px-4 py-3.5 text-[17px] font-bold leading-snug"><b className="block text-[15px] font-black">Le coup de cœur de Hamza</b><span dir="auto" className="block">{roman.pick}</span></p>}
+            {roman?.pick && <p className="bg-[#FFF1C2] rounded-2xl px-4 py-3.5 text-[17px] font-bold leading-snug"><b className="block text-[15px] font-black">Notre coup de cœur</b><span dir="auto" className="block">{roman.pick}</span></p>}
             {roman && <RomanSeries book={roman} books={romans} />}
             {(product.description || product.shortDescription) && <section><h2 className={h2}>Description</h2><p className="mt-2 max-w-[62ch] text-[17px] font-semibold leading-relaxed text-txt-2 whitespace-pre-line" dir="auto">{product.description || product.shortDescription}</p></section>}
             {product.isBook && product.bookInfo && (() => {
