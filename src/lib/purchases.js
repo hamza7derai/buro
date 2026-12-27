@@ -111,7 +111,7 @@ export function makeLine({ product = null, variant = null, paper = {}, costs = {
     qty: paper.qty ?? null,
     listPrice: paper.listPrice ?? (last?.listPrice || known.listPrice || (soldAtHisPrice(product) ? product.basePriceSell || 0 : 0)),
     discount: paper.discount ?? last?.discount ?? supplier?.discount ?? known.discount ?? 0,
-    sell: null, isNew: false, barcode: '', check, orderIndex: paper.orderIndex ?? null,
+    sell: paper.sell ?? null, isNew: false, barcode: '', check, orderIndex: paper.orderIndex ?? null,
   };
 }
 // Gives a line of the paper its product. `check`: a person has to say yes.
@@ -128,6 +128,19 @@ export function linkLine(paper, { products, costs, supplier, findCode }) {
 export function asNew(line, products, productId) {
   const { from, ...place } = guessProduct(line.name, products) || {}; // eslint-disable-line no-unused-vars
   return { ...line, isNew: true, check: false, productId, variantId: null, barcode: isBarcode(line.code) ? line.code : line.barcode || '', place };
+}
+// A prepared file can say where a new article goes (`shelf`: names of the category,
+// subcategory, type): the line is then a new article without asking.
+export function asPrepared(line, paper, categories, products, productId) {
+  if (isLinked(line) || !paper.shelf) return line;
+  const path = [];
+  for (const name of paper.shelf) {
+    const c = categories.find(x => flat(x.name) === flat(name) && (x.parentId || null) === (path.at(-1) || null));
+    if (!c) break;
+    path.push(c.id);
+  }
+  const fresh = asNew(line, products, productId);
+  return { ...fresh, place: { manuel: false, categoryId: path[0] || '', subcategoryId: path[1] || '', typeId: path[2] || '', tags: paper.tags || [] } };
 }
 export const isLinked = l => !!l.productId && !l.check;
 

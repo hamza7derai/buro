@@ -340,6 +340,8 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Books: the price on the paper is the printed one, so it becomes the sell price; the old one is shown and one tap keeps it. Other articles keep their sell price.
 - `src/lib/readBon.js` reads a computer-made PDF (quantity × price − discount = total finds the columns) or a prepared file: `{ younasser: 'arrivage', supplier, number, date, total, lines: [{ code, name, qty, price, discount }] }`. A scan can't be read.
 - A name that is only close must be confirmed (`check`); a line without a product stops the arrival.
+- `oldBon: true` ("Ancien bon, ne pas toucher au stock"; `stock: false` in a prepared file) = articles and prices only: no stock move, no claim, new products stay "à compter". For bons received before the app was used.
+- A prepared file's line can also carry `sell`, `shelf` (names: category, subcategory, type) and `tags`: an unknown article with a `shelf` becomes a new one by itself.
 - Payments to suppliers are not handled yet: waiting for the owner.
 
 ## Tableau de bord (`/admin`, admin only)

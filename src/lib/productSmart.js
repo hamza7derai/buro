@@ -210,11 +210,11 @@ export function pricePlan(product, variants, fn) {
 export const planChanges = plan => cents(plan.before) !== cents(plan.after) || plan.colors.some(c => cents(c.before) !== cents(c.after));
 
 // ─── The document of a product made with the short form ───
-export function newProduct({ name, code = '', short = '', price, quantity = null, image = '', manuel, categoryId = '', subcategoryId = '', typeId = '', level = '', grade = '', subject = '', edition = '', year = '', brand = '', isVisible = true }) {
+export function newProduct({ name, code = '', short = '', price, quantity = null, image = '', manuel, categoryId = '', subcategoryId = '', typeId = '', level = '', grade = '', subject = '', edition = '', year = '', brand = '', tags = [], isVisible = true }) {
   const long = /^\d{8,}$/.test(code.trim());
   return {
     name: name.trim(), slug: slugOf(name), barcode: long ? code.trim() : '', codes: [!long && code.trim(), short.trim()].filter(Boolean), sku: '',
-    description: '', shortDescription: '', mainImage: image, gallery: [], tags: [], brand: brand.trim(), bookInfo: null, isBook: false,
+    description: '', shortDescription: '', mainImage: image, gallery: [], tags, brand: brand.trim(), bookInfo: null, isBook: false,
     ...shelf({ manuel, categoryId, subcategoryId, typeId, level, grade, subject, edition, year }), isPack: false,
     basePriceSell: price || 0, basePriceWholesale: 0, tvaRate: 0, promo: { enabled: false, promoPrice: 0, startDate: null, endDate: null },
     variantPricingEnabled: false, hasVariants: false, variantTypes: [], variantOptions: {}, variantOptionColors: {},

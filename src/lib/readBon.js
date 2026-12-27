@@ -76,7 +76,7 @@ export async function readBonFile(file) {
   if (/\.json$/i.test(file.name)) {
     const d = JSON.parse(await file.text());
     if (d.younasser !== 'arrivage' || !Array.isArray(d.lines)) throw new Error('format');
-    return { supplier: d.supplier || '', number: String(d.number || ''), date: d.date || '', paperTotal: Number(d.total) || 0, facture: !!d.facture, lines: d.lines.map(l => ({ code: String(l.code || ''), name: String(l.name || ''), qty: Number(l.qty) || 0, listPrice: Number(l.price) || 0, discount: Number(l.discount) || 0 })) };
+    return { supplier: d.supplier || '', number: String(d.number || ''), date: d.date || '', paperTotal: Number(d.total) || 0, facture: !!d.facture, oldBon: d.stock === false, lines: d.lines.map(l => ({ code: String(l.code || ''), name: String(l.name || ''), qty: Number(l.qty) || 0, listPrice: Number(l.price) || 0, discount: Number(l.discount) || 0, sell: Number(l.sell) || null, shelf: l.shelf || null, tags: l.tags || [] })) };
   }
   const [pdfjs, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;

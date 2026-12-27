@@ -72,7 +72,9 @@ export function useArrivalActions() {
     if (!snap.exists() || snap.data().status !== 'draft') throw problem('done');
     const counts = snap.data().counts || {};
     const back = arrival.kind === 'return';
-    const order = await openOrder(tx, arrival.orderId);
+    // An old bon: articles and prices only. Its stock is counted on the shelf.
+    const old = !back && !!arrival.oldBon;
+    const order = old ? null : await openOrder(tx, arrival.orderId);
     const now = Timestamp.fromDate(new Date());
     const lines = arrival.lines.map(l => ({ ...l, isNew: false, wasNew: !!l.isNew }));
 
@@ -84,10 +86,10 @@ export function useArrivalActions() {
       const known = products.find(p => p.id === l.productId);
       if (l.isNew) {
         tx.set(doc(db, 'products', l.productId), {
-          ...newProduct({ name: l.name, code: barcodeOf(l), price: l.sell || 0, quantity: got, isVisible: false, ...(l.place || {}) }),
-          countedAt: serverTimestamp(), createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+          ...newProduct({ name: l.name, code: barcodeOf(l), price: l.sell || 0, quantity: old ? null : got, isVisible: false, ...(l.place || {}) }),
+          ...(!old && { countedAt: serverTimestamp() }), createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
         });
-        tx.set(doc(collection(db, 'stockMovements')), { productId: l.productId, variantId: null, name: l.name, variantLabel: '', delta: got, by, ...meta(arrival, 'receive'), createdAt: serverTimestamp() });
+        if (!old) tx.set(doc(collection(db, 'stockMovements')), { productId: l.productId, variantId: null, name: l.name, variantLabel: '', delta: got, by, ...meta(arrival, 'receive'), createdAt: serverTimestamp() });
       } else if (!back && known && !known.barcode && !known.hasVariants && barcodeOf(l)) {
         tx.update(doc(db, 'products', l.productId), { barcode: barcodeOf(l) });
       }
@@ -101,12 +103,12 @@ export function useArrivalActions() {
         updatedAt: serverTimestamp(),
       }, { merge: true });
     });
-    moveStock(tx, moves(arrival.lines.filter(l => !l.isNew), counts, back ? -1 : 1), meta(arrival, back ? 'supplier_return' : 'receive'));
+    if (!old) moveStock(tx, moves(arrival.lines.filter(l => !l.isNew), counts, back ? -1 : 1), meta(arrival, back ? 'supplier_return' : 'receive'));
     prices.forEach(p => writePrices(tx, p));
     writeOrder(tx, order, lines, counts, 1);
     const { total, units, missingUnits, missingAmount } = totalsOf(lines, counts);
     const { id, ...data } = arrival; // eslint-disable-line no-unused-vars
-    tx.update(ref(arrival.id), { ...data, lines, total, units, missingUnits, missingAmount, claim: missingUnits > 0 && !back ? 'open' : null, status: 'done', by, doneAt: serverTimestamp() });
+    tx.update(ref(arrival.id), { ...data, lines, total, units, missingUnits, missingAmount, claim: missingUnits > 0 && !back && !old ? 'open' : null, status: 'done', by, doneAt: serverTimestamp() });
   });
 
   // The missing books came later, or will never come.
@@ -127,10 +129,10 @@ export function useArrivalActions() {
   const cancel = arrival => runTransaction(db, async tx => {
     const snap = await tx.get(ref(arrival.id));
     if (snap.data()?.status !== 'done') throw problem('done');
-    const { lines, claim, counts: saved } = snap.data();
+    const { lines, claim, counts: saved, oldBon } = snap.data();
     const counts = claim === 'received' ? {} : saved || {};
-    const order = await openOrder(tx, arrival.orderId);
-    moveStock(tx, moves(lines, counts, arrival.kind === 'return' ? 1 : -1), meta(arrival, 'receive_cancel'));
+    const order = oldBon ? null : await openOrder(tx, arrival.orderId);
+    if (!oldBon) moveStock(tx, moves(lines, counts, arrival.kind === 'return' ? 1 : -1), meta(arrival, 'receive_cancel'));
     writeOrder(tx, order, lines, counts, -1);
     tx.update(ref(arrival.id), { status: 'cancelled', claim: null, cancelledBy: by, cancelledAt: serverTimestamp() });
   });

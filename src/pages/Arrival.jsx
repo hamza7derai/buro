@@ -15,11 +15,12 @@ import { useArrival, useArrivalActions, useArrivals } from '../hooks/useArrivals
 import { useOrderNotifications } from '../context/OrderNotificationsContext';
 import { useBags } from '../hooks/useBags';
 import { useProducts } from '../hooks/useProducts';
+import { useCategories } from '../hooks/useCategories';
 import { usePurchaseOrders } from '../hooks/usePurchaseOrders';
 import { useSuppliers } from '../hooks/useSuppliers';
 import { bagCode, planBags, whatsappTo } from '../lib/bags';
 import { flat } from '../lib/codes';
-import { asNew, betterThan, cents, gotOf, isLinked, linkLine, makeLine, mixedColors, sellOf, totalsOf } from '../lib/purchases';
+import { asNew, asPrepared, betterThan, cents, gotOf, isLinked, linkLine, makeLine, mixedColors, sellOf, totalsOf } from '../lib/purchases';
 import { planChanges, pricePlan } from '../lib/productSmart';
 import { currentSchoolYear } from '../lib/schoolLists';
 import { readBonFile } from '../lib/readBon';
@@ -82,7 +83,8 @@ function Finished({ arrival }) {
         </div>
         <div className="mt-1 text-[16px] font-bold text-[#DCE8FA]">{[back ? 'Retour' : 'Bon', arrival.number, `du ${day(arrival.date)}`].filter(Boolean).join(' ')}, {arrival.units} article{s(arrival.units)}</div>
         <div className="text-[40px] font-black tabular-nums leading-tight">{money(arrival.total)} DH</div>
-        {cancelled && <div className="mt-2 inline-block bg-[#FBE3E1] text-[#8C1D18] rounded-xl px-4 py-2 text-[16px] font-black">Annulé, le stock a été remis comme avant</div>}
+        {cancelled && <div className="mt-2 inline-block bg-[#FBE3E1] text-[#8C1D18] rounded-xl px-4 py-2 text-[16px] font-black">{arrival.oldBon ? 'Annulé' : 'Annulé, le stock a été remis comme avant'}</div>}
+        {arrival.oldBon && !cancelled && <div className="mt-2 text-[16px] font-extrabold">Ancien bon : le stock n'a pas changé. <Link to="/admin/comptage" className="underline">Compter les articles</Link></div>}
       </header>
       <main className="px-3.5 md:px-8 py-4 flex flex-col gap-4">
         {arrival.claim === 'open' && !cancelled && (
@@ -97,7 +99,7 @@ function Finished({ arrival }) {
           </section>
         )}
         {arrival.claim === 'received' && <p className="text-[16px] font-extrabold text-[#1B6B3A]">Les articles manquants sont arrivés après.</p>}
-        {!back && !cancelled && <BagsToFill lines={arrival.lines} />}
+        {!back && !cancelled && !arrival.oldBon && <BagsToFill lines={arrival.lines} />}
         <section className="bg-white rounded-2xl overflow-hidden">
           <TableHead back={back} />
           {arrival.lines.map(l => <ArrivalRow key={l.key} line={l} product={products.find(p => p.id === l.productId)} count={arrival.counts?.[l.key]} sell={l.sell || 0} back={back} locked />)}
@@ -108,7 +110,7 @@ function Finished({ arrival }) {
               <label className={labelCls}>N° de sa facture<input value={invoice} onChange={e => setInvoiceText(e.target.value)} placeholder="Quand elle arrive" autoComplete="off" className={fieldCls} /></label>
               {invoice.trim() !== (arrival.invoiceNumber || '') && <button className="press h-[52px] px-5 rounded-xl bg-[#FFC107] text-[16px] font-black">Noter</button>}
             </form>}
-            <button disabled={busy} onClick={() => run(() => cancel(arrival), 'Annulé, stock remis', `Annuler ${back ? 'ce retour' : 'cet arrivage'} ? Le stock sera remis comme avant. Les prix ne changent pas.`)} className="press min-h-12 px-3 ml-auto text-[16px] font-extrabold text-[#B3261E] underline">Annuler {back ? 'ce retour' : 'cet arrivage'}</button>
+            <button disabled={busy} onClick={() => run(() => cancel(arrival), arrival.oldBon ? 'Annulé' : 'Annulé, stock remis', `Annuler ${back ? 'ce retour' : 'cet arrivage'} ? ${arrival.oldBon ? 'Les articles créés restent' : 'Le stock sera remis comme avant'}. Les prix ne changent pas.`)} className="press min-h-12 px-3 ml-auto text-[16px] font-extrabold text-[#B3261E] underline">Annuler {back ? 'ce retour' : 'cet arrivage'}</button>
           </section>
         )}
       </main>
@@ -119,13 +121,14 @@ function Finished({ arrival }) {
 function Draft({ id, saved, start }) {
   const { products, variantBarcodeIndex, costs, costsLoaded, getCost, findCode } = useProducts();
   const { suppliers } = useSuppliers();
+  const { categories } = useCategories();
   const { arrivals } = useArrivals();
   const { orders } = usePurchaseOrders();
   const { saveDraft, deleteDraft, finish } = useArrivalActions();
   const navigate = useNavigate();
   const toast = useToast();
-  const [head, setHead] = useState(() => (saved ? { kind: saved.kind, supplierId: saved.supplierId, supplierName: saved.supplierName, number: saved.number, date: saved.date, facture: saved.facture, paperTotal: saved.paperTotal, orderId: saved.orderId }
-    : { kind: start.kind || 'in', supplierId: start.supplierId || '', supplierName: '', number: '', date: today(), facture: false, paperTotal: null, orderId: start.orderId || null }));
+  const [head, setHead] = useState(() => (saved ? { kind: saved.kind, supplierId: saved.supplierId, supplierName: saved.supplierName, number: saved.number, date: saved.date, facture: saved.facture, paperTotal: saved.paperTotal, orderId: saved.orderId, oldBon: !!saved.oldBon }
+    : { kind: start.kind || 'in', supplierId: start.supplierId || '', supplierName: '', number: '', date: today(), facture: false, paperTotal: null, orderId: start.orderId || null, oldBon: false }));
   const [lines, setLines] = useState(saved?.lines || []);
   const [sheet, setSheet] = useState(null); // 'finish' | 'supplier' | { pick: line } | { supplier: name }
   const [busy, setBusy] = useState(false);
@@ -138,8 +141,9 @@ function Draft({ id, saved, start }) {
   const fileRef = useRef(null);
 
   const back = head.kind === 'return';
+  const old = !back && !!head.oldBon;
   const supplier = suppliers.find(x => x.id === head.supplierId) || null;
-  const counts = useMemo(() => saved?.counts || {}, [saved]);
+  const counts = useMemo(() => (old ? {} : saved?.counts || {}), [saved, old]);
   const byId = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
   const colorsOf = useMemo(() => { const m = new Map(); variantBarcodeIndex.forEach(v => m.set(v.productId, [...(m.get(v.productId) || []), v])); return m; }, [variantBarcodeIndex]);
 
@@ -236,11 +240,13 @@ function Draft({ id, saved, start }) {
     try {
       const bon = await readBonFile(file);
       const sup = supplier || (bon.supplier && suppliers.find(x => flat(x.name).includes(flat(bon.supplier)) || flat(bon.supplier).includes(flat(x.name)))) || null;
-      const read = bon.lines.map(l => linkLine(l, { products, costs, supplier: sup, findCode }));
-      edit({ supplierId: sup?.id || '', number: bon.number || head.number, date: bon.date || head.date, paperTotal: bon.paperTotal || head.paperTotal, facture: bon.facture });
+      const read = bon.lines.map(l => asPrepared(linkLine(l, { products, costs, supplier: sup, findCode }), l, categories, products, freshId()));
+      edit({ supplierId: sup?.id || '', number: bon.number || head.number, date: bon.date || head.date, paperTotal: bon.paperTotal || head.paperTotal, facture: bon.facture, oldBon: !!bon.oldBon && !head.orderId });
       setLines(read);
       const sum = totalsOf(read).total;
       setNote(`${read.length} lignes lues. ${bon.paperTotal && cents(sum - bon.paperTotal) === 0 ? 'Le total est le même que sur le bon.' : 'Vérifiez le total avec le papier.'}`);
+      const noShelf = [...new Set(read.flatMap((l, i) => { const want = bon.lines[i].shelf || []; const has = [l.place?.categoryId, l.place?.subcategoryId, l.place?.typeId].filter(Boolean).length; return l.isNew && has < want.length ? [want[has]] : []; }))];
+      if (noShelf.length) setNote(`Créez d'abord ${noShelf.map(n => `« ${n} »`).join(', ')} dans Catégories, puis ouvrez ce fichier de nouveau.`);
       if (!sup && bon.supplier) setSheet({ supplier: bon.supplier });
     } catch (err) {
       if (err.message !== 'scan') console.error(err);
@@ -283,7 +289,7 @@ function Draft({ id, saved, start }) {
       if (!exists.current || touched.current) await save();
       finished.current = true;
       await finish({ id, ...data, lines: rows.map((r, i) => ({ ...named[i], sell: r.mixed ? null : r.sell })) }, plans);
-      toast(back ? 'Retiré du stock' : 'Ajouté au stock');
+      toast(back ? 'Retiré du stock' : old ? 'Articles ajoutés, à compter' : 'Ajouté au stock');
       navigate(`/admin/achats/arrivage/${id}`, { replace: true, state: null });
     } catch (err) {
       finished.current = false;
@@ -305,7 +311,7 @@ function Draft({ id, saved, start }) {
         <header className="bg-[#0D47A1] text-white px-4 md:px-8 py-4 flex flex-wrap items-center gap-2">
           <Link to="/admin/achats" aria-label="Retour aux achats" className="press w-11 h-11 -ml-2 grid place-items-center"><ArrowLeft size={24} /></Link>
           <h1 className="flex-1 min-w-[200px] text-[24px] md:text-[28px] font-black leading-tight">{back ? 'Retour au fournisseur' : 'Nouvel arrivage'}{order && <span className="block text-[15px] font-bold text-[#DCE8FA]">Commande {order.orderNumber}</span>}</h1>
-          {!back && lines.length > 0 && <button onClick={async () => { await save(); navigate(`/admin/achats/arrivage/${id}/pointage`); }} className={topBtn}><Smartphone size={20} /> Pointer</button>}
+          {!back && !old && lines.length > 0 && <button onClick={async () => { await save(); navigate(`/admin/achats/arrivage/${id}/pointage`); }} className={topBtn}><Smartphone size={20} /> Pointer</button>}
           {!back && <button disabled={busy} onClick={() => fileRef.current.click()} className={topBtn}><FileUp size={20} /> Ouvrir un PDF</button>}
           <input ref={fileRef} type="file" accept=".pdf,.json,application/pdf,application/json" onChange={openFile} aria-label="Fichier du bon" className="hidden" />
         </header>
@@ -322,6 +328,12 @@ function Draft({ id, saved, start }) {
             <label className={labelCls}>Date<input type="date" value={head.date} onChange={e => edit({ date: e.target.value })} className={`${fieldCls} !px-3`} /></label>
             {!back && <label className={`${labelCls} col-span-2 lg:col-span-1`}>Total écrit sur le bon<Num label="Total écrit sur le bon" value={head.paperTotal} onChange={paperTotal => edit({ paperTotal })} className="!h-[52px] !rounded-xl !px-4 !text-[18px] !text-left" /></label>}
           </section>
+          {!back && !head.orderId && (
+            <label className="press self-start min-h-12 flex items-center gap-3 text-[16px] font-extrabold cursor-pointer">
+              <input type="checkbox" checked={old} onChange={e => edit({ oldBon: e.target.checked })} className="w-6 h-6 shrink-0 accent-[#0D47A1]" />
+              <span>Ancien bon, ne pas toucher au stock<span className="block text-[15px] font-bold text-[#52617A]">Les articles et les prix sont ajoutés, vous comptez après</span></span>
+            </label>
+          )}
           {twin && <p role="alert" className="bg-[#FBE3E1] text-[#8C1D18] rounded-xl px-4 py-3 text-[16px] font-extrabold">Ce numéro est déjà entré pour ce fournisseur, le {day(twin.date)}. <Link to={`/admin/achats/arrivage/${twin.id}`} className="underline">Le voir</Link></p>}
           {note && <p role="status" className="bg-[#E3EBF7] rounded-xl px-4 py-3 text-[16px] font-extrabold">{note}</p>}
           <div className="sticky top-2 z-20"><AddArticle supplierId={head.supplierId} onAdd={add} onNew={addNew} inputRef={searchRef} /></div>
@@ -341,14 +353,15 @@ function Draft({ id, saved, start }) {
         <div className="flex-1 md:flex-none"><div className="text-[14px] font-bold text-[#52617A]">{lines.length} article{s(lines.length)}, {units} pièce{s(units)}</div><div className="text-[26px] md:text-[32px] leading-tight font-black tabular-nums whitespace-nowrap">{money(total)} DH</div></div>
         {gap !== null && <div aria-live="polite" className={`px-4 py-2.5 rounded-xl text-[16px] font-black ${gap === 0 ? 'bg-[#DDF1E4] text-[#145A32]' : 'bg-[#FBE3E1] text-[#8C1D18]'}`}>{gap === 0 ? 'Égal au bon' : `Écart de ${money(Math.abs(gap))} DH`}</div>}
         <div className="hidden lg:block text-[15px] font-extrabold">{[plans.length && `${plans.length} prix change${plans.length > 1 ? 'nt' : ''}`, fresh.length && `${fresh.length} nouve${fresh.length > 1 ? 'aux articles' : 'l article'}`, toLink && `${toLink} à relier`].filter(Boolean).join(', ')}</div>
-        <button onClick={ask} className="press h-14 md:h-[60px] w-full md:w-auto md:ml-auto px-8 rounded-2xl bg-[#FFC107] text-[18px] font-black">{back ? 'Retirer du stock' : 'Ajouter au stock'}</button>
+        <button onClick={ask} className="press h-14 md:h-[60px] w-full md:w-auto md:ml-auto px-8 rounded-2xl bg-[#FFC107] text-[18px] font-black">{back ? 'Retirer du stock' : old ? 'Ajouter les articles' : 'Ajouter au stock'}</button>
       </footer>
 
       {sheet?.pick && <PickProduct line={{ listText: sheet.pick.name || sheet.pick.code }} products={products} onPick={p => link(sheet.pick, p)} onClose={() => setSheet(null)} />}
       {sheet && 'supplier' in Object(sheet) && <SupplierSheet start={sheet.supplier} onClose={() => setSheet(null)} onSaved={x => edit({ supplierId: x.id, supplierName: x.name })} />}
       {sheet === 'finish' && (
-        <Sheet title={back ? 'Retirer du stock ?' : 'Ajouter au stock ?'} onClose={() => setSheet(null)}>
-          <div className="text-[18px] font-extrabold">{units - missingUnits + lines.reduce((n, l) => n + Math.max(0, gotOf(l, counts) - l.qty), 0)} pièces, <bdi>{supplier?.name}</bdi></div>
+        <Sheet title={back ? 'Retirer du stock ?' : old ? 'Ajouter les articles ?' : 'Ajouter au stock ?'} onClose={() => setSheet(null)}>
+          <div className="text-[18px] font-extrabold">{old ? `${lines.length} article${s(lines.length)}` : <>{units - missingUnits + lines.reduce((n, l) => n + Math.max(0, gotOf(l, counts) - l.qty), 0)} pièces</>}, <bdi>{supplier?.name}</bdi></div>
+          {old && <p className="bg-[#E3EBF7] rounded-xl px-4 py-3 text-[16px] font-extrabold">Le stock ne change pas. Les nouveaux articles seront « à compter ».</p>}
           {gap !== null && gap !== 0 && <p className="bg-[#FBE3E1] text-[#8C1D18] rounded-xl px-4 py-3 text-[16px] font-extrabold">Écart de {money(Math.abs(gap))} DH avec le papier</p>}
           {twin && <p className="bg-[#FBE3E1] text-[#8C1D18] rounded-xl px-4 py-3 text-[16px] font-extrabold">Ce bon est déjà entré une fois</p>}
           {!back && missingUnits > 0 && <div className="bg-[#FFF1C2] rounded-xl px-4 py-3 text-[16px] font-bold"><b className="font-black">Manquent, à réclamer : {money(missingAmount)} DH</b>{missing.map(m => <div key={m.line.key}>{m.n} × <bdi>{m.line.name}</bdi></div>)}</div>}
