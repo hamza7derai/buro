@@ -8,10 +8,10 @@ import { useToast } from '../Toast';
 import Num from './Num';
 
 // New supplier, or the details of one. `hints`: publishers met in his arrivals.
-export default function SupplierSheet({ supplier, start = '', hints = [], onClose, onSaved }) {
+export default function SupplierSheet({ supplier, start = '', owns = [], hints = [], onClose, onSaved }) {
   const { suppliers, addSupplier, updateSupplier } = useSuppliers();
   const toast = useToast();
-  const [v, setV] = useState({ name: supplier?.name || start, phone: supplier?.phone || '', email: supplier?.email || '', address: supplier?.address || '', notes: supplier?.notes || '', discount: supplier?.discount ?? null, owns: supplier?.owns || [] });
+  const [v, setV] = useState({ name: supplier?.name || start, phone: supplier?.phone || '', email: supplier?.email || '', address: supplier?.address || '', notes: supplier?.notes || '', discount: supplier?.discount ?? null, owns: supplier?.owns || owns });
   const [word, setWord] = useState('');
   const [busy, setBusy] = useState(false);
   const set = data => setV(x => ({ ...x, ...data }));
@@ -42,8 +42,8 @@ export default function SupplierSheet({ supplier, start = '', hints = [], onClos
         </div>
         <div className="bg-[#F3F6FB] rounded-2xl p-4 flex flex-col gap-3">
           <div>
-            <div className="text-[16px] font-extrabold">Ses propres livres</div>
-            <div className="text-[15px] font-semibold text-[#52617A]">Sa maison d'édition, ses marques ou ses séries. Vous saurez que le meilleur prix est chez lui.</div>
+            <div className="text-[16px] font-extrabold">Ce que vous prenez chez lui</div>
+            <div className="text-[15px] font-semibold text-[#52617A]">Des éditeurs, des marques ou des séries. L'application saura à qui les commander.</div>
           </div>
           {v.owns.length > 0 && <div className="flex flex-wrap gap-2">{v.owns.map(o => <button type="button" key={o} onClick={() => set({ owns: v.owns.filter(x => x !== o) })} aria-label={`Retirer ${o}`} className="press min-h-11 pl-4 pr-3 rounded-full bg-[#0D47A1] text-white text-[16px] font-extrabold flex items-center gap-1.5"><bdi>{o}</bdi><X size={18} /></button>)}</div>}
           <div className="flex gap-2">

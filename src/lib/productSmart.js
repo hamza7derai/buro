@@ -1,5 +1,6 @@
 import { flat, productCodes } from './codes';
 import { MANUEL_CLASSES } from './manuelLevels';
+import { likeSeries } from './series';
 
 // Everything the products page works out by itself. No Firebase here: plain
 // functions, given the products already loaded.
@@ -18,7 +19,7 @@ const bare = w => w.replace(/^(و|ب|ل)?ال/, '');
 const ordinalOf = w => { const n = ORDINAL.findIndex(l => l.includes(bare(w))); return n < 0 ? 0 : n + 1; };
 const levelOf = grade => Object.keys(MANUEL_CLASSES).find(l => MANUEL_CLASSES[l].includes(grade)) || '';
 
-function gradeIn(name) {
+export function gradeIn(name) {
   const w = wordsOf(name);
   for (const x of w) {
     if (FRENCH[x]) return FRENCH[x];
@@ -168,7 +169,8 @@ export function guessProduct(name, products, exceptId) {
     const [one] = twins;
     if (one && twins.some(t => t.n !== one.n) && twins.every(t => t.list === one.list && t.at === one.at)) grade = one.list[one.at + n] || '';
   }
-  const info = like?.manuelInfo || {};
+  const series = likeSeries(name, products, exceptId);
+  const info = { ...like?.manuelInfo, ...(series?.edition && { edition: series.edition }), ...(series?.subject && { subject: series.subject }) };
   return {
     manuel: true, level: levelOf(grade) || (grade ? '' : info.level || ''), grade,
     subject: subject || info.subject || '', edition: info.edition || '', year: '', brand: like?.brand || '', from: like?.name || '',
@@ -177,14 +179,14 @@ export function guessProduct(name, products, exceptId) {
 
 // ─── A whole series ───
 const AR_YEARS = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس'];
-export function seriesOf(base, level, products) {
+export function seriesOf(base, level, products, books = null) {
   const arabic = /[\u0600-\u06ff]/.test(base);
   const known = products.filter(p => p.isManuel && seriesWords(p.name).sort().join(' ') === seriesWords(base).sort().join(' '));
   return (MANUEL_CLASSES[level] || []).map((grade, i) => {
     const short = grade.split(' / ')[0];
     const name = arabic && level === 'Primaire' ? `${base.trim()} ${AR_YEARS[i]} ابتدائي`
       : arabic && level === 'Collège' ? `${base.trim()} ${AR_YEARS[i]} إعدادي` : `${base.trim()} ${short}`;
-    return { grade, name, exists: known.find(p => (p.manuelInfo?.grade || gradeIn(p.name)) === grade) || null };
+    return { grade, name, exists: books?.find(b => b.grade === grade)?.p || known.find(p => (p.manuelInfo?.grade || gradeIn(p.name)) === grade) || null };
   });
 }
 

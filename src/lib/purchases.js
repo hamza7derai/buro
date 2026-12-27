@@ -2,6 +2,7 @@ import { flat } from './codes';
 import { guessProduct } from './productSmart';
 import { matchProduct } from './schoolLists';
 import { supplierPrice } from './productCosts';
+import { keyOf, publisherKey, seriesOfProduct } from './series';
 
 // Everything about buying that needs no Firebase.
 export const cents = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
@@ -31,18 +32,22 @@ export const offersOf = (own, suppliers) => Object.entries(own?.offers || {})
   .filter(o => o.supplier && o.cost > 0)
   .sort((a, b) => a.cost - b.cost);
 
-// `supplier.owns`: his own publishers, brands or series ("Esprit", "Excel").
+// `supplier.owns`: the publishers, brands or series taken from him ("Esprit", "Excel").
+// A series said by its name goes before its publisher.
 const has = (text, word) => ` ${text} `.includes(` ${word} `);
 const clean = s => flat(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 export function ownerOf(product, suppliers) {
   if (!product) return null;
-  const maker = clean([product.manuelInfo?.edition, product.brand, product.bookInfo?.publisher].filter(Boolean).join(' '));
+  const makers = [product.manuelInfo?.edition, product.brand, product.bookInfo?.publisher].filter(Boolean);
+  const maker = clean(makers.join(' '));
+  const houses = makers.map(publisherKey);
+  const series = product.isManuel ? keyOf(seriesOfProduct(product)) : '';
   const name = clean(product.name);
   let best = null;
   suppliers.forEach(s => (s.owns || []).forEach(o => {
     const w = clean(o);
     // The publisher says it for sure; a series is the first word(s) of the name.
-    const score = !w ? 0 : has(maker, w) ? 100 + w.length : name === w || name.startsWith(`${w} `) ? w.length : 0;
+    const score = !w ? 0 : series && keyOf(o) === series ? 200 + w.length : has(maker, w) || houses.includes(publisherKey(o)) ? 100 + w.length : name === w || name.startsWith(`${w} `) ? w.length : 0;
     if (score && (!best || score > best.score)) best = { supplier: s, score };
   }));
   return best?.supplier || null;
@@ -77,6 +82,16 @@ export function guessOwns(supplier, products) {
   const known = (supplier.owns || []).map(clean);
   return [...n].filter(([e]) => !known.includes(clean(e))).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([e]) => e);
 }
+
+// Who a publisher or a series is taken from, and the change of `owns` that says so.
+const sameName = (a, b) => publisherKey(a) === publisherKey(b);
+export const sellerOf = (name, suppliers) => (name ? suppliers.find(s => (s.owns || []).some(o => sameName(o, name))) : null) || null;
+// `was`: its old name, when it changes.
+export const sellerPlan = (name, supplierId, suppliers, was = name) => suppliers.map(s => {
+  const rest = (s.owns || []).filter(o => !sameName(o, name) && !sameName(o, was));
+  const owns = s.id === supplierId ? [...rest, name] : rest;
+  return { id: s.id, owns, changed: owns.join('\n') !== (s.owns || []).join('\n') };
+}).filter(x => x.changed);
 
 export const byHisCode = (code, costs, supplierId) => {
   const c = flat(code).trim();

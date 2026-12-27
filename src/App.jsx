@@ -33,6 +33,7 @@ const Analytics = lazy(() => import('./pages/Analytics'));
 const Stock = lazy(() => import('./pages/Stock'));
 const Count = lazy(() => import('./pages/Count'));
 const Categories = lazy(() => import('./pages/Categories'));
+const Series = lazy(() => import('./pages/Series'));
 const Stories = lazy(() => import('./pages/Stories'));
 const StorySeries = lazy(() => import('./pages/StorySeries'));
 const Backup = lazy(() => import('./pages/Backup'));
@@ -130,6 +131,7 @@ export default function App() {
             <Route path="produits/nouveau" element={<Only><ProductForm /></Only>} />
             <Route path="produits/:id" element={<Only><ProductForm /></Only>} />
             <Route path="categories" element={<Only admin><Categories /></Only>} />
+            <Route path="series" element={<Only><Series /></Only>} />
             <Route path="histoires" element={<Only><Stories /></Only>} />
             <Route path="histoires/:id" element={<Only><StorySeries /></Only>} />
             <Route path="packs/*" element={<Navigate to="/admin/listes" replace />} />

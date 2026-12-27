@@ -170,6 +170,7 @@ The storefront is the public default at the root; POS/admin lives under `/admin`
 | `/admin/commandes/:id/preparer` | Filling the box of one order (private, admin and manager) |
 | `/admin/commandes/livraisons` | The delivery round (private, admin and manager) |
 | `/admin/ventes` | All sales by day; `?vente=id` opens one (private; helpers see only the sales on hold) |
+| `/admin/series` | Series of manuels, publishers and who sells them; `?serie=` opens one (private, admin and manager) |
 | `/admin/histoires`, `/admin/histoires/:id` | Collections of children's stories, one collection and its titles (private, admin and manager) |
 | `/admin/clients` | Clients (private) |
 | `/admin/preparations` | School bags: list, arrivals, what to order (private, all staff) |
@@ -288,6 +289,13 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Many titles have no barcode: the code of the collection (short, or the one on the pack) opens the list of titles in the caisse (`StoryPicker`).
 - Titles are pasted, one per line: `2 Titre | phrase` (`parseTitles`). All the books of a collection have the same price and the same ages (owner's rule): both are set on the collection only, and changing one changes every title.
 - No themes (owner's choice): collections, age, language only. Le Bibliobus stays in "Romans scolaires": private schools ask for it.
+
+## Séries (`/admin/series`, admin and manager)
+- A series = the same manuel for several classes. `src/lib/series.js` (pure) reads it in the name (`seriesName()`: without class, level, "Pack", "Fichier de l'élève"...), so nothing is typed. `products.series` only when someone corrected it (`'-'` = in no series).
+- `publisherKey()`: "SMLS" and "SMLS Edition" are one house; the page asks which name to keep and writes it everywhere (`manuelInfo.edition`). `knownPublisher()` corrects it when typed.
+- Who sells it: `suppliers.owns` holds publishers and series (`setSeller`, `sellerOf`, `sellerPlan`), admin only. A series goes before its publisher in `ownerOf()`, used by orders and arrivals. A house nobody else sells is given to a general supplier (Al Ilmia).
+- `missing` = classes between the first and the last one we have. Same series shown on the product (`SeriesLinks`) and on the site ("La même série").
+- Next: "Commande de la rentrée" = books of the school lists, grouped by supplier, quantity from last season's sales. Nothing is ever returned to suppliers (owner's rule).
 
 ## Products page (`/admin/produits`)
 - `src/lib/productSmart.js` (pure) works everything out: class and subject read in a French or Arabic name, shelf and publisher taken from the closest products, look-alike names, duplicates, what is missing, new prices.

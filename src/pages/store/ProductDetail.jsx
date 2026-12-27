@@ -26,6 +26,7 @@ import { ageText, agesOf } from '../../lib/stories';
 import Cover from '../../components/store/Cover';
 import { RomanNear, RomanSeries } from '../../components/store/RomanMore';
 import { readCoran } from '../../lib/coran';
+import { allSeries, seriesWith } from '../../lib/series';
 import { variantStock } from '../../lib/stock';
 
 const four = 'grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-x-3 gap-y-6 lg:gap-x-4';
@@ -83,6 +84,12 @@ function Product({ product, variants }) {
     const key = pathOf(product).filter(Boolean).join();
     return key ? sortForShop(products.filter(p => !p.isManuel && p.id !== product.id && p.isVisible !== false && !isSoldOut(p) && pathOf(p).filter(Boolean).join() === key)).slice(0, 5) : [];
   }, [products, product]);
+  // The other classes. Two books for the same class: their whole names tell them apart.
+  const books = useMemo(() => {
+    const s = product.isManuel && seriesWith(allSeries(products.filter(p => p.isVisible !== false)), product);
+    if (!s || s.books.length < 2) return null;
+    return s.books.map(b => ({ ...b, grade: s.books.filter(x => x.grade === b.grade).length > 1 ? '' : b.grade }));
+  }, [products, product]);
   const fifth = i => (i > 3 ? 'max-lg:!hidden' : '');
   const fav = isFavorite(product.id);
 
@@ -94,7 +101,7 @@ function Product({ product, variants }) {
     setTimeout(() => setAdded(false), 1600);
   }
   const buy = canBuy
-    ? <><Stepper value={Math.min(quantity, max)} onChange={setQuantity} max={max} /><button onClick={add} className={`${primary} flex-1 min-w-0 !px-2 ${added ? '!bg-success !text-white' : ''}`}>{added ? <><Check size={22} strokeWidth={3} /> Ajouté</> : <span>Ajouter{!mustChoose && <span className="whitespace-nowrap"> {formatPrice(total)}</span>}</span>}</button></>
+    ? <><Stepper value={Math.min(quantity, max)} onChange={setQuantity} max={max} /><button onClick={add} className={`${primary} flex-1 min-w-0 !px-2 max-[350px]:!text-[15px] ${added ? '!bg-success !text-white' : ''}`}>{added ? <><Check size={22} strokeWidth={3} /> Ajouté</> : <span>Ajouter{!mustChoose && <span className="whitespace-nowrap"> {formatPrice(total)}</span>}</span>}</button></>
     : <a href={buildWhatsAppLink(`Bonjour, ${roman ? 'je voudrais commander ce roman' : 'cet article est-il disponible'} : ${product.name}${roman ? '' : ' ?'}`)} {...out} className={`${blueBtn} flex-1 !min-h-[56px]`}>Demander sur WhatsApp</a>;
 
   return (
@@ -151,6 +158,7 @@ function Product({ product, variants }) {
             <div className="hidden lg:flex gap-3">{buy}</div>
 
             {series && <Link to={`/histoires/${series.id}`} className={`${lineBtn} self-start max-lg:w-full`}>Voir toute la collection</Link>}
+            {books && <section><h2 className={`${h2} mb-3`}>La même série</h2><div className="flex flex-wrap gap-2.5">{books.map(({ p, grade }) => { const one = p.id === product.id; const label = <bdi>{shortGrade(grade) || p.name}</bdi>; const cls = `press min-h-[50px] px-4 py-1.5 rounded-[15px] border-2 text-[17px] font-extrabold flex flex-col justify-center ${one ? 'border-blue bg-blue-light' : 'border-[#C9D5E8]'}`; return one ? <span key={p.id} aria-current="page" className={cls}>{label}</span> : <Link key={p.id} to={`/produit/${p.path || p.slug || p.id}`} aria-label={p.name} className={cls}>{label}</Link>; })}</div></section>}
             {roman?.pick && <p className="bg-[#FFF1C2] rounded-2xl px-4 py-3.5 text-[17px] font-bold leading-snug"><b className="block text-[15px] font-black">Notre coup de cœur</b><span dir="auto" className="block">{roman.pick}</span></p>}
             {roman && <RomanSeries book={roman} books={romans} />}
             {(product.description || product.shortDescription) && <section><h2 className={h2}>Description</h2><p className="mt-2 max-w-[62ch] text-[17px] font-semibold leading-relaxed text-txt-2 whitespace-pre-line" dir="auto">{product.description || product.shortDescription}</p></section>}

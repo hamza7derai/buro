@@ -13,6 +13,7 @@ import ScanButton from '../components/ScanButton';
 import PriceFields from '../components/products/PriceFields';
 import ShelfFields from '../components/products/ShelfFields';
 import { labelCls } from '../components/caisse/styles';
+import SeriesLinks from '../components/products/SeriesLinks';
 import BrandDropdown from '../components/BrandDropdown';
 import { db } from '../firebase';
 import { doc, getDoc, collection, getDocs, serverTimestamp, writeBatch } from 'firebase/firestore';
@@ -965,6 +966,7 @@ export default function ProductForm() {
 
         {/* SECTION 9 — Produits associés */}
         <Section title="Produits liés" id="lies" summary={form.setParts.length + form.relatedProductIds.length + form.frequentlyBoughtWith.length ? `${form.setParts.length + form.relatedProductIds.length + form.frequentlyBoughtWith.length} produits` : 'Aucun'}>
+          {id && <SeriesLinks product={products.find(p => p.id === id)} onOpen={p => navigate(`/admin/produits/${p.id}`)} />}
           <Field label="Pack de livres : les livres qu'il contient">
             <ProductPicker
               allProducts={products}

@@ -14,20 +14,21 @@ const small = 'h-12 w-full min-w-0 rounded-xl border border-[#C9D5E8] bg-white p
 
 // The same book for every class: names, classes and publisher are filled in,
 // only the codes and prices are left.
-export default function SeriesSheet({ onClose, onDone }) {
+// `start`: a series already there, to add the classes it misses.
+export default function SeriesSheet({ start = {}, onClose, onDone }) {
   const { isAdmin } = useAuth();
   const { products, findCode, createProducts } = useProducts();
   const toast = useToast();
-  const [base, setBase] = useState('');
-  const [level, setLevel] = useState('Primaire');
-  const [subject, setSubject] = useState(null);
-  const [edition, setEdition] = useState(null);
+  const [base, setBase] = useState(start.name || '');
+  const [level, setLevel] = useState(start.level || 'Primaire');
+  const [subject, setSubject] = useState(start.subject || null);
+  const [edition, setEdition] = useState(start.publisher || null);
   const [edits, setEdits] = useState({}); // grade → { name, code, price, quantity, off }
   const [busy, setBusy] = useState(false);
   const formRef = useRef(null);
 
   const guess = useMemo(() => guessProduct(base, products), [base, products]);
-  const rows = useMemo(() => (base.trim().length > 2 ? seriesOf(base, level, products) : []).map(r => ({ code: '', price: '', quantity: '', ...r, ...edits[r.grade] })), [base, level, products, edits]);
+  const rows = useMemo(() => (base.trim().length > 2 ? seriesOf(base, level, products, start.books) : []).map(r => ({ code: '', price: '', quantity: '', ...r, ...(start.only && r.grade !== start.only && !r.exists && { off: true }), ...edits[r.grade] })), [base, level, products, edits, start]);
   const theSubject = subject ?? (guess?.subject || '');
   const theEdition = edition ?? (guess?.edition || '');
   const chosen = rows.filter(r => !r.exists && !r.off);

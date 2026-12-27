@@ -9,6 +9,7 @@ import { useProducts } from '../../hooks/useProducts';
 import { bagCode } from '../../lib/bags';
 import { formatPrice } from '../../lib/pricing';
 import { guessProduct, hasNoShelf, newProduct, pricePlan, shelf as shelfData, similarNames, slugOf, toNumber } from '../../lib/productSmart';
+import SeriesLinks from './SeriesLinks';
 import { shrinkImage } from '../../lib/shrinkImage';
 import { isCounted, stockLevel } from '../../lib/stock';
 import { uploadProductImage } from '../../lib/uploadImage';
@@ -226,6 +227,7 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
           {busy === 'save' ? 'Un instant...' : twin && sure ? 'Enregistrer quand même' : product ? 'Enregistrer' : `Ajouter${!p && name.trim() ? ' sans prix' : ''}`}
         </button>
       </form>
+      {product && <SeriesLinks product={product} onOpen={onOpen} />}
       {product && isAdmin && <SupplierPrices product={product} />}
       <section>
         <h3 className="text-[17px] font-black mb-1">Plus de détails</h3>

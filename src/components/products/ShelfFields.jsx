@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useCategories } from '../../hooks/useCategories';
 import { MANUEL_CLASSES, MANUEL_MATIERES, MANUEL_NIVEAUX } from '../../lib/manuelLevels';
+import { allPublishers, knownPublisher } from '../../lib/series';
 import { fieldCls, labelCls } from '../caisse/styles';
 
 const chip = on => `press min-h-11 px-4 rounded-xl text-[16px] font-extrabold ${on ? 'bg-[#0D47A1] text-white' : 'bg-[#EAF0FA] text-[#14213D]'}`;
@@ -63,7 +64,7 @@ export default function ShelfFields({ value, onChange, products = [], manuels = 
             ? <label className={labelCls}>Classe<select value={value.grade} onChange={e => set({ grade: e.target.value })} className={fieldCls}><option value="">—</option>{MANUEL_CLASSES[value.level].map(g => <option key={g}>{g}</option>)}</select></label>
             : <label className={labelCls}>Classe<input value={value.grade} disabled={!value.level} onChange={e => set({ grade: e.target.value })} className={fieldCls} /></label>}
           <label className={labelCls}>Matière<select value={value.subject} onChange={e => set({ subject: e.target.value })} className={fieldCls}><option value="">—</option>{[...new Set([...MANUEL_MATIERES, value.subject].filter(Boolean))].map(m => <option key={m}>{m}</option>)}</select></label>
-          <label className={labelCls}>Éditeur<input list="editions" value={value.edition} onChange={e => set({ edition: e.target.value })} className={fieldCls} /></label>
+          <label className={labelCls}>Éditeur<input list="editions" value={value.edition} onChange={e => set({ edition: e.target.value })} onBlur={() => { const known = knownPublisher(value.edition || '', allPublishers(products, [])); if (known !== value.edition) set({ edition: known }); }} className={fieldCls} /></label>
           <datalist id="editions">{editions.map(e => <option key={e} value={e} />)}</datalist>
         </div>
       )}

@@ -7,7 +7,6 @@ import { useProducts } from '../hooks/useProducts';
 import BulkPrice from '../components/products/BulkPrice';
 import ProductRow from '../components/products/ProductRow';
 import ProductSheet from '../components/products/ProductSheet';
-import SeriesSheet from '../components/products/SeriesSheet';
 import ShelfFields from '../components/products/ShelfFields';
 import { NO_SHELF, shelfOfProduct, useShelfText } from '../hooks/useShelfText';
 import Sheet from '../components/caisse/Sheet';
@@ -193,7 +192,7 @@ export default function Products() {
           <div className="flex items-center gap-2.5">
             <h1 className="flex-1 text-white text-[26px] font-black leading-none">Produits<Dot /></h1>
             {isAdmin && <Link to="/admin/categories" aria-label="Gérer les catégories" className="press h-12 px-3 sm:px-4 rounded-xl bg-white/15 text-white text-[16px] font-extrabold flex items-center gap-2"><FolderTree size={20} /> <span className="hidden sm:inline">Catégories</span></Link>}
-            <button onClick={() => setSheet({ series: true })} aria-label="Série" className="press h-12 px-3 sm:px-4 rounded-xl bg-white/15 text-white text-[16px] font-extrabold flex items-center gap-2"><Library size={20} /> <span className="hidden sm:inline">Série</span></button>
+            <Link to="/admin/series" aria-label="Séries" className="press h-12 px-3 sm:px-4 rounded-xl bg-white/15 text-white text-[16px] font-extrabold flex items-center gap-2"><Library size={20} /> <span className="hidden sm:inline">Séries</span></Link>
             <button onClick={() => setSheet({ add: {} })} className="press h-12 px-4 rounded-xl bg-[#FFC107] text-[16px] font-black flex items-center gap-2"><Plus size={21} /> Nouveau</button>
           </div>
           <SearchField value={q} inputRef={searchRef} onChange={v => reset(() => setQ(v))} onCode={handleCode} placeholder="Scanner, nom ou code" />
@@ -272,7 +271,6 @@ export default function Products() {
 
       {sheet?.add && <ProductSheet key={`${sheet.add.code || ''}-${sheet.add.name || ''}`} start={sheet.add} stay={!sheet.back} onClose={closeAdd} onOpen={p => setSheet({ id: p.id })} />}
       {opened && <ProductSheet key={opened.id} product={opened} onClose={() => setSheet(null)} onOpen={p => setSheet({ id: p.id })} />}
-      {sheet?.series && <SeriesSheet onClose={() => setSheet(null)} onDone={() => setSheet(null)} />}
       {sheet?.price && chosen.length > 0 && <BulkPrice products={chosen} onClose={() => setSheet(null)} onDone={() => { setSheet(null); setPicked(new Set()); }} />}
       {sheet?.brand && (
         <Sheet title={`Marque de ${chosen.length} produit${chosen.length > 1 ? 's' : ''}`} onClose={() => setSheet(null)}>

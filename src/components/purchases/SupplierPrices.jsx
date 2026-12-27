@@ -19,7 +19,7 @@ export default function SupplierPrices({ product }) {
         <Link key={o.supplierId} to={`/admin/achats/fournisseurs/${o.supplierId}`} className="press min-h-14 py-2 flex items-center gap-3 border-t border-[#E4EAF4]">
           <span className="flex-1 min-w-0">
             <span className="block text-[16px] font-extrabold"><bdi>{o.supplier.name}</bdi></span>
-            <span className="block text-[14px] font-bold text-[#52617A]">{[owner?.id === o.supplierId && 'Son propre article', o.cost > 0 ? `${formatPrice(o.listPrice)} moins ${String(o.discount).replace('.', ',')}%` : 'Prix pas encore connu'].filter(Boolean).join(' · ')}</span>
+            <span className="block text-[14px] font-bold text-[#52617A]">{[owner?.id === o.supplierId && 'Fournisseur principal', o.cost > 0 ? `${formatPrice(o.listPrice)} moins ${String(o.discount).replace('.', ',')}%` : 'Prix pas encore connu'].filter(Boolean).join(' · ')}</span>
           </span>
           {o.cost > 0 && <span className={`text-[17px] font-black tabular-nums ${rows.length > 1 && o.cost === offers[0].cost && i <= 1 ? 'text-[#1B6B3A]' : ''}`}>{formatPrice(o.cost)}</span>}
         </Link>
