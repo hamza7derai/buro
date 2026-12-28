@@ -409,6 +409,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Made from the caisse (last sale), Ventes, an order, or several bons in a client's page. `sales.invoiceNumber` marks a bon that has one.
 - Prices include TVA. `products.tvaRate`: 0 by default. Droit de timbre 0.25% (cash). Warning above 5000 DH. `brought` lines are left out.
 - Company details: `COMPANY` in `src/lib/invoices.js`. A4 layout: `.facture` in `src/index.css`, pages cut by `invoicePages()`: white page, little ink (it is also printed on the black-only printer), a box for "Cachet et signature", no Arabic name (owner's choice).
+- "Bon A4" (caisse and Ventes) = the bon de livraison: the sale of a ticket, with its number, on an A4 page to stamp (`BonPage`). Same page as the facture (`A4.jsx`), no TVA, no droit de timbre, no number of its own, nothing saved.
 
 ## Back Office Design
 - Blue `#0D47A1`, yellow `#FFC107` (main action, dark text on it), ink `#14213D`, grey text `#52617A`, ground `#F3F6FB`. Font Nunito, heavy weights, large numbers.

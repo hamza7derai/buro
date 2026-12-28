@@ -17,6 +17,7 @@ import { useMyDoc } from '../hooks/useMyDoc';
 import { useProducts } from '../hooks/useProducts';
 import { flat } from '../lib/codes';
 import { formatPrice } from '../lib/pricing';
+import { printBon } from '../components/invoices/printInvoice';
 import { printTickets, saleCopies } from '../lib/printTickets';
 import { saleDay } from '../lib/stats';
 import { KIND_LABELS, toStockLines } from '../lib/stockMoves';
@@ -59,12 +60,13 @@ function SaleSheet({ sale, onClose, onInvoice }) {
   const off = Math.max(0, (sale.subtotal || 0) - (sale.total || 0));
   const label = i => KIND_LABELS[i.kind] || (i.regularPrice ? 'PROMO' : '');
 
-  const print = () => printTickets(saleCopies({
+  const ticket = () => ({
     type: 'pos', ticketNumber: sale.saleNumber, date: dateOf(sale), clientName: sale.clientName, desk: sale.desk || null,
     paidAmount: sale.paidAmount ?? null, dueAmount: sale.dueAmount || 0, amountReceived: sale.amountReceived ?? null, change: sale.change ?? null,
-    items: items.map(i => ({ name: i.name, kindLabel: label(i), variantLabel: i.variantLabel, qty: Math.abs(i.quantity), unitPrice: i.unitPrice, totalPrice: i.totalPrice })),
+    items: items.map(i => ({ code: i.barcode || products.find(p => p.id === i.productId)?.barcode || '', name: i.name, kindLabel: label(i), variantLabel: i.variantLabel, qty: Math.abs(i.quantity), unitPrice: i.unitPrice, totalPrice: i.totalPrice })),
     subtotal: sale.subtotal, discountAmount: off, total: sale.total, paymentMethod: sale.paymentMethod,
-  }));
+  });
+  const print = () => printTickets(saleCopies(ticket()));
 
   // Puts the items back in stock and takes the sale off the client's total.
   async function undo(erase) {
@@ -113,6 +115,7 @@ function SaleSheet({ sale, onClose, onInvoice }) {
       {!!sale.dueAmount && sale.clientId && !refunded && <Link to={`/admin/clients/${sale.clientId}`} className={yellow}>Encaisser sur sa fiche</Link>}
       <div className="grid grid-cols-2 gap-2.5">
         <button disabled={!items} onClick={print} className={soft}><Printer size={19} /> Ticket</button>
+        {!refunded && <button disabled={!items} onClick={() => printBon(ticket(), clients.find(c => c.id === sale.clientId))} className={soft}><Printer size={19} /> Bon A4</button>}
         {sale.invoiceNumber ? <Link to="/admin/factures" className={soft}><FileText size={19} /> {sale.invoiceNumber}</Link> : isManager && !refunded && sale.total > 0 && <button onClick={() => onInvoice(sale)} className={soft}><FileText size={19} /> Facture</button>}
         {sale.orderId && <Link to={`/admin/commandes/${sale.orderId}`} className={soft}>Voir la commande</Link>}
         {sale.bagId && <Link to={`/admin/preparations/${sale.bagId}`} className={soft}>Voir le sac</Link>}

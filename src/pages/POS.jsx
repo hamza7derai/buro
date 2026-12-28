@@ -22,6 +22,7 @@ import { numberKey } from '../lib/bags';
 import { beep } from '../lib/beep';
 import { searchProducts } from '../lib/codes';
 import { DESKS, commitSale, getDesk, nextTicketNumber, saveDesk } from '../lib/desk';
+import { printBon } from '../components/invoices/printInvoice';
 import { printTickets, saleCopies } from '../lib/printTickets';
 import { formatPrice, getPrice } from '../lib/pricing';
 import { currentSchoolYear } from '../lib/schoolLists';
@@ -400,9 +401,9 @@ export default function POS() {
         ...sale,
         ticketNumber: number,
         date: new Date(),
-        items: items.map(i => ({ name: i.name, variantLabel: i.variantLabel, kindLabel: KIND_LABELS[i.kind] || (i.regularPrice ? 'PROMO' : ''), qty: Math.abs(i.quantity), unitPrice: i.unitPrice, totalPrice: i.totalPrice })),
+        items: items.map(i => ({ code: i.barcode, name: i.name, variantLabel: i.variantLabel, kindLabel: KIND_LABELS[i.kind] || (i.regularPrice ? 'PROMO' : ''), qty: Math.abs(i.quantity), unitPrice: i.unitPrice, totalPrice: i.totalPrice })),
       };
-      setLastSale({ sale: { ...sale, id: saleRef.id }, ticket, change: sale.change, total, due, queued: result === 'queued' });
+      setLastSale({ client: selectedClient, sale: { ...sale, id: saleRef.id }, ticket, change: sale.change, total, due, queued: result === 'queued' });
       setMessage(null);
       clearCart();
       lastLineRef.current = null;
@@ -547,6 +548,7 @@ export default function POS() {
               <div className="text-[16px] font-bold text-[#52617A]">Ticket {lastSale.ticket.ticketNumber}{lastSale.queued ? ', gardé ici jusqu\'au retour d\'internet' : ' enregistré'}</div>
               <div className="flex flex-wrap justify-center gap-2.5 mt-2">
                 <button onClick={() => { printTickets(saleCopies(lastSale.ticket)); focusCode(); }} className="press h-12 px-5 rounded-xl border border-[#C9D5E8] font-extrabold text-[16px] flex items-center gap-2"><Printer size={19} /> Imprimer le ticket</button>
+                <button onClick={() => { printBon(lastSale.ticket, lastSale.client); focusCode(); }} className="press h-12 px-5 rounded-xl border border-[#C9D5E8] font-extrabold text-[16px] flex items-center gap-2"><Printer size={19} /> Bon A4</button>
                 {isManager && !lastSale.queued && lastSale.total > 0 && !lastSale.invoice && <button onClick={() => setSheet('invoice')} className="press h-12 px-5 rounded-xl border border-[#C9D5E8] font-extrabold text-[16px] flex items-center gap-2"><FileText size={19} /> Facture</button>}
               </div>
             </div>

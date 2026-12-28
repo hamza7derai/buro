@@ -15,6 +15,8 @@ export const TVA_RATES = [0, 10, 20];
 const cents = n => Math.round((n + Number.EPSILON) * 100) / 100;
 const sum = (list, key) => cents(list.reduce((s, x) => s + x[key], 0));
 
+// 1 234,50 as printed on an A4 page
+export const money = n => n.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
 export const invoiceNumber = (seq, year) => `FA${String(seq).padStart(6, '0')}/${String(year % 100).padStart(2, '0')}`;
 export const invoiceId = (seq, year) => `${year}-${String(seq).padStart(6, '0')}`;
 export const saleDiscount = sale => cents((sale.discountAmount || 0) + (sale.discountGiven || 0));
@@ -100,14 +102,14 @@ const PAGE_ROOM = 182;
 const TOTALS_ROOM = 63;
 // About how wide a name prints, in px: the column holds 405.
 const widthOf = s => [...s].reduce((w, c) => w + (c === ' ' ? 3.7 : /[A-ZÀ-Ý]/.test(c) ? 9.1 : 7.6), 0);
-const rowHeight = l => 8.8 + 5.2 * (Math.ceil(widthOf(l.name) / 405) - 1);
+const rowHeight = (l, width) => 8.8 + 5.2 * (Math.max(1, Math.ceil(widthOf(l.name) / width)) - 1);
 
-export function invoicePages(invoice) {
+export function invoicePages(invoice, nameWidth = 405) {
   const totals = TOTALS_ROOM + (Math.max(0, invoice.taxes.length - 1) + (invoice.discount ? 1 : 0)) * 7.3;
   const pages = [[]];
   let used = 10; // the row of titles
   invoice.lines.forEach(l => {
-    const h = rowHeight(l);
+    const h = rowHeight(l, nameWidth);
     if (used + h > PAGE_ROOM) { pages.push([]); used = 10; }
     pages.at(-1).push(l);
     used += h;
