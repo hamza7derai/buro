@@ -93,6 +93,14 @@ export function allSeries(products) {
 }
 export const seriesWith = (series, product) => series.find(s => s.books.some(b => b.p.id === product.id)) || null;
 
+// Taken out of a series: it goes to the one its own name says, else to none ('-').
+export function leaveSeries(product, series, products) {
+  const home = seriesWith(allSeries(products.map(p => (p.id === product.id ? { ...p, series: '' } : p))), product);
+  return home && home.key !== series.key ? { value: '', name: home.name } : { value: '-', name: '' };
+}
+// The books in no series whose name says the same one.
+export const outWith = (product, products) => products.filter(p => p.isManuel && p.series === '-' && keyOf(seriesName(p.name)) === keyOf(seriesName(product.name)));
+
 // The houses, each with its series. `names`: the ways it is written, more than one = to tidy.
 export function allPublishers(products, series = allSeries(products)) {
   const m = new Map();

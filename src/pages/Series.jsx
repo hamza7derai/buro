@@ -18,7 +18,7 @@ import { subjectIn } from '../lib/productSmart';
 import { formatPrice } from '../lib/pricing';
 import { sellerOf } from '../lib/purchases';
 import { shortGrade } from '../lib/schoolLists';
-import { allPublishers, allSeries, keyOf, knownPublisher, publisherOf, twinHouses } from '../lib/series';
+import { allPublishers, allSeries, keyOf, knownPublisher, leaveSeries, publisherOf, twinHouses } from '../lib/series';
 import { isCounted } from '../lib/stock';
 
 const yellow = 'press min-h-14 px-5 rounded-2xl bg-[#FFC107] text-[18px] font-black disabled:opacity-60';
@@ -54,7 +54,13 @@ function Detail({ series, publishers, onClose, onOpen, onAdd, onNewSupplier }) {
   async function run(fn, said) {
     if (!navigator.onLine) { toast('Il faut internet pour enregistrer', 'error'); return false; }
     setBusy(true);
-    try { await fn(); toast(said); return true; } catch (err) { console.error(err); toast("Ce n'est pas enregistré. Réessayez.", 'error'); return false; } finally { setBusy(false); }
+    try { await fn(); if (said) toast(said); return true; } catch (err) { console.error(err); toast("Ce n'est pas enregistré. Réessayez.", 'error'); return false; } finally { setBusy(false); }
+  }
+  async function takeOut(p) {
+    const to = leaveSeries(p, series, products);
+    const put = value => updateMany([{ id: p.id, data: { series: value } }]);
+    if (!await run(() => put(to.value), '')) return;
+    toast(to.name ? <>Rangé dans « <bdi>{to.name}</bdi> »</> : 'Sorti de la série', 'success', { label: 'Annuler', run: () => put(p.series || '').then(() => toast('Remis dans la série'), () => toast("Ce n'est pas enregistré. Réessayez.", 'error')) });
   }
   async function save(e) {
     e.preventDefault();
@@ -86,7 +92,7 @@ function Detail({ series, publishers, onClose, onOpen, onAdd, onNewSupplier }) {
         <ul>{series.books.map(({ p, grade }) => (
           <li key={p.id} className="border-t border-[#E4EAF4] flex items-center gap-2">
             <button onClick={() => onOpen(p)} className="press flex-1 min-w-0 min-h-[60px] py-2 flex items-center gap-3 text-left"><b className="w-14 shrink-0 text-[16px] font-black text-[#0D47A1]">{shortGrade(grade) || '?'}</b><span className="flex-1 min-w-0"><span className="block text-[16px] font-extrabold leading-tight"><bdi>{p.name}</bdi></span><span className="block text-[14px] font-bold text-[#52617A]">{p.basePriceSell > 0 ? formatPrice(p.basePriceSell) : 'Sans prix'}, {isCounted(p) ? `${p.totalStock ?? 0} en stock` : 'à compter'}</span></span></button>
-            <button disabled={busy} onClick={() => { if (window.confirm(`Sortir « ${p.name} » de la série ?`)) run(() => updateMany([{ id: p.id, data: { series: '-' } }]), 'Sorti de la série'); }} aria-label={`Sortir ${p.name} de la série`} className="press w-11 h-11 shrink-0 grid place-items-center text-[#52617A]"><X size={20} /></button>
+            <button disabled={busy} onClick={() => takeOut(p)} aria-label={`Sortir ${p.name} de la série`} className="press w-11 h-11 shrink-0 grid place-items-center text-[#52617A]"><X size={20} /></button>
           </li>
         ))}</ul>
         {series.missing.length > 0 && <div className="mt-3 rounded-2xl bg-[#FFF1C2] p-3.5"><p className="text-[16px] font-extrabold">Il manque {series.missing.map(shortGrade).join(', ')}</p><div className="mt-2 flex flex-col gap-2">{series.missing.map(g => <div key={g} className="flex gap-2"><button onClick={() => onAdd(g)} className="press flex-1 min-h-11 px-4 rounded-xl bg-white text-[16px] font-extrabold flex items-center justify-center gap-1"><Plus size={18} /> {shortGrade(g)}</button><button disabled={busy} onClick={() => run(() => updateMany(series.books.map(({ p }) => ({ id: p.id, data: { noClass: [...new Set([...(p.noClass || []), g])] } }))), `${shortGrade(g)} n'est plus demandé`)} aria-label={`${shortGrade(g)} n'existe pas`} className="press flex-1 min-h-11 px-3 rounded-xl border-2 border-[#D49A00] text-[16px] font-extrabold">N'existe pas</button></div>)}</div></div>}

@@ -1,14 +1,33 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useProducts } from '../../hooks/useProducts';
 import { shortGrade } from '../../lib/schoolLists';
-import { allSeries, seriesWith } from '../../lib/series';
+import { allSeries, outWith, seriesName, seriesWith } from '../../lib/series';
 import { isCounted } from '../../lib/stock';
+import { useToast } from '../Toast';
 
 // On a manuel: the other classes of its series, with their stock.
 export default function SeriesLinks({ product, onOpen }) {
-  const { products } = useProducts();
+  const { products, updateMany } = useProducts();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
   const series = useMemo(() => (product?.isManuel ? seriesWith(allSeries(products), product) : null), [products, product]);
+  if (product?.isManuel && product.series === '-') {
+    const out = outWith(product, products);
+    const back = async () => {
+      if (!navigator.onLine) { toast('Il faut internet pour enregistrer', 'error'); return; }
+      setBusy(true);
+      try { await updateMany(out.map(p => ({ id: p.id, data: { series: '' } }))); toast('Remis dans la série'); } catch (err) { console.error(err); toast("Ce n'est pas enregistré. Réessayez.", 'error'); }
+      setBusy(false);
+    };
+    return (
+      <section className="rounded-2xl bg-[#FFF1C2] p-3.5">
+        <h3 className="text-[17px] font-black">Dans aucune série</h3>
+        <p className="mt-0.5 text-[16px] font-bold">Sa série : <bdi>{seriesName(product.name)}</bdi></p>
+        <button type="button" disabled={busy} onClick={back} className="press mt-2.5 w-full min-h-12 px-4 py-2 rounded-xl bg-white text-[16px] font-extrabold disabled:opacity-60">{out.length > 1 ? `Remettre les ${out.length} livres dans leur série` : 'Remettre dans sa série'}</button>
+      </section>
+    );
+  }
   if (!series) return null;
   return (
     <section>

@@ -12,15 +12,15 @@ export function ToastProvider({ children }) {
   const displayTimerRef = useRef(null);
   const leaveTimerRef = useRef(null);
 
-  const show = useCallback((message, type = 'success') => {
+  const show = useCallback((message, type = 'success', action = null) => { // action: { label, run }, stays longer
     clearTimeout(displayTimerRef.current);
     clearTimeout(leaveTimerRef.current);
     setLeaving(false);
-    setToast({ message, type });
+    setToast({ message, type, action });
     displayTimerRef.current = setTimeout(() => {
       setLeaving(true);
       leaveTimerRef.current = setTimeout(() => setToast(null), ANIM_MS);
-    }, DISPLAY_MS);
+    }, action ? 8000 : DISPLAY_MS);
   }, []);
 
   return (
@@ -33,6 +33,7 @@ export function ToastProvider({ children }) {
           ${toast.type === 'info' ? 'bg-[#14213D]' : ''}
         `}>
           {toast.message}
+          {toast.action && <button onClick={() => { clearTimeout(displayTimerRef.current); setToast(null); toast.action.run(); }} className="press ml-3 -my-1 min-h-11 px-4 rounded-lg bg-white text-[#14213D] text-[16px] font-black">{toast.action.label}</button>}
         </div>
       )}
       <style>{`
