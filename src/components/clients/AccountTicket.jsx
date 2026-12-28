@@ -18,7 +18,7 @@ export default function AccountTicket({ title, client, bons, items, due, payment
   return (
     <div className="ticket-receipt">
       <TicketLogo />
-      <div className="mt-1.5 ticket-copy">{title}</div>
+      <div className="ticket-copy">{title}</div>
       <div className="ticket-client"><bdi>{client.name}</bdi></div>
       <div>{new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</div>
       <Rule />

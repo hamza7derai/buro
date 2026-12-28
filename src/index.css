@@ -79,20 +79,23 @@ body {
 .ticket-lines tbody tr:last-child td { border-bottom: none; }
 .ticket-lines th:first-child, .ticket-lines td:first-child { text-align: left; }
 .ticket-lines th:nth-child(2), .ticket-lines td:nth-child(2) { text-align: start; white-space: normal; overflow-wrap: anywhere; padding-inline: 2px; }
-.ticket-sum { break-inside: avoid; border-top: 2px solid #000; margin-top: 3px; padding-top: 4px; }
-.ticket-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; line-height: 1.25; }
-.ticket-logo { font-size: 33px; line-height: 1; font-weight: 900; letter-spacing: -.025em; white-space: nowrap; margin-bottom: 3px; }
-.ticket-logo i { display: inline-block; width: .21em; height: .21em; margin-left: .05em; border-radius: 50%; background: #000; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-.ticket-desk { font-size: 38px; line-height: 1; font-weight: 900; border: 2.5px solid #000; border-radius: 10px; padding: 3px 11px; }
-.ticket-info { margin: 5px 0 4px; }
-.ticket-row { display: flex; justify-content: space-between; gap: 10px; }
+.ticket-lines.with-unit th { padding-bottom: 3px; }
+.ticket-lines.with-unit td { border: 0; padding: 4px 0 0; }
+.ticket-lines.with-unit { margin-bottom: 8px; }
+.ticket-sum { break-inside: avoid; border-top: 2px solid #000; margin-top: 3px; padding-top: 6px; }
+.ticket-logo { text-align: center; margin-bottom: 10px; }
+.ticket-logo div { font-size: 34px; line-height: 1; font-weight: 900; letter-spacing: -.025em; white-space: nowrap; }
+.ticket-logo i { display: inline-block; width: .21em; height: .21em; margin: 0 .05em; border-radius: 50%; background: #000; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.ticket-logo span { display: block; margin-top: 5px; font-size: 14px; line-height: 1.2; }
+.ticket-info { margin-bottom: 10px; }
+.ticket-row { display: flex; justify-content: space-between; gap: 12px; }
+.ticket-row span:last-child { text-align: right; overflow-wrap: anywhere; }
 .ticket-copy { font-size: 19px; line-height: 1.2; font-weight: 900; }
-.ticket-client { font-size: 17px; line-height: 1.2; font-weight: 900; overflow-wrap: anywhere; }
-.ticket-total { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0; padding: 5px 9px; border-radius: 9px; background: #000; color: #fff; font-size: 23px; line-height: 1.15; font-weight: 900; white-space: nowrap; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-.ticket-total span:first-child { font-size: 17px; }
-.ticket-note { margin-top: 7px; border: 1.5px solid #000; border-radius: 9px; padding: 4px 7px; font-size: 13px; line-height: 1.35; text-align: center; break-inside: avoid; }
-.ticket-foot { margin-top: 7px; text-align: center; font-size: 13px; line-height: 1.3; break-inside: avoid; }
-.ticket-foot b { display: block; font-size: 15px; font-weight: 900; }
+.ticket-client { font-size: 17px; line-height: 1.25; font-weight: 900; overflow-wrap: anywhere; }
+.ticket-total { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 24px; line-height: 1.35; font-weight: 900; white-space: nowrap; }
+.ticket-left { font-size: 18px; font-weight: 900; }
+.ticket-foot { margin-top: 14px; text-align: center; font-size: 13px; line-height: 1.35; break-inside: avoid; }
+.ticket-foot b { display: block; margin-bottom: 3px; font-size: 16px; font-weight: 900; }
 
 /* A school's list, full page */
 @media print {

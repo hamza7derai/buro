@@ -27,5 +27,5 @@ export function printNodes(nodes) {
 // A paid sale prints once. An unpaid one prints twice: the client's copy, and
 // the shop's for the envelope.
 export function saleCopies(ticket) {
-  return ticket.dueAmount ? [{ ...ticket, copy: 'CLIENT' }, { ...ticket, copy: 'MAGASIN' }] : [ticket];
+  return ticket.dueAmount ? [{ ...ticket, copy: 'Copie client' }, { ...ticket, copy: 'Copie magasin' }] : [ticket];
 }

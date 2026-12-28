@@ -34,7 +34,6 @@ export default function TicketReceipt({
   paymentMethod,
   amountReceived = null,
   change = null,
-  desk = null,
   copy = '',
   paidAmount = null,
   dueAmount = 0,
@@ -44,25 +43,19 @@ export default function TicketReceipt({
 
   return (
     <div className="ticket-receipt">
-      <div className="ticket-head">
-        <div>
-          <TicketLogo />
-          <div>Librairie Younasser SARL</div>
-        </div>
-        {/* Desk: big, to tell apart tickets printed at the same time */}
-        {desk && <span aria-label={`Poste ${desk}`} className="ticket-desk">{desk}</span>}
-      </div>
+      <TicketLogo />
 
       <div className="ticket-info">
-        {copy && <div className="ticket-copy">{copy}</div>}
-        <div className="ticket-row"><b>N° {ticketNumber || '—'}</b><span>{fmtDateTime(date)}</span></div>
-        {clientName && !/^client comptoir$/i.test(clientName) && <div className="ticket-client"><bdi>{clientName}</bdi></div>}
-        {isOnline && clientPhone && <div>{clientPhone}</div>}
-        {isOnline && clientAddress && <div className="break-words"><bdi>{clientAddress}</bdi></div>}
+        {copy && <div className="ticket-client">{copy}</div>}
+        <TicketRow a="Ticket" b={ticketNumber || '—'} />
+        <TicketRow a="Date" b={fmtDateTime(date)} />
+        {clientName && !/^client comptoir$/i.test(clientName) && <TicketRow a="Client" b={<bdi>{clientName}</bdi>} />}
+        {isOnline && clientPhone && <TicketRow a="Téléphone" b={clientPhone} />}
+        {isOnline && clientAddress && <TicketRow a="Adresse" b={<bdi>{clientAddress}</bdi>} />}
       </div>
 
       {/* Full names: unpaid bons are counted by hand from them */}
-      <TicketLines lines={items.map(i => ({
+      <TicketLines unit lines={items.map(i => ({
         qty: i.qty, label: i.kindLabel, name: i.name + (i.variantLabel ? ` — ${i.variantLabel}` : ''),
         price: i.unitPrice, total: i.totalPrice ?? i.unitPrice * i.qty,
       }))} />
@@ -71,24 +64,19 @@ export default function TicketReceipt({
         {(isOnline || discountAmount > 0) && <TicketRow a="Sous-total" b={formatPrice(subtotal)} />}
         {isOnline && <TicketRow a="Livraison" b={deliveryFee ? formatPrice(deliveryFee) : 'Gratuite'} />}
         {discountAmount > 0 && <TicketRow a="Remise" b={`-${formatPrice(discountAmount)}`} />}
-        {dueAmount !== 0 ? (
-          <>
-            <TicketRow a="Total" b={formatPrice(total)} />
-            {paidAmount > 0 && <TicketRow a="Payé" b={formatPrice(paidAmount)} />}
-            <TicketTotal a={dueAmount > 0 ? 'RESTE' : 'AVOIR'} value={Math.abs(dueAmount)} />
-          </>
-        ) : <TicketTotal a="TOTAL" value={total} />}
+        <TicketTotal a="Total" value={total} />
+        {dueAmount !== 0 && paidAmount > 0 && <TicketRow a="Payé" b={formatPrice(paidAmount)} />}
+        {dueAmount !== 0 && <div className="ticket-row ticket-left"><span>{dueAmount > 0 ? 'Reste à payer' : 'Avoir'}</span><span>{formatPrice(Math.abs(dueAmount))}</span></div>}
         {!isOnline && isCash && dueAmount === 0 && total < 0 && <TicketRow a="Remboursé" b={formatPrice(-total)} />}
-        {!isOnline && isCash && dueAmount === 0 && total >= 0 && amountReceived != null && (
+        {!isOnline && isCash && dueAmount === 0 && total >= 0 && amountReceived != null && change > 0 && (
           <>
             <TicketRow a="Espèces" b={formatPrice(amountReceived)} />
-            {change > 0 && <TicketRow a="Rendu" b={formatPrice(change)} />}
+            <TicketRow a="Rendu" b={formatPrice(change)} />
           </>
         )}
         {!isOnline && !isCash && <TicketRow a="Paiement" b={paymentLabel(paymentMethod)} />}
       </div>
 
-      {!isOnline && <div dir="rtl" lang="ar" className="ticket-note">المقررات والأدوات المدرسية تباع بطلب من الزبون ولا نقبل تغييرها إلا خلال أجل 48 ساعة كحد أقصى مع الإدلاء بالوصل</div>}
       <TicketFoot thanks />
     </div>
   );
