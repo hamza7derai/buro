@@ -17,7 +17,7 @@ import { MANUEL_MATIERES } from '../lib/manuelLevels';
 import { formatPrice } from '../lib/pricing';
 import { sellerOf } from '../lib/purchases';
 import { shortGrade } from '../lib/schoolLists';
-import { allPublishers, allSeries, keyOf, knownPublisher, publisherOf } from '../lib/series';
+import { allPublishers, allSeries, keyOf, knownPublisher, publisherOf, twinHouses } from '../lib/series';
 import { isCounted } from '../lib/stock';
 
 const yellow = 'press min-h-14 px-5 rounded-2xl bg-[#FFC107] text-[18px] font-black disabled:opacity-60';
@@ -88,7 +88,7 @@ function Detail({ series, publishers, onClose, onOpen, onAdd, onNewSupplier }) {
             <button disabled={busy} onClick={() => { if (window.confirm(`Sortir « ${p.name} » de la série ?`)) run(() => updateMany([{ id: p.id, data: { series: '-' } }]), 'Sorti de la série'); }} aria-label={`Sortir ${p.name} de la série`} className="press w-11 h-11 shrink-0 grid place-items-center text-[#52617A]"><X size={20} /></button>
           </li>
         ))}</ul>
-        {series.missing.length > 0 && <div className="mt-3 rounded-2xl bg-[#FFF1C2] p-3.5"><p className="text-[16px] font-extrabold">Il manque {series.missing.map(shortGrade).join(', ')}</p><div className="mt-2 flex flex-wrap gap-2">{series.missing.map(g => <button key={g} onClick={() => onAdd(g)} className="press min-h-11 px-4 rounded-xl bg-white text-[16px] font-extrabold flex items-center gap-1"><Plus size={18} /> {shortGrade(g)}</button>)}</div></div>}
+        {series.missing.length > 0 && <div className="mt-3 rounded-2xl bg-[#FFF1C2] p-3.5"><p className="text-[16px] font-extrabold">Il manque {series.missing.map(shortGrade).join(', ')}</p><div className="mt-2 flex flex-col gap-2">{series.missing.map(g => <div key={g} className="flex gap-2"><button onClick={() => onAdd(g)} className="press flex-1 min-h-11 px-4 rounded-xl bg-white text-[16px] font-extrabold flex items-center justify-center gap-1"><Plus size={18} /> {shortGrade(g)}</button><button disabled={busy} onClick={() => run(() => updateMany(series.books.map(({ p }) => ({ id: p.id, data: { noClass: [...new Set([...(p.noClass || []), g])] } }))), `${shortGrade(g)} n'est plus demandé`)} aria-label={`${shortGrade(g)} n'existe pas`} className="press flex-1 min-h-11 px-3 rounded-xl border-2 border-[#D49A00] text-[16px] font-extrabold">N'existe pas</button></div>)}</div></div>}
         <div className="mt-3 flex flex-wrap gap-x-5"><button onClick={() => onAdd('')} className="press min-h-11 text-[16px] font-extrabold text-[#0D47A1] underline">Ajouter une classe</button>{q === null && <button onClick={() => setQ('')} className="press min-h-11 text-[16px] font-extrabold text-[#0D47A1] underline">Un livre qui existe déjà</button>}</div>
         {q !== null && <div className="mt-2"><input autoFocus dir="auto" value={q} onChange={e => setQ(e.target.value)} placeholder="Nom ou code du livre" aria-label="Livre à ajouter à la série" className={fieldCls} />{found.map(p => <button key={p.id} disabled={busy} onClick={async () => { if (await run(() => updateMany([p, ...series.books.filter(b => keyOf(b.p.series || '') !== keyOf(series.name)).map(b => b.p)].map(x => ({ id: x.id, data: { series: series.name } }))), 'Ajouté à la série')) setQ(null); }} className="press w-full min-h-12 py-2 border-b border-[#E4EAF4] text-left text-[16px] font-extrabold"><bdi>{p.name}</bdi></button>)}</div>}
       </section>
@@ -96,6 +96,7 @@ function Detail({ series, publishers, onClose, onOpen, onAdd, onNewSupplier }) {
   );
 }
 
+const APART = 'younasser_editeurs_differents';
 const VIEWS = [['all', 'Toutes'], ['missing', 'Classe manquante'], ['seller', 'Sans fournisseur'], ['house', 'Sans éditeur']];
 
 export default function Series() {
@@ -118,7 +119,9 @@ export default function Series() {
   const words = flat(q).split(/\s+/).filter(Boolean);
   const hit = (s, x) => test[view](s) && words.every(w => flat(`${s.name} ${x.names.join(' ')} ${s.subject} ${sellerFor(s)?.name || ''}`).includes(w));
   const shown = publishers.map(x => ({ ...x, series: x.series.filter(s => hit(s, x)) })).filter(x => x.series.length);
-  const twice = publishers.filter(x => x.names.length > 1);
+  const [apart, setApart] = useState(() => { try { return JSON.parse(localStorage.getItem(APART)) || []; } catch { return []; } });
+  const twice = [...publishers.filter(x => x.names.length > 1), ...twinHouses(publishers)].filter(x => !apart.includes(x.key));
+  const different = key => { const next = [...apart, key]; setApart(next); try { localStorage.setItem(APART, JSON.stringify(next)); } catch { /* asked again next time */ } };
 
   async function run(fn, said) {
     if (!navigator.onLine) { toast('Il faut internet pour enregistrer', 'error'); return; }
@@ -136,7 +139,7 @@ export default function Series() {
         <div role="group" aria-label="Montrer" className="flex gap-2 overflow-x-auto scrollbar-hide -mx-3.5 px-3.5 md:mx-0 md:px-0">{VIEWS.filter(([k]) => k !== 'seller' || isAdmin).map(([k, l]) => { const n = series.filter(test[k]).length; return (k === 'all' || k === view || n > 0) && <button key={k} aria-pressed={view === k} onClick={() => setView(k)} className={`press h-11 px-4 rounded-full text-[15px] font-extrabold whitespace-nowrap ${view === k ? 'bg-[#14213D] text-white' : 'bg-white'}`}>{l} {n}</button>; })}</div>
         {loading && <Loading />}
         {twice.map(x => (
-          <section key={x.key} className="bg-[#FFF1C2] rounded-2xl p-4"><h2 className="text-[17px] font-black">Le même éditeur, écrit de {x.names.length} façons</h2><p className="mt-0.5 text-[16px] font-bold">Quel nom garder ?</p><div className="mt-2.5 flex flex-wrap gap-2">{x.names.map(n => <button key={n} disabled={busy} onClick={() => keep(x, n)} className="press min-h-12 px-4 rounded-xl bg-white text-[16px] font-extrabold disabled:opacity-60"><bdi>{n}</bdi> <span className="text-[#52617A]">{x.books.filter(p => publisherOf(p).trim() === n).length}</span></button>)}</div></section>
+          <section key={x.key} className="bg-[#FFF1C2] rounded-2xl p-4"><h2 className="text-[17px] font-black">Le même éditeur, écrit de {x.names.length} façons</h2><p className="mt-0.5 text-[16px] font-bold">Quel nom garder ?</p><div className="mt-2.5 flex flex-wrap gap-2">{x.names.map(n => <button key={n} disabled={busy} onClick={() => keep(x, n)} className="press min-h-12 px-4 rounded-xl bg-white text-[16px] font-extrabold disabled:opacity-60"><bdi>{n}</bdi> <span className="text-[#52617A]">{x.books.filter(p => publisherOf(p).trim() === n).length}</span></button>)}{x.key.includes('+') && <button onClick={() => different(x.key)} className="press min-h-12 px-2 text-[16px] font-extrabold text-[#0D47A1] underline">Ce sont deux éditeurs</button>}</div></section>
         ))}
         {shown.map(x => {
           const seller = sellerOf(x.name, suppliers);

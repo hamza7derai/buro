@@ -25,8 +25,17 @@ export function seriesName(name) {
 export const keyOf = s => flat(s).replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').map(w => (w.length > 3 ? w.replace(/s$/, '') : w)).join(' ');
 export const seriesOfProduct = p => (p.series === '-' ? '' : p.series || seriesName(p.name));
 
-// "SMLS", "SMLS Edition" and "Editions SMLS" are the same house.
-export const publisherKey = s => keyOf(s).split(' ').filter(w => !/^(edition|editeur|editor|publishing|publisher|maison|ed|sarl)$/.test(w)).join(' ') || keyOf(s);
+// "SMLS" and "Editions SMLS", "DAR ALOUMA" and "Dar Al-Oumma" are the same house.
+export const publisherKey = s => (keyOf(s).split(' ').filter(w => !/^(edition|editeur|editor|publishing|publisher|maison|ed|sarl)$/.test(w)).join(' ') || keyOf(s))
+  .replace(/(^| )el(?= |\p{L})/gu, '$1al').replace(/ /g, '').replace(/(\p{L})\1+/gu, '$1');
+
+// "دار الأمة" and "Dar Al Ouma": the consonants say it, whatever the script.
+const arabic = s => /[\u0600-\u06ff]/.test(s || '');
+const LETTERS = { ب: 'b', ت: 't', ث: 't', ج: 'j', ح: '', خ: 'k', د: 'd', ذ: 'd', ر: 'r', ز: 'z', س: 's', ش: 's', ص: 's', ض: 'd', ط: 't', ظ: 'd', غ: 'g', ف: 'f', ق: 'k', ك: 'k', ل: 'l', م: 'm', ن: 'n' };
+const bones = s => flat(s).split(/[^\p{L}\p{N}]+/u).filter(w => !/^[ae]l$/.test(w)).map(w => (arabic(w)
+  ? [...w.replace(/^ال/, '')].map(c => LETTERS[c] || '').join('')
+  : w.replace(/^(?:al|el)(?=..)/, '').replace(/^a([rsdtnz])\1/, '$1').replace(/[ckgstd]h/g, x => (x === 'ch' || x === 'sh' ? 's' : x[0])).replace(/q/g, 'k').replace(/(.)\1+/g, '$1').replace(/[aeiouyhw]/g, ''))).join('');
+export const sameHouse = (a, b) => publisherKey(a) === publisherKey(b) || (arabic(a) !== arabic(b) && bones(a).length > 2 && bones(a) === bones(b));
 export const publisherOf = p => (p.isManuel ? p.manuelInfo?.edition : p.bookInfo?.publisher) || '';
 const most = values => { const n = new Map(); values.filter(Boolean).forEach(v => n.set(v, (n.get(v) || 0) + 1)); return [...n].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0]?.[0] || ''; };
 
@@ -62,7 +71,8 @@ export function allSeries(products) {
     return {
       key, name: most(list.map(seriesOfProduct)), publisher: most(list.map(publisherOf)), subject: most(list.map(p => p.manuelInfo?.subject)), level,
       books: books.sort((a, b) => at(a) - at(b) || a.p.name.localeCompare(b.p.name, 'fr', { numeric: true })),
-      grades: from < 0 ? [] : order.filter((g, i) => has[i]), missing: from < 0 ? [] : order.filter((g, i) => i > from && i < to && !has[i]),
+      // An Arabic title is often made for some classes only; `noClass` = someone said it does not exist.
+      grades: from < 0 ? [] : order.filter((g, i) => has[i]), missing: from < 0 || arabic(list[0].name) ? [] : order.filter((g, i) => i > from && i < to && !has[i] && !list.some(p => p.noClass?.includes(g))),
     };
   }).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
 }
@@ -83,4 +93,7 @@ export function likeSeries(name, products, exceptId) {
   const list = key.length > 3 ? products.filter(p => p.isManuel && p.id !== exceptId && keyOf(seriesOfProduct(p)) === key) : [];
   return list.length ? { edition: most(list.map(publisherOf)), subject: most(list.map(p => p.manuelInfo?.subject)) } : null;
 }
+// Two houses that look like one, written in Arabic and in French.
+export const twinHouses = publishers => publishers.filter(x => x.key && arabic(x.name)).flatMap(x => { const y = publishers.find(o => o.key && !arabic(o.name) && sameHouse(x.name, o.name)); return y ? [{ key: `${y.key}+${x.key}`, names: [...y.names, ...x.names], books: [...y.books, ...x.books] }] : []; });
+export const likePublisher = (typed, publishers) => (typed?.trim() && publishers.find(x => x.key && x.name !== typed.trim() && sameHouse(x.name, typed))?.name) || '';
 export const knownPublisher = (typed, publishers) => (typed.trim() && publishers.find(x => x.key && x.key === publisherKey(typed))?.name) || typed;

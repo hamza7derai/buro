@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 import { useSuppliers } from '../../hooks/useSuppliers';
 import { flat } from '../../lib/codes';
+import { sameHouse } from '../../lib/series';
 import Sheet from '../caisse/Sheet';
 import { fieldCls, labelCls } from '../caisse/styles';
 import { useToast } from '../Toast';
@@ -16,7 +17,7 @@ export default function SupplierSheet({ supplier, start = '', owns = [], hints =
   const [busy, setBusy] = useState(false);
   const set = data => setV(x => ({ ...x, ...data }));
   const text = key => ({ value: v[key], onChange: e => set({ [key]: e.target.value }), autoComplete: 'off', className: fieldCls });
-  const twin = v.name.trim() && suppliers.find(s => s.id !== supplier?.id && flat(s.name).trim() === flat(v.name).trim());
+  const twin = v.name.trim() && suppliers.find(s => s.id !== supplier?.id && sameHouse(s.name, v.name));
   const plus = (list, w) => (w.trim() && !list.some(o => flat(o) === flat(w.trim())) ? [...list, w.trim()] : list);
 
   async function save(e) {
@@ -35,7 +36,7 @@ export default function SupplierSheet({ supplier, start = '', owns = [], hints =
   return (
     <Sheet title={supplier ? 'Modifier le fournisseur' : 'Nouveau fournisseur'} onClose={onClose}>
       <form onSubmit={save} className="flex flex-col gap-4">
-        <label className={labelCls}>Nom<input autoFocus={!supplier} dir="auto" {...text('name')} />{twin && <span className="text-[#A33B00]">Ce fournisseur existe déjà</span>}</label>
+        <label className={labelCls}>Nom<input autoFocus={!supplier} dir="auto" {...text('name')} />{twin && <span className="text-[#A33B00]">Ce fournisseur existe déjà : <bdi>{twin.name}</bdi></span>}</label>
         <div className="grid grid-cols-2 gap-3">
           <label className={labelCls}>Téléphone<input inputMode="tel" {...text('phone')} /></label>
           <label className={labelCls}>Remise habituelle %<Num label="Remise habituelle %" value={v.discount} onChange={discount => set({ discount })} className="!h-[52px] !text-left !px-4 !text-[18px] !rounded-xl" /></label>

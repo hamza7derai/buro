@@ -292,9 +292,10 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 
 ## Séries (`/admin/series`, admin and manager)
 - A series = the same manuel for several classes. `src/lib/series.js` (pure) reads it in the name (`seriesName()`: without class, level, "Pack", "Fichier de l'élève"...), so nothing is typed. `products.series` only when someone corrected it (`'-'` = in no series).
-- `publisherKey()`: "SMLS" and "SMLS Edition" are one house; the page asks which name to keep and writes it everywhere (`manuelInfo.edition`). `knownPublisher()` corrects it when typed.
+- `publisherKey()`: "SMLS" and "SMLS Edition", "DAR ALOUMA" and "Dar Al-ouma" are one house (`sameHouse()` also compares Arabic with French by the consonants, always asked before merging); the page asks which name to keep and writes it everywhere (`manuelInfo.edition`). `knownPublisher()` corrects it when typed.
 - Who sells it: `suppliers.owns` holds publishers and series (`setSeller`, `sellerOf`, `sellerPlan`), admin only. A series goes before its publisher in `ownerOf()`, used by orders and arrivals. A house nobody else sells is given to a general supplier (Al Ilmia).
-- `missing` = classes between the first and the last one we have. Same series shown on the product (`SeriesLinks`) and on the site ("La même série").
+- A supplier with the name of the publisher is its seller without choosing it.
+- `missing` = classes between the first and the last one we have, never for an Arabic title (often made for some classes only), nor for a class someone said does not exist (`products.noClass`). Same series shown on the product (`SeriesLinks`) and on the site ("La même série").
 - Next: "Commande de la rentrée" = books of the school lists, grouped by supplier, quantity from last season's sales. Nothing is ever returned to suppliers (owner's rule).
 
 ## Products page (`/admin/produits`)

@@ -2,7 +2,7 @@ import { flat } from './codes';
 import { guessProduct } from './productSmart';
 import { matchProduct } from './schoolLists';
 import { supplierPrice } from './productCosts';
-import { keyOf, publisherKey, seriesOfProduct } from './series';
+import { keyOf, publisherKey, sameHouse, seriesOfProduct } from './series';
 
 // Everything about buying that needs no Firebase.
 export const cents = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
@@ -50,7 +50,8 @@ export function ownerOf(product, suppliers) {
     const score = !w ? 0 : series && keyOf(o) === series ? 200 + w.length : has(maker, w) || houses.includes(publisherKey(o)) ? 100 + w.length : name === w || name.startsWith(`${w} `) ? w.length : 0;
     if (score && (!best || score > best.score)) best = { supplier: s, score };
   }));
-  return best?.supplier || null;
+  // A house that sells its own books: the supplier has its name.
+  return best?.supplier || suppliers.find(s => makers.some(m => sameHouse(m, s.name))) || null;
 }
 
 // The supplier to order from: the cheapest known one, unless the product's own
@@ -85,7 +86,7 @@ export function guessOwns(supplier, products) {
 
 // Who a publisher or a series is taken from, and the change of `owns` that says so.
 const sameName = (a, b) => publisherKey(a) === publisherKey(b);
-export const sellerOf = (name, suppliers) => (name ? suppliers.find(s => (s.owns || []).some(o => sameName(o, name))) : null) || null;
+export const sellerOf = (name, suppliers) => (name ? suppliers.find(s => (s.owns || []).some(o => sameName(o, name))) || suppliers.find(s => sameHouse(s.name, name)) : null) || null;
 // `was`: its old name, when it changes.
 export const sellerPlan = (name, supplierId, suppliers, was = name) => suppliers.map(s => {
   const rest = (s.owns || []).filter(o => !sameName(o, name) && !sameName(o, was));
