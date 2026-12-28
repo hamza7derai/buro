@@ -14,6 +14,7 @@ import { useProducts } from '../hooks/useProducts';
 import { useSuppliers } from '../hooks/useSuppliers';
 import { flat, searchProducts } from '../lib/codes';
 import { MANUEL_MATIERES } from '../lib/manuelLevels';
+import { subjectIn } from '../lib/productSmart';
 import { formatPrice } from '../lib/pricing';
 import { sellerOf } from '../lib/purchases';
 import { shortGrade } from '../lib/schoolLists';
@@ -42,7 +43,7 @@ function Detail({ series, publishers, onClose, onOpen, onAdd, onNewSupplier }) {
   const toast = useToast();
   const [name, setName] = useState(series.name);
   const [publisher, setPublisher] = useState(series.publisher);
-  const [subject, setSubject] = useState(series.subject);
+  const [subject, setSubject] = useState(series.subject || subjectIn(series.name));
   const [q, setQ] = useState(null);
   const [busy, setBusy] = useState(false);
   const own = sellerOf(series.name, suppliers);

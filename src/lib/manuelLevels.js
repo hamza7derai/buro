@@ -8,4 +8,4 @@ export const MANUEL_CLASSES = {
   // 'Supérieur' has no fixed list — classe is entered as free text wherever this is used
 };
 
-export const MANUEL_MATIERES = ['Maths', 'Français', 'Arabe', 'Sciences', 'Physique', 'SVT', 'Histoire-Géo', 'Éducation islamique', 'Anglais', 'Espagnol'];
+export const MANUEL_MATIERES = ['Maths', 'Français', 'Arabe', 'Sciences', 'Physique', 'SVT', 'Histoire-Géo', 'Éducation islamique', 'Éducation artistique', 'Anglais', 'Espagnol', 'Informatique', 'Philosophie'];

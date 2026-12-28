@@ -2,7 +2,7 @@ import { flat } from './codes';
 import { guessProduct } from './productSmart';
 import { matchProduct } from './schoolLists';
 import { supplierPrice } from './productCosts';
-import { keyOf, publisherKey, sameHouse, seriesOfProduct } from './series';
+import { cleanSeries, keyOf, publisherKey, sameHouse, seriesOfProduct, withSubject } from './series';
 
 // Everything about buying that needs no Firebase.
 export const cents = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
@@ -41,13 +41,14 @@ export function ownerOf(product, suppliers) {
   const makers = [product.manuelInfo?.edition, product.brand, product.bookInfo?.publisher].filter(Boolean);
   const maker = clean(makers.join(' '));
   const houses = makers.map(publisherKey);
-  const series = product.isManuel ? keyOf(seriesOfProduct(product)) : '';
+  const title = product.isManuel ? seriesOfProduct(product) : '';
+  const series = title ? [title, withSubject(title, product.manuelInfo?.subject)].map(keyOf) : [];
   const name = clean(product.name);
   let best = null;
   suppliers.forEach(s => (s.owns || []).forEach(o => {
     const w = clean(o);
     // The publisher says it for sure; a series is the first word(s) of the name.
-    const score = !w ? 0 : series && keyOf(o) === series ? 200 + w.length : has(maker, w) || houses.includes(publisherKey(o)) ? 100 + w.length : name === w || name.startsWith(`${w} `) ? w.length : 0;
+    const score = !w ? 0 : series.includes(keyOf(o)) || series.includes(keyOf(cleanSeries(o))) ? 200 + w.length : has(maker, w) || houses.includes(publisherKey(o)) ? 100 + w.length : name === w || name.startsWith(`${w} `) ? w.length : 0;
     if (score && (!best || score > best.score)) best = { supplier: s, score };
   }));
   // A house that sells its own books: the supplier has its name.
@@ -85,7 +86,7 @@ export function guessOwns(supplier, products) {
 }
 
 // Who a publisher or a series is taken from, and the change of `owns` that says so.
-const sameName = (a, b) => publisherKey(a) === publisherKey(b);
+const sameName = (a, b) => publisherKey(a) === publisherKey(b) || publisherKey(cleanSeries(a)) === publisherKey(cleanSeries(b));
 export const sellerOf = (name, suppliers) => (name ? suppliers.find(s => (s.owns || []).some(o => sameName(o, name))) || suppliers.find(s => sameHouse(s.name, name)) : null) || null;
 // `was`: its old name, when it changes.
 export const sellerPlan = (name, supplierId, suppliers, was = name) => suppliers.map(s => {

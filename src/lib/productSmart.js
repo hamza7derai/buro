@@ -44,6 +44,9 @@ export function gradeIn(name) {
 
 const SUBJECTS = [
   ['Éducation islamique', ['islamique', 'اسلاميه']],
+  ['Éducation artistique', ['artistique', 'plastiques', 'فنيه']],
+  ['Informatique', ['informatique', 'معلوميات']],
+  ['Philosophie', ['philosophie', 'فلسفه']],
   ['Histoire-Géo', ['histoire', 'geographie', 'اجتماعيات', 'تاريخ', 'جغرافيا']],
   ['SVT', ['svt', 'حياه والارض']],
   ['Physique', ['physique', 'chimie', 'فيزياء']],
@@ -54,7 +57,7 @@ const SUBJECTS = [
   ['Français', ['francais', 'فرنسيه']],
   ['Arabe', ['arabe', 'عربيه']],
 ];
-function subjectIn(name) {
+export function subjectIn(name) {
   const w = wordsOf(name);
   const all = [...w, ...w.map(bare)];
   const text = ` ${w.map(bare).join(' ')} `;
@@ -181,7 +184,7 @@ export function guessProduct(name, products, exceptId) {
 const AR_YEARS = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس'];
 export function seriesOf(base, level, products, books = null) {
   const arabic = /[\u0600-\u06ff]/.test(base);
-  const known = products.filter(p => p.isManuel && seriesWords(p.name).sort().join(' ') === seriesWords(base).sort().join(' '));
+  const known = books ? [] : products.filter(p => p.isManuel && seriesWords(p.name).sort().join(' ') === seriesWords(base).sort().join(' '));
   return (MANUEL_CLASSES[level] || []).map((grade, i) => {
     const short = grade.split(' / ')[0];
     const name = arabic && level === 'Primaire' ? `${base.trim()} ${AR_YEARS[i]} ابتدائي`

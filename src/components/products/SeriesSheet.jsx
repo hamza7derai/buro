@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useProducts } from '../../hooks/useProducts';
 import { MANUEL_CLASSES, MANUEL_MATIERES } from '../../lib/manuelLevels';
 import { guessProduct, newProduct, seriesOf, similarNames, toNumber } from '../../lib/productSmart';
+import { keyOf, seriesName } from '../../lib/series';
 import { formatPrice } from '../../lib/pricing';
 import Sheet from '../caisse/Sheet';
 import { fieldCls, labelCls } from '../caisse/styles';
@@ -19,7 +20,7 @@ export default function SeriesSheet({ start = {}, onClose, onDone }) {
   const { isAdmin } = useAuth();
   const { products, findCode, createProducts } = useProducts();
   const toast = useToast();
-  const [base, setBase] = useState(start.name || '');
+  const [base, setBase] = useState(start.title || '');
   const [level, setLevel] = useState(start.level || 'Primaire');
   const [subject, setSubject] = useState(start.subject || null);
   const [edition, setEdition] = useState(start.publisher || null);
@@ -57,7 +58,7 @@ export default function SeriesSheet({ start = {}, onClose, onDone }) {
         const quantity = r.quantity === '' ? null : parseInt(r.quantity, 10);
         return {
           id: doc(collection(db, 'products')).id, cost: isAdmin ? { basePriceCost: 0 } : null, counted: quantity !== null,
-          data: newProduct({ name: r.name, code: r.code, price: toNumber(r.price), quantity, manuel: true, level, grade: r.grade, subject: theSubject, edition: theEdition.trim(), brand: guess?.brand || '' }),
+          data: { ...(start.key && keyOf(seriesName(r.name)) !== start.key && { series: start.name }), ...newProduct({ name: r.name, code: r.code, price: toNumber(r.price), quantity, manuel: true, level, grade: r.grade, subject: theSubject, edition: theEdition.trim(), brand: guess?.brand || '' }) },
         };
       }));
       toast(`${chosen.length} livre${chosen.length > 1 ? 's' : ''} ajouté${chosen.length > 1 ? 's' : ''}`);

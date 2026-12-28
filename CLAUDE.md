@@ -292,6 +292,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 
 ## Séries (`/admin/series`, admin and manager)
 - A series = the same manuel for several classes. `src/lib/series.js` (pure) reads it in the name (`seriesName()`: without class, level, "Pack", "Fichier de l'élève"...), so nothing is typed. `products.series` only when someone corrected it (`'-'` = in no series).
+- One series = one title and one subject (Sigma PC and Sigma SVT are two). `cleanSeries()` takes out Arabic classes, also badly written ("التاني إبتدائي"), and "Document". Same title with two subjects and no subject in the name: split as "المنير, Maths". Primary and collège of one title stay together. Subjects: `MANUEL_MATIERES`, and the words that say them in `SUBJECTS` (`productSmart.js`).
 - `publisherKey()`: "SMLS" and "SMLS Edition", "DAR ALOUMA" and "Dar Al-ouma" are one house (`sameHouse()` also compares Arabic with French by the consonants, always asked before merging); the page asks which name to keep and writes it everywhere (`manuelInfo.edition`). `knownPublisher()` corrects it when typed.
 - Who sells it: `suppliers.owns` holds publishers and series (`setSeller`, `sellerOf`, `sellerPlan`), admin only. A series goes before its publisher in `ownerOf()`, used by orders and arrivals. A house nobody else sells is given to a general supplier (Al Ilmia).
 - A supplier with the name of the publisher is its seller without choosing it.
