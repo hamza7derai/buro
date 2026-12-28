@@ -412,7 +412,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 ## Back Office Design
 - Blue `#0D47A1`, yellow `#FFC107` (main action, dark text on it), ink `#14213D`, grey text `#52617A`, ground `#F3F6FB`. Font Nunito, heavy weights, large numbers.
 - Every page title ends with the yellow dot of the logo (`<Dot />`), also on the site.
-- The yellow dot moves in three places only: `<Loading />` (three dots, never a "Chargement..." text), the thank you page (`dot-grow`: the dot becomes a ✓), the Commandes badge (`dot-pulse`, until this device opens Commandes). No animation between pages.
+- The yellow dot moves in three places only: loading (`dot-jump`: a real bounce, flat on the ground, then a small second jump; `<Loading />` = three dots, `LoadingSpinner` = the dot of the logo; never a "Chargement..." text), the thank you page (`dot-grow`: the dot becomes a ✓), the Commandes badge (`dot-pulse`, until this device opens Commandes). No animation between pages.
 - Computer: blue side menu. Phone: bottom tabs. Touch targets at least 44px. Short animations only (`press`, `item-rise`, `sheet-up` in `src/index.css`).
 - Done so far: menu, tableau de bord, analyses, commandes, ventes, `/admin/pos` (caisse), `/admin/stock`, `/admin/comptage`, achats, clients, lists, bags, factures, products, histoires, services, login, sauvegarde. Other pages get it when they are rebuilt.
 
