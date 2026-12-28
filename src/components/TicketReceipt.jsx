@@ -1,5 +1,6 @@
 import { formatPrice } from '../lib/pricing';
 import TicketLines from './TicketLines';
+import { TicketFoot, TicketLogo, TicketRow, TicketTotal } from './TicketParts';
 
 function fmtDateTime(d) {
   if (!d) return '—';
@@ -8,12 +9,12 @@ function fmtDateTime(d) {
   const yyyy = d.getFullYear();
   const hh = String(d.getHours()).padStart(2, '0');
   const min = String(d.getMinutes()).padStart(2, '0');
-  return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+  return `${dd}/${mm}/${yyyy}, ${hh}h${min}`;
 }
 
 function paymentLabel(method) {
   if (method === 'cod') return 'Paiement à la livraison';
-  return method || 'Espèce';
+  return !method || method === 'Espèce' ? 'Espèces' : method;
 }
 
 // Compact 80mm thermal-printer ticket (max ~42 chars/line). Printed with
@@ -42,80 +43,53 @@ export default function TicketReceipt({
   const isCash = paymentMethod === 'Espèce';
 
   return (
-    <div className="ticket-receipt w-[300px] mx-auto bg-white border border-dashed border-gray-300 rounded-lg p-2 text-[13px] font-bold leading-[1.35] text-[#1a1a2e]">
-      {/* Desk: big, to tell apart tickets printed at the same time */}
-      {(desk || copy) && (
-        <div className="flex items-center justify-between mb-1">
-          <span className="text-[18px] font-black">{copy}</span>
-          {desk && <span aria-label={`Poste ${desk}`} className="text-[34px] leading-none font-black border-2 border-[#1a1a2e] rounded px-2 py-0.5">{desk}</span>}
+    <div className="ticket-receipt">
+      <div className="ticket-head">
+        <div>
+          <TicketLogo />
+          <div>Librairie Younasser SARL</div>
         </div>
-      )}
-
-      {/* Header */}
-      <div className="text-center">
-        <div className="text-[19px] font-black">younasser.</div>
-        <div className="text-[13px]">Librairie Younasser SARL</div>
+        {/* Desk: big, to tell apart tickets printed at the same time */}
+        {desk && <span aria-label={`Poste ${desk}`} className="ticket-desk">{desk}</span>}
       </div>
 
-      {/* Info */}
-      <div className="flex flex-wrap justify-between gap-x-2 mt-1">
-        <span>N° {ticketNumber || '—'}</span>
-        <span>{fmtDateTime(date)}</span>
+      <div className="ticket-info">
+        {copy && <div className="ticket-copy">{copy}</div>}
+        <div className="ticket-row"><b>N° {ticketNumber || '—'}</b><span>{fmtDateTime(date)}</span></div>
+        {clientName && !/^client comptoir$/i.test(clientName) && <div className="ticket-client"><bdi>{clientName}</bdi></div>}
+        {isOnline && clientPhone && <div>{clientPhone}</div>}
+        {isOnline && clientAddress && <div className="break-words"><bdi>{clientAddress}</bdi></div>}
       </div>
-      <div>Client: {clientName || 'CLIENT COMPTOIR'}</div>
-      {isOnline && clientPhone && <div>Tél: {clientPhone}</div>}
-      {isOnline && clientAddress && <div className="break-words">Adresse: {clientAddress}</div>}
 
-      {/* Items — full names: unpaid bons are counted by hand from them */}
-      <div className="my-1">
-        <TicketLines lines={items.map(i => ({
-          qty: i.qty, label: i.kindLabel, name: i.name + (i.variantLabel ? ` — ${i.variantLabel}` : ''),
-          price: i.unitPrice, total: i.totalPrice ?? i.unitPrice * i.qty,
-        }))} />
-      </div>
+      {/* Full names: unpaid bons are counted by hand from them */}
+      <TicketLines lines={items.map(i => ({
+        qty: i.qty, label: i.kindLabel, name: i.name + (i.variantLabel ? ` — ${i.variantLabel}` : ''),
+        price: i.unitPrice, total: i.totalPrice ?? i.unitPrice * i.qty,
+      }))} />
 
       <div className="ticket-sum">
-      {/* Totals */}
-      {(isOnline || discountAmount > 0) && <div className="flex justify-between">
-        <span>Sous-total:</span><span>{formatPrice(subtotal)}</span>
-      </div>}
-      {isOnline && (
-        <div className="flex justify-between">
-          <span>Livraison:</span><span>{deliveryFee ? formatPrice(deliveryFee) : 'Gratuite'}</span>
-        </div>
-      )}
-      {discountAmount > 0 && (
-        <div className="flex justify-between">
-          <span>Remise:</span><span>-{formatPrice(discountAmount)}</span>
-        </div>
-      )}
-      <div className="flex justify-between text-[17px] font-black">
-        <span>TOTAL:</span><span>{formatPrice(total)}</span>
+        {(isOnline || discountAmount > 0) && <TicketRow a="Sous-total" b={formatPrice(subtotal)} />}
+        {isOnline && <TicketRow a="Livraison" b={deliveryFee ? formatPrice(deliveryFee) : 'Gratuite'} />}
+        {discountAmount > 0 && <TicketRow a="Remise" b={`-${formatPrice(discountAmount)}`} />}
+        {dueAmount !== 0 ? (
+          <>
+            <TicketRow a="Total" b={formatPrice(total)} />
+            {paidAmount > 0 && <TicketRow a="Payé" b={formatPrice(paidAmount)} />}
+            <TicketTotal a={dueAmount > 0 ? 'RESTE' : 'AVOIR'} value={Math.abs(dueAmount)} />
+          </>
+        ) : <TicketTotal a="TOTAL" value={total} />}
+        {!isOnline && isCash && dueAmount === 0 && total < 0 && <TicketRow a="Remboursé" b={formatPrice(-total)} />}
+        {!isOnline && isCash && dueAmount === 0 && total >= 0 && amountReceived != null && (
+          <>
+            <TicketRow a="Espèces" b={formatPrice(amountReceived)} />
+            {change > 0 && <TicketRow a="Rendu" b={formatPrice(change)} />}
+          </>
+        )}
+        {!isOnline && !isCash && <TicketRow a="Paiement" b={paymentLabel(paymentMethod)} />}
       </div>
 
-      {/* Payment */}
-      {dueAmount !== 0 && (
-        <div className="mt-1 border-2 border-[#1a1a2e] px-1.5 py-1 text-[16px] font-black">
-          {paidAmount > 0 && <div className="flex justify-between"><span>PAYÉ:</span><span>{formatPrice(paidAmount)}</span></div>}
-          <div className="flex justify-between"><span>{dueAmount > 0 ? 'RESTE:' : 'AVOIR:'}</span><span>{formatPrice(Math.abs(dueAmount))}</span></div>
-        </div>
-      )}
-      {!isOnline && isCash && dueAmount === 0 && total < 0 && <div className="mt-0.5">Remboursé: {formatPrice(-total)}</div>}
-      {!isOnline && isCash && dueAmount === 0 && total >= 0 && amountReceived != null && (
-        <div className="mt-0.5">
-          Espèce: {formatPrice(amountReceived)} | Rendu: {formatPrice(change ?? 0)}
-        </div>
-      )}
-      {!isOnline && !isCash && (
-        <div className="mt-0.5">Paiement: {paymentLabel(paymentMethod)}</div>
-      )}
-
-      </div>
-
-      {/* Footer */}
-      {!isOnline && <div dir="rtl" className="text-[12px] text-center leading-tight mt-1.5">المقررات والأدوات المدرسية تباع بطلب من الزبون ولا نقبل تغييرها إلا خلال أجل 48 ساعة كحد أقصى مع الإدلاء بالوصل</div>}
-      <div className="text-center mt-1 font-semibold">Merci!</div>
-      <div className="text-center text-[13px]">younasser.ma | 07 06 44 75 25</div>
+      {!isOnline && <div dir="rtl" lang="ar" className="ticket-note">المقررات والأدوات المدرسية تباع بطلب من الزبون ولا نقبل تغييرها إلا خلال أجل 48 ساعة كحد أقصى مع الإدلاء بالوصل</div>}
+      <TicketFoot thanks />
     </div>
   );
 }

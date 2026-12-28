@@ -3,6 +3,7 @@ import { isHome, moneyNow, nameOf, nowOf, orderCode, priceOf, restOf } from '../
 import { formatPrice } from '../../lib/pricing';
 import { printNodes, printTickets } from '../../lib/printTickets';
 import TicketLines from '../TicketLines';
+import { TicketFoot, TicketRow, TicketTotal } from '../TicketParts';
 
 const Head = ({ order }) => (
   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
@@ -14,7 +15,6 @@ const Head = ({ order }) => (
     </div>
   </div>
 );
-const Pair = ({ a, b, big }) => <div style={{ display: 'flex', justifyContent: 'space-between', ...(big && { fontSize: 19, fontWeight: 900 }) }}><span>{a}</span><span>{b}</span></div>;
 
 // The paper a helper takes to the shelves: one box to tick per article, books
 // first, then shelf by shelf.
@@ -61,12 +61,12 @@ function BoxTicket({ order }) {
         </div>
       )}
       <div className="ticket-sum">
-        {m.discount > 0 && <Pair a="REMISE" b={`-${formatPrice(m.discount)}`} />}
-        {m.fee > 0 && <Pair a="LIVRAISON" b={formatPrice(m.fee)} />}
-        <Pair big a={waiting ? 'MAINTENANT' : 'À PAYER'} b={formatPrice(m.due)} />
-        {waiting > 0 && <Pair a={`PLUS TARD${m.fee ? ' + LIVRAISON' : ''}`} b={formatPrice(waiting + m.fee)} />}
+        {m.discount > 0 && <TicketRow a="REMISE" b={`-${formatPrice(m.discount)}`} />}
+        {m.fee > 0 && <TicketRow a="LIVRAISON" b={formatPrice(m.fee)} />}
+        <TicketTotal a={waiting ? 'MAINTENANT' : 'À PAYER'} value={m.due} />
+        {waiting > 0 && <TicketRow a={`PLUS TARD${m.fee ? ' + LIVRAISON' : ''}`} b={formatPrice(waiting + m.fee)} />}
       </div>
-      <div style={{ textAlign: 'center', fontSize: 13, marginTop: 4 }}>younasser.ma | 07 06 44 75 25</div>
+      <TicketFoot />
     </div>
   );
 }

@@ -318,6 +318,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Sale number: desk-day-sequence (`2-251226-014`), one sequence per desk, so it works without internet.
 - Lines have a `kind`: `sale`, `return` (client gives back) or `brought` (a shop owner supplies it). The last two are saved with a negative quantity.
 - Unpaid bons ("Sur le compte") need a registered client: `paymentStatus` (paid / partial / unpaid), `paidAmount`, `dueAmount` (negative = in the client's favor). They print twice: CLIENT and MAGASIN.
+- Tickets share `TicketParts.jsx` (logo, amount that matters in white on a black band, contact) on all the thermal papers. The client's name shows only when there is one.
 - Tickets are printed with `printTickets()`, one page each so the printer cuts. Print full product names, one row per article (`TicketLines`: narrow font, bundled).
 - Cash only. Discounts: admin and manager, not cashier.
 - A price can be changed for one line of one sale (`PriceSheet`, `editLine`): products by admin and manager, services by everyone. `saleItems.priceTyped`, and `regularPrice` = the normal price when lowered (shown like a promo). The product never changes.

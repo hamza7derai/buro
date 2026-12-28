@@ -3,8 +3,8 @@ import { shortGrade } from '../../lib/schoolLists';
 import { formatPrice } from '../../lib/pricing';
 import { printNodes } from '../../lib/printTickets';
 import TicketLines from '../TicketLines';
+import { TicketRow, TicketTotal } from '../TicketParts';
 
-const Pair = ({ a, b, big }) => <div style={{ display: 'flex', justifyContent: 'space-between', ...(big && { fontSize: 19, fontWeight: 900 }) }}><span>{a}</span><span>{b}</span></div>;
 const rowOf = (l, qty, name = l.name) => ({ qty, name, label: l.oldPrice > l.unitPrice ? 'PROMO' : '', price: l.unitPrice, total: qty * l.unitPrice, unknown: !l.unitPrice });
 
 // Clipped to the paper list: what is in the bag, the total, what is missing.
@@ -34,9 +34,9 @@ function TotalTicket({ bag, nameOf }) {
       )}
       <div className="ticket-sum">
         {unpriced > 0 && <div style={{ fontWeight: 900 }}>{unpriced} article{unpriced > 1 ? 's' : ''} sans prix, à ajouter au total</div>}
-        <Pair a={missing.length ? 'TOTAL AVEC MANQUE' : 'TOTAL'} b={formatPrice(total)} />
-        <Pair a="AVANCE" b={formatPrice(bag.paid || 0)} />
-        <Pair big a={total - (bag.paid || 0) < 0 ? 'À RENDRE' : 'RESTE'} b={formatPrice(Math.abs(total - (bag.paid || 0)))} />
+        <TicketRow a={missing.length ? 'TOTAL AVEC MANQUE' : 'TOTAL'} b={formatPrice(total)} />
+        <TicketRow a="AVANCE" b={formatPrice(bag.paid || 0)} />
+        <TicketTotal a={total - (bag.paid || 0) < 0 ? 'À RENDRE' : 'RESTE'} value={Math.abs(total - (bag.paid || 0))} />
       </div>
     </div>
   );
