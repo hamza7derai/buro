@@ -99,40 +99,49 @@ body {
     overflow: hidden;
     break-after: page;
     font-family: 'Nunito', 'Noto Sans Arabic', Tahoma, Arial, sans-serif;
-    font-size: 13px;
-    line-height: 1.35;
+    font-size: 14px;
+    line-height: 1.4;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    color: #000;
+    color: #14213D;
     background: #fff;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
   .facture:last-child { break-after: auto; }
   .facture b { font-weight: 800; }
-  .facture header { display: flex; justify-content: space-between; align-items: center; gap: 10mm; height: 24mm; border-bottom: 1.5px solid #000; padding-bottom: 4mm; }
-  .facture-logo { font-size: 32px; font-weight: 900; line-height: 1.1; color: #0D47A1; }
-  .facture-arabic { font-size: 17px; font-weight: 700; text-align: left; }
-  .facture-company { text-align: right; max-width: 108mm; }
-  .facture-company b { display: block; font-size: 19px; font-weight: 900; }
-  .facture-company span { font-size: 11.5px; }
-  .facture-top { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; margin: 5mm 0; }
-  .facture-box { border: 1px solid #000; border-radius: 2mm; padding: 3mm 4mm; min-height: 27mm; max-height: 34mm; overflow: hidden; }
-  .facture-box h1 { font-size: 20px; font-weight: 900; margin-bottom: 1.5mm; white-space: nowrap; }
-  .facture-box p { margin: 0 0 1mm; }
+  .facture p { margin: 0; }
+  .facture small { display: block; font-size: 13px; color: #43506A; }
+  .facture .dot { display: inline-block; width: .2em; height: .2em; margin-left: .05em; border-radius: 50%; background: #FFC107; }
+  .facture header { display: flex; justify-content: space-between; align-items: flex-start; height: 27mm; border-bottom: 3px solid #0D47A1; }
+  .facture-logo { font-size: 50px; font-weight: 900; line-height: 1; letter-spacing: -.025em; color: #0D47A1; margin-bottom: 9px; }
+  .facture-title { text-align: right; }
+  .facture-title h1 { font-size: 34px; font-weight: 900; line-height: 1; margin: 0 0 9px; }
+  .facture-title p { font-size: 18px; font-weight: 800; color: #0D47A1; }
+  .facture-top { display: grid; grid-template-columns: 1fr 42mm 42mm; column-gap: 0; min-height: 21mm; max-height: 31mm; overflow: hidden; margin: 5mm 0 4mm; }
+  .facture-top > div:first-child { padding-right: 9mm; }
+  .facture-top b { font-size: 17px; }
+  .facture-top .facture-client { display: block; font-size: 20px; font-weight: 900; line-height: 1.25; }
   .facture table { border-collapse: collapse; width: 100%; }
-  .facture th, .facture td { border: 1px solid #000; padding: 1.1mm 2.5mm; text-align: right; white-space: nowrap; }
-  .facture th { background: #E8EEF8; font-weight: 800; text-align: center; }
-  .facture-lines td:first-child { width: 100%; text-align: start; white-space: normal; overflow-wrap: anywhere; }
-  .facture-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; align-items: start; margin-top: 5mm; }
-  .facture-totals td:first-child { text-align: left; }
-  .facture-pay td { background: #E8EEF8; font-weight: 900; font-size: 15px; }
-  .facture-words { margin-top: 6mm; }
-  .facture-words b { display: block; margin-top: 1.5mm; font-size: 14px; }
+  .facture th, .facture td { padding: 6px 12px; text-align: right; white-space: nowrap; }
+  .facture th { color: #0D47A1; font-weight: 800; border-bottom: 2px solid #0D47A1; }
+  .facture td { border-bottom: 1px solid #C6D1E2; }
+  .facture th:first-child, .facture td:first-child { padding-left: 0; }
+  .facture th:last-child, .facture td:last-child { padding-right: 0; }
+  .facture th:first-child { text-align: left; }
+  .facture td:first-child { width: 100%; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+  .facture-end { display: grid; grid-template-columns: 1fr 84mm; gap: 9mm; align-items: start; margin-top: 5mm; }
+  .facture-words { color: #43506A; }
+  .facture-words b { display: block; margin-top: 3px; font-size: 15.5px; line-height: 1.35; color: #14213D; }
+  .facture-stamp { margin-top: 4mm; height: 31mm; border: 1.5px dashed #8496B5; border-radius: 12px; padding: 9px 14px; color: #43506A; }
+  .facture-totals p { display: flex; justify-content: space-between; padding: 4px 0 4px 14px; }
+  .facture-totals .facture-pay { align-items: center; margin-top: 7px; padding: 12px 14px; border-radius: 12px; background: #0D47A1; color: #fff; font-size: 17px; font-weight: 800; white-space: nowrap; }
+  .facture-pay b { font-size: 23px; font-weight: 900; }
   .facture-mark { position: absolute; top: 45%; left: 0; right: 0; text-align: center; font-size: 100px; font-weight: 900; color: rgb(0 0 0 / 12%); transform: rotate(-28deg); }
-  .facture footer { position: absolute; left: 14mm; right: 14mm; bottom: 9mm; text-align: center; font-size: 12px; font-weight: 700; }
-  .facture footer div { text-align: right; padding-bottom: 1mm; border-bottom: 1.5px solid #000; margin-bottom: 2mm; }
-  .facture footer p { margin: 0; }
+  .facture footer { position: absolute; left: 14mm; right: 14mm; bottom: 8mm; border-top: 1px solid #C6D1E2; padding-top: 3mm; font-size: 12px; line-height: 1.5; }
+  .facture-foot { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 5mm; }
+  .facture-foot b { display: block; color: #0D47A1; }
+  .facture footer > p { text-align: right; color: #43506A; }
 }
 
 /* Shop: prices use the font of the page, same width digits */

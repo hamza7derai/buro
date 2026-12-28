@@ -1,13 +1,11 @@
 import { groupItems } from './accounts';
 
 export const COMPANY = {
-  name: 'LIBRAIRIE YOUNASSER SARL AU',
-  arabic: 'مكتبة النصر مراكش',
-  activity: 'Librairie - Papeterie - Fourniture de bureau - Matériel informatique - Impression numérique',
-  address: 'Magaz N°1, N°40, Quartier Industriel Syba, Marrakech',
-  phones: '06 66 86 90 23 / 08 08 68 18 63',
-  email: 'contact@younasser.ma',
-  legal: 'ICE : 002948838000041 - IF : 50855999 - R.C : 120433 - Patente : 45201203 - CNSS : 2935521',
+  name: 'Librairie Younasser SARL AU',
+  slogan: "Tout pour l'école et le bureau",
+  address: ['Magaz N°1, N°40, Quartier', 'Industriel Syba, Marrakech'],
+  contact: ['06 66 86 90 23 / 08 08 68 18 63', 'contact@younasser.ma', 'younasser.ma'],
+  legal: ['ICE 002948838000041, IF 50855999', 'RC 120433, Patente 45201203', 'CNSS 2935521'],
 };
 
 export const CASH_LIMIT = 5000;
@@ -99,16 +97,18 @@ export function amountInWords(amount) {
 
 // Cuts the lines into A4 pages. Heights are in mm, a little above the real ones.
 const PAGE_ROOM = 182;
-const TOTALS_ROOM = 76;
-const rowHeight = l => 7.4 + 4.8 * (Math.ceil(l.name.length / 42) - 1);
+const TOTALS_ROOM = 63;
+// About how wide a name prints, in px: the column holds 405.
+const widthOf = s => [...s].reduce((w, c) => w + (c === ' ' ? 3.7 : /[A-ZÀ-Ý]/.test(c) ? 9.1 : 7.6), 0);
+const rowHeight = l => 8.8 + 5.2 * (Math.ceil(widthOf(l.name) / 405) - 1);
 
 export function invoicePages(invoice) {
-  const totals = TOTALS_ROOM + Math.max(0, invoice.taxes.length - 1) * 6 + (invoice.discount ? 6 : 0);
+  const totals = TOTALS_ROOM + (Math.max(0, invoice.taxes.length - 1) + (invoice.discount ? 1 : 0)) * 7.3;
   const pages = [[]];
-  let used = 0;
+  let used = 10; // the row of titles
   invoice.lines.forEach(l => {
     const h = rowHeight(l);
-    if (used + h > PAGE_ROOM) { pages.push([]); used = 0; }
+    if (used + h > PAGE_ROOM) { pages.push([]); used = 10; }
     pages.at(-1).push(l);
     used += h;
   });
