@@ -40,17 +40,18 @@ export function useDay() {
 
 // The articles of these sales, read only when asked and once per sale.
 const kept = new Map();
+const keyOf = s => `${s.id}/${s.edits?.length || 0}`; // changed since: read again
 export function useSaleItems(sales, on) {
   const [, setCount] = useState(0);
-  const missing = useMemo(() => (on ? sales.filter(s => !kept.has(s.id)).map(s => s.id) : []), [sales, on]);
+  const missing = useMemo(() => (on ? sales.filter(s => !kept.has(keyOf(s))) : []), [sales, on]);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!missing.length) return;
     let live = true;
-    Promise.all(missing.map(async id => kept.set(id, (await getDocs(collection(db, 'sales', id, 'saleItems'))).docs.map(d => d.data()))))
+    Promise.all(missing.map(async s => kept.set(keyOf(s), (await getDocs(collection(db, 'sales', s.id, 'saleItems'))).docs.map(d => d.data()))))
       .then(() => { if (live) { setFailed(false); setCount(n => n + 1); } }, err => { console.error(err); if (live) setFailed(true); });
     return () => { live = false; };
   }, [missing]);
-  const ready = on && sales.every(s => kept.has(s.id));
-  return { ready, failed, items: ready ? Object.fromEntries(sales.map(s => [s.id, kept.get(s.id)])) : {} };
+  const ready = on && sales.every(s => kept.has(keyOf(s)));
+  return { ready, failed, items: ready ? Object.fromEntries(sales.map(s => [s.id, kept.get(keyOf(s))])) : {} };
 }

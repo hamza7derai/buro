@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { collection, deleteDoc, doc, getDocs, increment, limit, onSnapshot, orderBy, query, serverTimestamp, Timestamp, where, writeBatch } from 'firebase/firestore';
-import { ChevronLeft, ChevronRight, FileText, Printer, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileText, Pencil, Printer, Search } from 'lucide-react';
 import { db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { signOf } from '../context/POSCartContext';
@@ -15,7 +15,9 @@ import { useBagActions } from '../hooks/useBags';
 import { useClients } from '../hooks/useClients';
 import { useMyDoc } from '../hooks/useMyDoc';
 import { useProducts } from '../hooks/useProducts';
+import { useServices } from '../hooks/useServices';
 import { flat } from '../lib/codes';
+import { editBlock, toCart } from '../lib/editSale';
 import { formatPrice } from '../lib/pricing';
 import { printBon } from '../components/invoices/printInvoice';
 import { printTickets, saleCopies } from '../lib/printTickets';
@@ -47,6 +49,8 @@ function SaleSheet({ sale, onClose, onInvoice }) {
   const { isAdmin, isManager } = useAuth();
   const { products, moveStock } = useProducts();
   const { clients } = useClients();
+  const { services } = useServices();
+  const navigate = useNavigate();
   const { saleErased } = useBagActions();
   const toast = useToast();
   const [items, setItems] = useState(null);
@@ -67,6 +71,18 @@ function SaleSheet({ sale, onClose, onInvoice }) {
     subtotal: sale.subtotal, discountAmount: off, total: sale.total, paymentMethod: sale.paymentMethod,
   });
   const print = () => printTickets(saleCopies(ticket()));
+
+  // Opens the sale again in the caisse.
+  function edit() {
+    const why = editBlock(sale);
+    if (why) { toast(why, 'error', { label: 'Compris', run: () => {} }); return; }
+    const plainItems = items.map(i => ({ ...i, ref: undefined }));
+    navigate('/admin/pos', { state: { editSale: JSON.parse(JSON.stringify({
+      editing: { sale, items: plainItems }, cart: toCart(plainItems, products, services),
+      clientId: sale.clientId, clientName: sale.clientName, clientPhone: sale.clientPhone || '', clientICE: sale.clientICE || '', clientType: sale.clientType || 'retail',
+      remiseGlobalDH: sale.discountAmount || 0,
+    })) } });
+  }
 
   // Puts the items back in stock and takes the sale off the client's total.
   async function undo(erase) {
@@ -117,9 +133,11 @@ function SaleSheet({ sale, onClose, onInvoice }) {
         <button disabled={!items} onClick={print} className={soft}><Printer size={19} /> Ticket</button>
         {!refunded && <button disabled={!items} onClick={() => printBon(ticket(), clients.find(c => c.id === sale.clientId))} className={soft}><Printer size={19} /> Bon A4</button>}
         {sale.invoiceNumber ? <Link to="/admin/factures" className={soft}><FileText size={19} /> {sale.invoiceNumber}</Link> : isManager && !refunded && sale.total > 0 && <button onClick={() => onInvoice(sale)} className={soft}><FileText size={19} /> Facture</button>}
+        {isAdmin && !refunded && !FROM[sale.source] && <button disabled={!items} onClick={edit} className={soft}><Pencil size={19} /> Modifier</button>}
         {sale.orderId && <Link to={`/admin/commandes/${sale.orderId}`} className={soft}>Voir la commande</Link>}
         {sale.bagId && <Link to={`/admin/preparations/${sale.bagId}`} className={soft}>Voir le sac</Link>}
       </div>
+      {sale.edits?.length > 0 && <p className="text-[15px] font-bold text-[#52617A]">{sale.edits.map(e => <span key={`${e.at.seconds}${e.at.nanoseconds}`} className="block">Modifiée le {new Date(e.at.seconds * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} par {e.by} : {formatPrice(e.from)}, puis {formatPrice(e.to)}</span>)}</p>}
       {isAdmin && <div className="flex flex-wrap justify-between gap-2">{!refunded && <button disabled={busy || !items} onClick={() => undo(false)} className="press min-h-11 text-[16px] font-extrabold text-[#B3261E] disabled:opacity-50">Rembourser</button>}<button disabled={busy || !items} onClick={() => undo(true)} className="press min-h-11 text-[16px] font-extrabold text-[#B3261E] disabled:opacity-50">Effacer</button></div>}
     </Sheet>
   );

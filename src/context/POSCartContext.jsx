@@ -37,12 +37,15 @@ export function POSCartProvider({ children }) {
   const [payType, setPayType] = useState(saved?.payType || 'Espèce');
   const [remiseGlobalDH, setRemiseGlobalDH] = useState(saved?.remiseGlobalDH || 0);
   const [montantRecu, setMontantRecu] = useState(saved?.montantRecu || '');
+  // A sale already made, opened again: { sale, items }. It stays with the cart,
+  // so leaving the page never turns it into a second sale.
+  const [editing, setEditing] = useState(saved?.editing || null);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      cart, selectedClient, payType, remiseGlobalDH, montantRecu,
+      cart, selectedClient, payType, remiseGlobalDH, montantRecu, editing,
     }));
-  }, [cart, selectedClient, payType, remiseGlobalDH, montantRecu]);
+  }, [cart, selectedClient, payType, remiseGlobalDH, montantRecu, editing]);
 
   function addToCart(item) {
     setCart(prev => {
@@ -108,6 +111,7 @@ export function POSCartProvider({ children }) {
 
   function clearCart() {
     setCart([]);
+    setEditing(null);
     setSelectedClient(null);
     setRemiseGlobalDH(0);
     setMontantRecu('');
@@ -116,6 +120,7 @@ export function POSCartProvider({ children }) {
 
   // Load a saved/suspended draft into the cart
   function loadDraft(draft) {
+    setEditing(draft.editing || null);
     setCart(draft.cart || []);
     setSelectedClient(draft.clientId ? {
       id: draft.clientId,
@@ -130,7 +135,7 @@ export function POSCartProvider({ children }) {
   }
 
   const value = {
-    cart, selectedClient, payType, remiseGlobalDH, montantRecu,
+    cart, selectedClient, payType, remiseGlobalDH, montantRecu, editing,
     setSelectedClient, setPayType, setRemiseGlobalDH, setMontantRecu,
     addToCart, removeItem, changeQty, setQty, setKind, editLine, setItemRemise, clearCart, loadDraft,
   };

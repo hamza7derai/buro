@@ -322,6 +322,10 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Tickets are printed with `printTickets()`, one page each so the printer cuts. Print full product names, one row per article (`TicketLines`: narrow font, bundled).
 - Cash only. Discounts: admin and manager, not cashier.
 - A price can be changed for one line of one sale (`PriceSheet`, `editLine`): products by admin and manager, services by everyone. `saleItems.priceTyped`, and `regularPrice` = the normal price when lowered (shown like a promo). The product never changes.
+- "Modifier" in Ventes (admin) opens a sale of the caisse again: `src/lib/editSale.js` (pure: who can be changed, the money, the stock difference), `useSaleEdit` saves in one transaction. Same number, same time, `sales.edits` keeps who, when, before and after. Paid sale: only the same day, the difference is given or asked now. Bon on an account: any day, only `dueAmount` moves. An earlier paid sale takes a "Retour", so the drawer of today stays right. Not with a facture, nor for bags and online orders.
+- While changing, `editing` lives with the cart (`POSCartContext`): never save such a cart as a new sale.
+- "Chercher" (`FindProduct`): name, price ("250" or "200-300"), several at once with the boxes; one tap on the name still adds one.
+- A scan made while the cursor is in a quantity adds the article (`leaveQty`).
 - No internet: Firestore keeps writes on the computer (`commitSale`), and `public/sw.js` opens the app. Never `await` a plain write in the caisse: it only answers once online.
 
 ## Horaires (`/admin/horaires`, admin only)

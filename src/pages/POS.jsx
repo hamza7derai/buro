@@ -7,10 +7,12 @@ import { useAuth } from '../context/AuthContext';
 import { usePOSCart, lineKey, signOf } from '../context/POSCartContext';
 import { useProducts } from '../hooks/useProducts';
 import { useServices } from '../hooks/useServices';
+import { useSaleEdit } from '../hooks/useSaleEdit';
 import { useStories } from '../hooks/useStories';
 import { useToast } from '../components/Toast';
 import BarcodeIcon from '../components/BarcodeIcon';
 import { BooksDrawing } from '../components/Drawings';
+import FindProduct, { Price } from '../components/caisse/FindProduct';
 import ClientPicker from '../components/caisse/ClientPicker';
 import PriceSheet from '../components/caisse/PriceSheet';
 import StoryPicker from '../components/caisse/StoryPicker';
@@ -19,6 +21,7 @@ import PromoTag from '../components/PromoTag';
 import InvoiceSheet from '../components/invoices/InvoiceSheet';
 import { fieldCls, labelCls } from '../components/caisse/styles';
 import { numberKey } from '../lib/bags';
+import { moneyOf, onAccount as isAccount, paidLater } from '../lib/editSale';
 import { beep } from '../lib/beep';
 import { searchProducts } from '../lib/codes';
 import { DESKS, commitSale, getDesk, nextTicketNumber, saveDesk } from '../lib/desk';
@@ -27,7 +30,7 @@ import { printTickets, saleCopies } from '../lib/printTickets';
 import { formatPrice, getPrice } from '../lib/pricing';
 import { currentSchoolYear } from '../lib/schoolLists';
 import { findService, tierPrice } from '../lib/services';
-import { findSeries, packName, packOf, searchSeries, titlesOf } from '../lib/stories';
+import { findSeries, packName, packOf, titlesOf } from '../lib/stories';
 import { isCounted, variantStock } from '../lib/stock';
 import { KIND_LABELS, toStockLines } from '../lib/stockMoves';
 import Loading from '../components/Loading';
@@ -43,52 +46,12 @@ function DeskChoice({ onPick }) {
     <div className="h-full bg-[#F3F6FB] text-[#14213D] grid place-items-center p-6">
       <div className="text-center flex flex-col items-center gap-5">
         <h1 className="text-[28px] font-black leading-tight">Quel est le numéro de cet ordinateur ?</h1>
-        <p className="text-[17px] font-semibold text-[#52617A] max-w-[420px]">Il sera imprimé en grand sur ses tickets. Chaque ordinateur doit avoir un numéro différent.</p>
+        <p className="text-[17px] font-semibold text-[#52617A] max-w-[420px]">Le numéro de ses tickets commence par lui. Chaque ordinateur doit avoir un numéro différent.</p>
         <div className="flex gap-3">
           {DESKS.map(n => <button key={n} onClick={() => onPick(n)} className="press w-24 h-24 rounded-2xl bg-[#0D47A1] text-white text-[44px] font-black">{n}</button>)}
         </div>
       </div>
     </div>
-  );
-}
-
-const Price = ({ price, oldPrice }) => (oldPrice ? <PromoTag price={price} oldPrice={oldPrice} /> : <span className="text-[17px] font-black tabular-nums shrink-0">{formatPrice(price)}</span>);
-
-function FindProduct({ initial, services, series, onPick, onService, onSeries, onClose }) {
-  const { products } = useProducts();
-  const [q, setQ] = useState(initial);
-  const found = useMemo(() => searchProducts(q, products).slice(0, 40), [q, products]);
-  const flat = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const jobs = q.trim() ? services.filter(s => flat(`${s.name} ${s.code || ''}`).includes(flat(q.trim()))) : [];
-  const sets = searchSeries(series, q);
-  return (
-    <Sheet title="Chercher un article" onClose={onClose} wide>
-      <input autoFocus value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { if (jobs.length) onService(jobs[0]); else if (sets.length) onSeries(sets[0]); else if (found.length) onPick(found[0]); } }} placeholder="Nom, marque ou code" aria-label="Chercher un article" className={fieldCls} />
-      <div className="flex flex-col gap-2 h-[52vh] overflow-y-auto">
-        {jobs.map(s => (
-          <button key={s.id} onClick={() => onService(s)} className="press shrink-0 rounded-xl bg-[#EAF0FA] px-4 py-2.5 flex items-center gap-4 text-left">
-            <span className="flex-1 min-w-0"><span className="block text-[17px] font-extrabold leading-tight">{s.name}</span><span className="block text-[14px] font-bold text-[#52617A]">{['Service', s.code].filter(Boolean).join(' · ')}</span></span>
-            <Price price={tierPrice(s.tiers, 1)} />
-          </button>
-        ))}
-        {sets.map(s => (
-          <button key={s.id} onClick={() => onSeries(s)} className="press shrink-0 rounded-xl bg-[#EAF0FA] px-4 py-2.5 flex items-center gap-4 text-left">
-            <span className="flex-1 min-w-0"><span className="block text-[17px] font-extrabold leading-tight"><bdi>{s.name}</bdi></span><span className="block text-[14px] font-bold text-[#52617A]">Collection, choisir le titre</span></span>
-            <Price price={s.price} />
-          </button>
-        ))}
-        {found.map(p => (
-          <button key={p.id} onClick={() => onPick(p)} className="press shrink-0 rounded-xl bg-[#F3F6FB] px-4 py-2.5 flex items-center gap-4 text-left">
-            <span className="flex-1 min-w-0">
-              <span className="block text-[17px] font-extrabold leading-tight">{p.name}</span>
-              <span className="block text-[14px] font-bold text-[#52617A]">{[p.codes?.[0] || p.barcode, isCounted(p) ? `${p.totalStock ?? 0} en stock` : 'à compter'].filter(Boolean).join(' · ')}</span>
-            </span>
-            <Price {...getPrice(p)} />
-          </button>
-        ))}
-        {!found.length && !jobs.length && !sets.length && <p className="text-[16px] font-bold text-[#52617A] py-4">Aucun article trouvé.</p>}
-      </div>
-    </Sheet>
   );
 }
 
@@ -108,14 +71,23 @@ function ChooseVariant({ product, variants, onPick, onClose }) {
   );
 }
 
+// What a changed sale means for the client, now.
+function EditMoney({ money, account }) {
+  const due = money.fields.dueAmount;
+  const [text, value, bg] = account ? [due < 0 ? 'Avoir du client' : 'Reste à payer', Math.abs(due), 'bg-[#FFF6DA]']
+    : money.cash > 0 ? ['À demander au client', money.cash, 'bg-[#DCF3E3]'] : money.cash < 0 ? ['À rendre au client', -money.cash, 'bg-[#FFF6DA]'] : ['Rien à payer ni à rendre', null, 'bg-[#F3F6FB]'];
+  return <div className={`rounded-xl px-4 py-3.5 flex flex-wrap justify-between items-baseline gap-x-3 font-extrabold ${bg}`}><span className="text-[16px]">{text}</span>{value !== null && <span className="text-[24px] tabular-nums whitespace-nowrap">{plain(value)} DH</span>}</div>;
+}
+
 export default function POS() {
   const { products, fetchVariants, variantBarcodeIndex, moveStock, findCode } = useProducts();
   const { user, userData, isManager } = useAuth();
+  const saveEdit = useSaleEdit();
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const {
-    cart, selectedClient, remiseGlobalDH, montantRecu, setSelectedClient, setRemiseGlobalDH, setMontantRecu,
+    cart, selectedClient, remiseGlobalDH, montantRecu, editing, setSelectedClient, setRemiseGlobalDH, setMontantRecu,
     addToCart, removeItem, changeQty, setQty, setKind, editLine, clearCart, loadDraft,
   } = usePOSCart();
 
@@ -139,6 +111,7 @@ export default function POS() {
   const inputRef = useRef(null);
   const lastLineRef = useRef(null);
   const listRef = useRef(null);
+  const qtyRef = useRef({ before: 0, keys: '' }); // what is typed in a quantity
   const lastCharRef = useRef(0); // when the last character was typed, to recognize a scanner
 
   const focusCode = useCallback(() => setTimeout(() => inputRef.current?.focus(), 0), []);
@@ -162,6 +135,15 @@ export default function POS() {
     navigate('.', { replace: true, state: {} });
   }, [location.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // "Modifier" from the Ventes page
+  useEffect(() => {
+    const draft = location.state?.editSale;
+    if (!draft) return;
+    navigate('.', { replace: true, state: {} });
+    if (cart.length) { toast(editing ? `Terminez d'abord la vente ${editing.sale.saleNumber}` : 'Terminez ou mettez en attente la vente en cours', 'error'); return; }
+    loadDraft(draft);
+  }, [location.state]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ─── Totals ───
   const subtotal = cents(cart.reduce((s, i) => s + lineTotal(i), 0));
   const discount = subtotal > 0 ? Math.min(Math.max(0, num(remiseGlobalDH)), subtotal) : 0;
@@ -169,6 +151,7 @@ export default function POS() {
   const received = montantRecu === '' ? Math.max(total, 0) : num(montantRecu);
   const change = cents(received - total);
   const count = cart.reduce((s, i) => s + i.qty, 0);
+  const money = editing && moneyOf(editing.sale, total);
 
   const saved = cents(cart.reduce((s, i) => s + (i.oldPrice && signOf(i) > 0 ? (i.oldPrice - i.priceSell) * i.qty : 0), 0));
 
@@ -177,7 +160,7 @@ export default function POS() {
     addToCart(item);
     const key = lineKey(item);
     lastLineRef.current = key;
-    setFlash({ key, id: Date.now() });
+    setFlash(f => ({ key, id: (f?.id || 0) + 1 }));
     setLastSale(null);
     setMessage({ text: `${item.name}${item.variantLabel ? ` ${item.variantLabel}` : ''} ajouté` });
   }
@@ -221,15 +204,26 @@ export default function POS() {
 
   // Colors at the same price don't matter at the counter: only ask when the
   // price changes, or when each color is counted apart.
-  async function choose(product) {
-    setSheet(null);
-    if (!product.hasVariants) { addProduct(product); focusCode(); return; }
+  async function pricesToAsk(product) {
+    if (!product.hasVariants) return null;
     let variants = variantBarcodeIndex.filter(v => v.productId === product.id);
     if (!variants.length) variants = await fetchVariants(product.id).catch(() => []);
     const price = v => getPrice(product, v).price;
-    if (!variants.length || variants.every(v => price(v) === price(variants[0]))) { addProduct(product); focusCode(); return; }
-    setSheet({ product, variants });
+    return !variants.length || variants.every(v => price(v) === price(variants[0])) ? null : variants;
   }
+  // One or several: the ones to ask about come one after the other.
+  async function chooseMany(list) {
+    setSheet(null);
+    const ask = [];
+    for (const product of list) {
+      const variants = await pricesToAsk(product);
+      if (variants) ask.push({ product, variants }); else addProduct(product);
+    }
+    if (list.length - ask.length > 1) setMessage({ text: `${list.length - ask.length} articles ajoutés` });
+    askNext(ask);
+  }
+  const askNext = ([first, ...rest]) => { if (first) setSheet({ ...first, rest }); else closeSheet(); };
+  const choose = product => chooseMany([product]);
 
   async function enterCode(e) {
     e.preventDefault();
@@ -251,7 +245,7 @@ export default function POS() {
     // Copies go up to 4 numbers.
     if ((line?.serviceId ? /^\d{1,4}$/ : /^\d{1,3}$/).test(q) && Number(q) > 0 && line) {
       setQty(lastLineRef.current, Number(q));
-      setFlash({ key: lastLineRef.current, id: Date.now() });
+      setFlash(f => ({ key: lastLineRef.current, id: (f?.id || 0) + 1 }));
       setMessage({ text: `${line.name} : ${Number(q)}${line.tiers && !line.priceTyped ? `, ${formatPrice(tierPrice(line.tiers, Number(q)))} pièce` : ''}` });
       return;
     }
@@ -268,6 +262,19 @@ export default function POS() {
     }
     beep();
     setMissing(q);
+  }
+
+  // A scan made while the cursor is in a quantity: "3" typed by hand, then the
+  // code. The quantity keeps what was typed and the article is added.
+  function leaveQty(key) {
+    const { before, keys } = qtyRef.current;
+    qtyRef.current = { before: 0, keys: '' };
+    if (keys.length >= 8) {
+      const n = [0, 1, 2, 3].find(k => findCode(keys.slice(k)));
+      setQty(key, n ? Math.max(1, Number(keys.slice(0, n))) : before);
+      if (n === undefined) { beep(); setMissing(keys); } else { const hit = findCode(keys.slice(n)); if (hit.variant || hit.lot) addProduct(hit.product, hit); else choose(hit.product); }
+    }
+    focusCode();
   }
 
   // A scan always lands in the code field, wherever the last click was.
@@ -299,6 +306,12 @@ export default function POS() {
 
   // ─── Paying ───
   function openPay() {
+    if (editing) {
+      if (!cart.length) { setMessage({ text: 'Pour tout enlever, choisissez « Rembourser » ou « Effacer » dans Ventes.', error: true }); return; }
+      if (isAccount(editing.sale) && !selectedClient) { setMessage({ text: "Une vente sur le compte a besoin d'un client", error: true }); return; }
+      setSheet('edit');
+      return;
+    }
     if (!cart.length) { setMessage({ text: 'Scannez un article avant d\'encaisser', error: true }); return; }
     if (total > 0 && change < 0) {
       setMessage({ text: `Il manque ${formatPrice(-change)}. Pour payer plus tard, choisissez « Sur le compte ».`, error: true });
@@ -320,6 +333,69 @@ export default function POS() {
     setRefused([]);
   }
 
+  // What a new sale and a changed one save the same way.
+  const whatIsSold = () => ({
+    clientId: selectedClient?.id || null,
+    clientName: selectedClient?.name || 'CLIENT COMPTOIR',
+    clientPhone: selectedClient?.phone || '',
+    clientICE: selectedClient?.ice || '',
+    clientType: selectedClient?.type || 'retail',
+    subtotal,
+    discountAmount: discount,
+    discountPercent: subtotal > 0 ? cents((discount / subtotal) * 100) : 0,
+    total,
+    itemsCount: count,
+  });
+  const soldItems = saleId => cart.map(i => ({
+    saleId,
+    productId: i.productId,
+    variantId: i.variantId || null,
+    ...(i.serviceId && { serviceId: i.serviceId }),
+    ...(i.packId && { packId: i.packId, components: i.components }),
+    ...(i.priceTyped && { priceTyped: true }), // changed by hand for this sale
+    name: i.name + (i.unitLabel || i.note ? ` (${i.unitLabel || i.note})` : ''),
+    variantLabel: i.variantLabel || '',
+    barcode: i.barcode || '',
+    kind: i.kind || 'sale',
+    quantity: signOf(i) * i.qty,
+    units: i.units || 1,
+    unitPrice: i.priceSell,
+    ...(i.oldPrice && { regularPrice: i.oldPrice }), // sold on promotion
+    discountPercent: i.remise || 0,
+    totalPrice: lineTotal(i),
+  }));
+  const ticketItems = items => items.map(i => ({ code: i.barcode, name: i.name, variantLabel: i.variantLabel, kindLabel: KIND_LABELS[i.kind] || (i.regularPrice ? 'PROMO' : ''), qty: Math.abs(i.quantity), unitPrice: i.unitPrice, totalPrice: i.totalPrice }));
+
+  async function saveChanges({ print }) {
+    if (saving) return;
+    if (!navigator.onLine) { toast('Il faut internet pour modifier une vente', 'error'); return; }
+    setSaving(true);
+    try {
+      const items = soldItems(editing.sale.id);
+      const sale = await saveEdit(editing, whatIsSold(), items);
+      const ticket = { ...sale, ticketNumber: sale.saleNumber, date: new Date(sale.createdAt.seconds * 1000), items: ticketItems(items) };
+      setLastSale({ client: selectedClient, sale, ticket, change: Math.abs(money.cash), total, due: sale.dueAmount, queued: false, edited: true, ask: money.cash > 0 });
+      setMessage(null);
+      clearCart();
+      lastLineRef.current = null;
+      closeSheet();
+      if (print) printTickets(saleCopies(ticket));
+    } catch (err) {
+      console.error(err);
+      toast(err.message === 'changed' ? 'Cette vente a changé entre-temps. Abandonnez et ouvrez-la à nouveau.' : err.code === 'permission-denied' ? "Ce compte n'a pas le droit de modifier une vente" : "Ce n'est pas enregistré. Réessayez.", 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function dropChanges() {
+    if (!window.confirm(`Abandonner ? La vente ${editing.sale.saleNumber} reste comme avant.`)) return;
+    clearCart();
+    lastLineRef.current = null;
+    setMessage({ text: "Rien n'a été changé" });
+    focusCode();
+  }
+
   async function saveSale({ print, onAccount = false }) {
     if (saving) return;
     const paid = onAccount ? Math.min(num(paidNow), Math.max(total, 0)) : total;
@@ -333,45 +409,19 @@ export default function POS() {
         saleNumber: number,
         desk,
         cashierName: userData?.displayName || user?.email || '',
-        clientId: selectedClient?.id || null,
-        clientName: selectedClient?.name || 'CLIENT COMPTOIR',
-        clientPhone: selectedClient?.phone || '',
-        clientICE: selectedClient?.ice || '',
-        clientType: selectedClient?.type || 'retail',
-        subtotal,
-        discountAmount: discount,
-        discountPercent: subtotal > 0 ? cents((discount / subtotal) * 100) : 0,
-        total,
+        ...whatIsSold(),
         paymentMethod: 'Espèce',
         paymentStatus: due === 0 ? 'paid' : paid > 0 ? 'partial' : 'unpaid',
         paidAmount: paid,
         dueAmount: due,
         amountReceived: onAccount ? paid : received,
         change: onAccount ? 0 : Math.max(0, change),
-        itemsCount: count,
         status: 'completed',
         source: 'pos',
       };
       batch.set(saleRef, { ...sale, createdAt: serverTimestamp() });
 
-      const items = cart.map(i => ({
-        saleId: saleRef.id,
-        productId: i.productId,
-        variantId: i.variantId || null,
-        ...(i.serviceId && { serviceId: i.serviceId }),
-        ...(i.packId && { packId: i.packId, components: i.components }),
-        ...(i.priceTyped && { priceTyped: true }), // changed by hand for this sale
-        name: i.name + (i.unitLabel || i.note ? ` (${i.unitLabel || i.note})` : ''),
-        variantLabel: i.variantLabel || '',
-        barcode: i.barcode || '',
-        kind: i.kind || 'sale',
-        quantity: signOf(i) * i.qty,
-        units: i.units || 1,
-        unitPrice: i.priceSell,
-        ...(i.oldPrice && { regularPrice: i.oldPrice }), // sold on promotion
-        discountPercent: i.remise || 0,
-        totalPrice: lineTotal(i),
-      }));
+      const items = soldItems(saleRef.id);
       items.forEach(i => batch.set(doc(collection(db, 'sales', saleRef.id, 'saleItems')), i));
 
       for (const kind of ['sale', 'return', 'brought']) {
@@ -401,7 +451,7 @@ export default function POS() {
         ...sale,
         ticketNumber: number,
         date: new Date(),
-        items: items.map(i => ({ code: i.barcode, name: i.name, variantLabel: i.variantLabel, kindLabel: KIND_LABELS[i.kind] || (i.regularPrice ? 'PROMO' : ''), qty: Math.abs(i.quantity), unitPrice: i.unitPrice, totalPrice: i.totalPrice })),
+        items: ticketItems(items),
       };
       setLastSale({ client: selectedClient, sale: { ...sale, id: saleRef.id }, ticket, change: sale.change, total, due, queued: result === 'queued' });
       setMessage(null);
@@ -454,7 +504,7 @@ export default function POS() {
     closeSheet();
   }
 
-  if (!desk) return <DeskChoice onPick={n => { saveDesk(n); setDesk(n); }} />;
+  if (!desk && !editing) return <DeskChoice onPick={n => { saveDesk(n); setDesk(n); }} />;
 
   return (
     <div className="h-full bg-[#F3F6FB] text-[#14213D] overflow-y-auto lg:overflow-hidden flex flex-col lg:flex-row">
@@ -468,13 +518,19 @@ export default function POS() {
         )}
         {waiting > 0 && <p role="status" className="bg-[#FFF1C2] rounded-xl px-4 py-3 text-[16px] font-extrabold">{waiting} vente{waiting > 1 ? 's' : ''} à envoyer. Gardez cette page ouverte jusqu'au retour d'internet.</p>}
 
+        {editing && (
+          <div role="status" className="bg-[#FFC107] rounded-xl pl-4 pr-2 py-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="flex-1 min-w-[200px] text-[17px] font-black">Vous modifiez la vente {editing.sale.saleNumber}</span>
+            <button onClick={dropChanges} className="press min-h-11 px-3 text-[16px] font-extrabold underline">Abandonner</button>
+          </div>
+        )}
         <div className="flex flex-wrap gap-3">
           <form onSubmit={enterCode} className="flex-[1_1_280px] min-w-0 flex items-center gap-3 bg-white border-2 border-[#0D47A1] rounded-xl pl-4 pr-2 h-[60px]">
             <BarcodeIcon className="w-7 h-6 text-[#0D47A1] shrink-0" />
             <input ref={inputRef} value={code} onChange={e => setCode(e.target.value)} placeholder="Scanner, ou code puis quantité" aria-label="Code" autoComplete="off" spellCheck={false} className="flex-1 min-w-0 h-11 bg-transparent text-[19px] font-bold outline-none placeholder:text-[#52617A] placeholder:font-semibold" />
             <button type="button" onClick={() => { setFindText(code); setCode(''); setSheet('find'); }} className="press h-11 px-4 rounded-lg bg-[#0D47A1] text-white font-extrabold text-[15px] flex items-center gap-2 shrink-0" aria-label="Chercher un article"><Search size={18} /><span className="hidden sm:inline">Chercher</span></button>
           </form>
-          <button onClick={() => setSheet('client')} className="press h-[60px] px-5 rounded-xl border border-[#C9D5E8] bg-white text-[17px] font-extrabold flex items-center gap-2.5 max-w-full">
+          <button disabled={!!editing && paidLater(editing.sale)} title={editing && paidLater(editing.sale) ? 'Déjà payée sur sa fiche : le client ne change pas' : undefined} onClick={() => setSheet('client')} className="press h-[60px] disabled:opacity-60 px-5 rounded-xl border border-[#C9D5E8] bg-white text-[17px] font-extrabold flex items-center gap-2.5 max-w-full">
             <User size={21} className="text-[#0D47A1] shrink-0" /><span className="truncate max-w-[220px]">{selectedClient?.name || 'Client comptoir'}</span>
           </button>
           <button onClick={() => navigate('/admin/preparations', { state: { new: true } })} className="press h-[60px] px-5 rounded-xl border border-[#C9D5E8] bg-white text-[17px] font-extrabold flex items-center gap-2.5"><Backpack size={21} className="text-[#0D47A1] shrink-0" /> Sac</button>
@@ -530,7 +586,7 @@ export default function POS() {
                       <td className="px-2 py-3">
                         <div className="flex items-center justify-center gap-1">
                           <button aria-label="Retirer un" onClick={() => { changeQty(n, -1); focusCode(); }} className="press w-11 h-11 rounded-[10px] bg-[#EAF0FA] text-[#0D47A1] text-[22px] font-extrabold">−</button>
-                          <input inputMode="numeric" value={i.qty} aria-label={`Quantité de ${i.name}`} onFocus={e => e.target.select()} onChange={e => { const v = parseInt(e.target.value.replace(/\D/g, '')); if (v > 0) setQty(key, Math.min(v, 9999)); }} onKeyDown={e => { if (e.key === 'Enter') focusCode(); }} className="w-16 h-11 rounded-[10px] text-center text-[18px] font-extrabold tabular-nums bg-transparent outline-none focus:bg-white focus:ring-2 focus:ring-[#0D47A1]" />
+                          <input inputMode="numeric" value={i.qty} aria-label={`Quantité de ${i.name}`} onFocus={e => { qtyRef.current = { before: i.qty, keys: '' }; e.target.select(); }} onChange={e => { const v = parseInt(e.target.value.replace(/\D/g, '')); if (v > 0) setQty(key, Math.min(v, 9999)); }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); leaveQty(key); } else if (/^\d$/.test(e.key)) qtyRef.current.keys += e.key; }} className="w-16 h-11 rounded-[10px] text-center text-[18px] font-extrabold tabular-nums bg-transparent outline-none focus:bg-white focus:ring-2 focus:ring-[#0D47A1]" />
                           <button aria-label="Ajouter un" onClick={() => { changeQty(n, 1); focusCode(); }} className="press w-11 h-11 rounded-[10px] bg-[#EAF0FA] text-[#0D47A1] text-[22px] font-extrabold">+</button>
                         </div>
                       </td>
@@ -543,9 +599,9 @@ export default function POS() {
             </table>
           ) : lastSale ? (
             <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
-              <div className="text-[18px] font-extrabold text-[#52617A]">{lastSale.due ? 'Sur le compte' : lastSale.total < 0 ? 'À donner au client' : 'À rendre'}</div>
-              <div className="done-pop text-[64px] leading-none font-black tracking-tight tabular-nums">{plain(lastSale.due || (lastSale.total < 0 ? -lastSale.total : lastSale.change))}<span className="text-[24px] ml-2">DH</span></div>
-              <div className="text-[16px] font-bold text-[#52617A]">Ticket {lastSale.ticket.ticketNumber}{lastSale.queued ? ', gardé ici jusqu\'au retour d\'internet' : ' enregistré'}</div>
+              <div className="text-[18px] font-extrabold text-[#52617A]">{lastSale.edited && lastSale.due ? (lastSale.due < 0 ? 'Avoir du client' : 'Reste à payer') : lastSale.ask ? 'À demander au client' : lastSale.edited ? 'À rendre' : lastSale.due ? 'Sur le compte' : lastSale.total < 0 ? 'À donner au client' : 'À rendre'}</div>
+              <div className="done-pop text-[64px] leading-none font-black tracking-tight tabular-nums">{plain(Math.abs(lastSale.due) || (!lastSale.edited && lastSale.total < 0 ? -lastSale.total : lastSale.change))}<span className="text-[24px] ml-2">DH</span></div>
+              <div className="text-[16px] font-bold text-[#52617A]">Ticket {lastSale.ticket.ticketNumber}{lastSale.queued ? ', gardé ici jusqu\'au retour d\'internet' : lastSale.edited ? ' modifié' : ' enregistré'}</div>
               <div className="flex flex-wrap justify-center gap-2.5 mt-2">
                 <button onClick={() => { printTickets(saleCopies(lastSale.ticket)); focusCode(); }} className="press h-12 px-5 rounded-xl border border-[#C9D5E8] font-extrabold text-[16px] flex items-center gap-2"><Printer size={19} /> Imprimer le ticket</button>
                 <button onClick={() => { printBon(lastSale.ticket, lastSale.client); focusCode(); }} className="press h-12 px-5 rounded-xl border border-[#C9D5E8] font-extrabold text-[16px] flex items-center gap-2"><Printer size={19} /> Bon A4</button>
@@ -575,10 +631,17 @@ export default function POS() {
           </label>
         )}
         <div className="border-t border-[#E4EAF4] pt-4">
-          <div className="text-[16px] font-bold text-[#52617A]">{total < 0 ? 'À donner au client' : 'Total à payer'}</div>
+          <div className="text-[16px] font-bold text-[#52617A]">{editing ? 'Nouveau total' : total < 0 ? 'À donner au client' : 'Total à payer'}</div>
           <div className="text-[50px] leading-[1.1] font-black tracking-tight tabular-nums whitespace-nowrap">{plain(Math.abs(total))}<span className="text-[21px] ml-1.5 tracking-normal">DH</span></div>
         </div>
-        {total >= 0 && (
+        {editing && (
+          <div className="flex flex-col gap-3">
+            <div className="flex justify-between text-[16px] font-bold text-[#52617A]"><span>Avant</span><span className="tabular-nums">{plain(editing.sale.total)}</span></div>
+            {isAccount(editing.sale) && <div className="flex justify-between text-[16px] font-bold text-[#52617A]"><span>Déjà payé</span><span className="tabular-nums">{plain(money.fields.paidAmount)}</span></div>}
+            <EditMoney money={money} account={isAccount(editing.sale)} />
+          </div>
+        )}
+        {!editing && total >= 0 && (
           <>
             <label className="flex flex-col gap-1.5 text-[16px] font-bold text-[#52617A]">
               Montant reçu
@@ -590,19 +653,19 @@ export default function POS() {
           </>
         )}
         <div className="mt-auto flex flex-col gap-2.5">
-          <div className="grid grid-cols-2 gap-2.5">
+          {!editing && <div className="grid grid-cols-2 gap-2.5">
             <button onClick={hold} className="press h-[52px] rounded-xl border border-[#C9D5E8] font-extrabold text-[15px] flex items-center justify-center gap-1.5"><Pause size={17} />{cart.length ? 'En attente' : `Reprendre (${holds.length})`}</button>
             <button onClick={openAccount} className="press h-[52px] rounded-xl border border-[#C9D5E8] font-extrabold text-[15px]">Sur le compte</button>
-          </div>
-          <button onClick={openPay} className="press h-[68px] rounded-2xl bg-[#FFC107] text-[20px] font-black">{total < 0 ? 'Rembourser' : 'Encaisser'} · F5</button>
-          <button onClick={() => { if (window.confirm('Changer le numéro de cet ordinateur ?')) setDesk(null); }} className="h-9 text-[14px] font-bold text-[#52617A] underline">Poste {desk}</button>
+          </div>}
+          <button onClick={openPay} className="press h-[68px] rounded-2xl bg-[#FFC107] text-[20px] font-black">{editing ? 'Enregistrer' : total < 0 ? 'Rembourser' : 'Encaisser'} · F5</button>
+          {desk && <button onClick={() => { if (window.confirm('Changer le numéro de cet ordinateur ?')) setDesk(null); }} className="h-9 text-[14px] font-bold text-[#52617A] underline">Poste {desk}</button>}
         </div>
       </aside>
 
       {/* ═══ Sheets ═══ */}
-      {sheet === 'find' && <FindProduct initial={findText} services={services} series={series} onPick={choose} onService={addService} onSeries={openSeries} onClose={closeSheet} />}
+      {sheet === 'find' && <FindProduct initial={findText} services={services} series={series} onPick={choose} onMany={chooseMany} onService={addService} onSeries={openSeries} onClose={closeSheet} />}
       {cart[sheet?.line] && <PriceSheet line={cart[sheet.line]} onSave={v => { const old = cart[sheet.line]; editLine(sheet.line, v); if (lineKey(old) === lastLineRef.current) lastLineRef.current = lineKey({ ...old, note: old.serviceId ? v.note : '' }); closeSheet(); }} onClose={closeSheet} />}
-      {sheet?.product && <ChooseVariant product={sheet.product} variants={sheet.variants} onPick={v => { addProduct(sheet.product, { variant: v }); closeSheet(); }} onClose={closeSheet} />}
+      {sheet?.product && <ChooseVariant key={sheet.product.id} product={sheet.product} variants={sheet.variants} onPick={v => { addProduct(sheet.product, { variant: v }); askNext(sheet.rest); }} onClose={() => askNext(sheet.rest)} />}
       {sheet?.series && <StoryPicker series={sheet.series} products={products} onTitle={addProduct} onPack={() => addPack(sheet.series)} onClose={closeSheet} />}
       {(sheet === 'client' || sheet === 'client-account') && (
         <ClientPicker
@@ -610,6 +673,17 @@ export default function POS() {
           onPick={c => { setSelectedClient(c); if (sheet === 'client-account') setSheet('account'); else closeSheet(); }}
           onClose={closeSheet}
         />
+      )}
+      {sheet === 'edit' && editing && (
+        <Sheet title={`Modifier la vente ${editing.sale.saleNumber}`} onClose={closeSheet}>
+          <div className="bg-[#F3F6FB] rounded-2xl p-5 flex flex-col gap-1">
+            <div className="flex justify-between items-baseline text-[17px] font-bold"><span>Avant</span><span className="text-[22px] font-black tabular-nums">{formatPrice(editing.sale.total)}</span></div>
+            <div className="flex justify-between items-baseline text-[17px] font-bold"><span>Maintenant</span><span className="text-[30px] font-black tabular-nums">{formatPrice(total)}</span></div>
+          </div>
+          <EditMoney money={money} account={isAccount(editing.sale)} />
+          <button autoFocus disabled={saving} onKeyDown={e => { if (e.key === 'Enter' && Date.now() - lastCharRef.current < 200) e.preventDefault(); }} onClick={() => saveChanges({ print: true })} className="press h-16 rounded-2xl bg-[#FFC107] text-[20px] font-black flex items-center justify-center gap-2.5 disabled:opacity-50"><Printer size={22} /> {saving ? 'Un instant...' : 'Enregistrer et imprimer'}</button>
+          <button disabled={saving} onClick={() => saveChanges({ print: false })} className="press h-14 rounded-2xl border border-[#C9D5E8] text-[17px] font-extrabold disabled:opacity-50">Enregistrer sans ticket</button>
+        </Sheet>
       )}
       {sheet === 'pay' && (
         <Sheet title={total < 0 ? 'Rembourser le client' : 'Confirmer la vente'} onClose={closeSheet}>
