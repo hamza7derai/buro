@@ -10,6 +10,8 @@ import SearchField from '../components/SearchField';
 import { NotFoundDrawing } from '../components/Drawings';
 import { searchProducts } from '../lib/codes';
 import { stockLevel, isCounted } from '../lib/stock';
+import { isMade } from '../lib/compose';
+import Inside from '../components/products/Inside';
 import { formatPrice } from '../lib/pricing';
 import { MOVE_LABELS } from '../lib/stockMoves';
 import Loading from '../components/Loading';
@@ -52,7 +54,7 @@ function History({ product }) {
             <div className="text-[14px] font-semibold text-[#52617A] break-words">
               {[
                 m.createdAt?.seconds && new Date(m.createdAt.seconds * 1000).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }),
-                m.by, m.ref, m.variantLabel, m.note,
+                m.by, m.ref, m.pack && `dans ${m.pack.name}`, m.variantLabel, m.note,
               ].filter(Boolean).join(' · ')}
             </div>
           </div>
@@ -166,14 +168,15 @@ function Sheet({ product, onClose }) {
           <span className="text-[56px] leading-none font-black tabular-nums tracking-tight">{isCounted(product) ? (product.totalStock ?? 0) : '?'}</span>
           <span className="text-[17px] font-extrabold">{level.label}{!isCounted(product) && ` (ancien chiffre : ${product.totalStock ?? 0})`}</span>
         </div>
-        {isManager && (loss ? <LossForm product={product} onDone={() => setLoss(false)} /> : (
+        {isMade(product) && <Inside product={product} />}
+        {isManager && !isMade(product) && (loss ? <LossForm product={product} onDone={() => setLoss(false)} /> : (
           <div className="grid grid-cols-2 gap-2.5">
             <Link to="/admin/comptage" state={{ productId: product.id }} className="press h-[52px] rounded-xl bg-[#FFC107] text-[#14213D] font-black text-[17px] flex items-center justify-center">Compter</Link>
             <button onClick={() => setLoss(true)} className="press h-[52px] rounded-xl border border-[#C9D5E8] font-extrabold text-[16px]">Perte</button>
           </div>
         ))}
         {product.setParts?.length > 0 && <SetParts product={product} />}
-        {isManager && <div><h3 className="text-[17px] font-black mb-1">Historique</h3><History product={product} /></div>}
+        {isManager && !isMade(product) && <div><h3 className="text-[17px] font-black mb-1">Historique</h3><History product={product} /></div>}
       </section>
     </div>
   );

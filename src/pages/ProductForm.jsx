@@ -13,6 +13,7 @@ import ScanButton from '../components/ScanButton';
 import PriceFields from '../components/products/PriceFields';
 import ShelfFields from '../components/products/ShelfFields';
 import { labelCls } from '../components/caisse/styles';
+import PackFields, { kindOfPack } from '../components/products/PackFields';
 import SeriesLinks from '../components/products/SeriesLinks';
 import BrandDropdown from '../components/BrandDropdown';
 import { db } from '../firebase';
@@ -51,7 +52,7 @@ function emptyForm() {
     manuelInfo: { level: '', grade: '', subject: '', edition: '', year: '' },
     bookInfo: { author: '', publisher: '', genres: [], language: '', pages: '', isbn: '', series: '', part: '', pick: '' },
     badge: null, isFeatured: false, isVisible: true,
-    relatedProductIds: [], frequentlyBoughtWith: [], setParts: [],
+    relatedProductIds: [], frequentlyBoughtWith: [], setParts: [], madeOf: [], pieces: [], packKind: '',
   };
 }
 
@@ -141,6 +142,9 @@ export default function ProductForm() {
       f.isVisible = d.isVisible !== false;
       f.relatedProductIds = d.relatedProductIds || [];
       f.setParts = d.setParts || [];
+      f.madeOf = d.madeOf || [];
+      f.pieces = (d.pieces || []).map(x => ({ ...x, code: '' })); // a code belongs to one product
+      f.packKind = kindOfPack(d);
       f.frequentlyBoughtWith = d.frequentlyBoughtWith || [];
     }
     return f;
@@ -268,7 +272,7 @@ export default function ProductForm() {
           return { author: bi.author || '', publisher: bi.publisher || '', genres, language: bi.language || '', pages: bi.pages ?? '', isbn: bi.isbn || '', series: bi.series || '', part: bi.part || '', pick: bi.pick || '' };
         })(),
         badge: data.badge || null, isFeatured: data.isFeatured || false, isVisible: data.isVisible !== false,
-        setParts: data.setParts || [], relatedProductIds: data.relatedProductIds || [], frequentlyBoughtWith: data.frequentlyBoughtWith || [],
+        setParts: data.setParts || [], madeOf: data.madeOf || [], pieces: data.pieces || [], packKind: kindOfPack(data), relatedProductIds: data.relatedProductIds || [], frequentlyBoughtWith: data.frequentlyBoughtWith || [],
       }));
 
       const varSnap = await getDocs(collection(db, 'products', id, 'variants'));
@@ -502,6 +506,7 @@ export default function ProductForm() {
   // The quantity is only touched when it was edited here: sales made while the
   // form was open must not be overwritten by the number it was opened with.
   async function saveStockChange() {
+    if (form.packKind === 'made') return;
     const before = loadedRef.current || {};
     const note = 'Fiche produit';
     if (!form.hasVariants) {
@@ -536,7 +541,12 @@ export default function ProductForm() {
     // Two products answering to one code would make the caisse sell the wrong one.
     const lotCodes = lots.map(l => (l.code || '').trim()).filter(Boolean);
     const colorCodes = form.hasVariants ? combos.map(c => (variantRows[c.key]?.barcode || '').trim()).filter(Boolean) : [];
-    const newCodes = [form.barcode.trim(), ...form.codes, ...lotCodes].filter(Boolean);
+    const made = form.packKind === 'made' ? form.madeOf : [];
+    const pieces = form.packKind === 'pieces' ? form.pieces.map(x => ({ name: x.name.trim(), code: x.code.trim() })).filter(x => x.name || x.code) : [];
+    if (form.packKind === 'made' && !made.length) { toast('Pack : choisissez ce qu\'il contient', 'error'); return; }
+    if (form.packKind === 'pieces' && (pieces.length < 2 || pieces.some(x => !x.name || !x.code))) { toast('Pack : mettez le nom et le code de chaque livre', 'error'); return; }
+    if (made.length && form.hasVariants) { toast('Un pack ne peut pas avoir de couleurs ou de tailles', 'error'); return; }
+    const newCodes = [form.barcode.trim(), ...form.codes, ...lotCodes, ...pieces.map(x => x.code)].filter(Boolean);
     if (new Set(newCodes.map(c => c.toLowerCase())).size !== newCodes.length) {
       toast('Un code est écrit deux fois', 'error');
       return;
@@ -628,7 +638,9 @@ export default function ProductForm() {
         isFeatured: form.isFeatured,
         badge: form.badge,
         relatedProductIds: form.relatedProductIds,
-        setParts: form.setParts,
+        setParts: form.packKind === 'set' ? form.setParts : [],
+        madeOf: made,
+        pieces,
         frequentlyBoughtWith: form.frequentlyBoughtWith,
       };
 
@@ -642,9 +654,9 @@ export default function ProductForm() {
         const counted = entered.some(n => n !== '' && n !== undefined && n !== null);
         await createProductFull(productId, {
           ...payload,
-          totalStock: total,
+          totalStock: made.length ? 0 : total,
           ...(form.hasVariants && { stockByVariant: true }),
-          ...(counted && { countedAt: serverTimestamp() }),
+          ...(counted && !made.length && { countedAt: serverTimestamp() }),
         }, cost);
       }
 
@@ -735,7 +747,7 @@ export default function ProductForm() {
         </Section>
 
         <Section title="Prix">
-          <PriceFields value={priceOf} admin={isAdmin} ready={costsLoaded} onChange={v => setForm(f => ({ ...f, basePriceSell: v.price, listPrice: v.list, discount: v.discount, basePriceCost: v.cost }))}>
+          <PriceFields value={priceOf} admin={isAdmin && form.packKind !== 'made'} ready={costsLoaded} onChange={v => setForm(f => ({ ...f, basePriceSell: v.price, listPrice: v.list, discount: v.discount, basePriceCost: v.cost }))}>
             <label className={labelCls}>TVA (factures)<select value={form.tvaRate} onChange={e => set('tvaRate', Number(e.target.value))} className={inputCls}>{TVA_RATES.map(r => <option key={r} value={r}>{r} %</option>)}</select></label>
           </PriceFields>
         </Section>
@@ -748,7 +760,11 @@ export default function ProductForm() {
           <Field label="Tags, d'autres mots pour le trouver"><ChipInput values={form.tags} onAdd={v => set('tags', form.tags.includes(v) ? form.tags : [...form.tags, v])} onRemove={i => set('tags', form.tags.filter((_, j) => j !== i))} label="Tag" placeholder="Ex. bic, rentrée, دفتر" /></Field>
         </Section>
 
-        {!form.hasVariants && (
+        <Section title="Pack" id="pack" startOpen={section === 'pack' || !!form.packKind} summary="Plusieurs articles vendus ensemble">
+          <PackFields form={form} set={set} products={products} productId={productId} getCost={isAdmin ? getCost : null} />
+        </Section>
+
+        {!form.hasVariants && form.packKind !== 'made' && (
           <Section title="Stock">
             <div className="grid grid-cols-2 gap-3">
               <label className={labelCls}>Quantité<input inputMode="numeric" value={form.totalStock} onChange={e => set('totalStock', e.target.value.replace(/[^\d-]/g, '').slice(0, 6))} placeholder="Pas comptée" className={inputCls} /></label>
@@ -965,18 +981,8 @@ export default function ProductForm() {
         </Section>
 
         {/* SECTION 9 — Produits associés */}
-        <Section title="Produits liés" id="lies" summary={form.setParts.length + form.relatedProductIds.length + form.frequentlyBoughtWith.length ? `${form.setParts.length + form.relatedProductIds.length + form.frequentlyBoughtWith.length} produits` : 'Aucun'}>
+        <Section title="Produits liés" id="lies" summary={form.relatedProductIds.length + form.frequentlyBoughtWith.length ? `${form.relatedProductIds.length + form.frequentlyBoughtWith.length} produits` : 'Aucun'}>
           {id && <SeriesLinks product={products.find(p => p.id === id)} onOpen={p => navigate(`/admin/produits/${p.id}`)} />}
-          <Field label="Pack de livres : les livres qu'il contient">
-            <ProductPicker
-              allProducts={products}
-              excludeId={productId}
-              selectedIds={form.setParts}
-              onAdd={pid => set('setParts', [...form.setParts, pid])}
-              onRemove={pid => set('setParts', form.setParts.filter(x => x !== pid))}
-              placeholder="Rechercher un livre du pack..."
-            />
-          </Field>
           <Field label="Montrer aussi sur le site">
             <ProductPicker
               allProducts={products}

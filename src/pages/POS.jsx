@@ -28,6 +28,7 @@ import { DESKS, commitSale, getDesk, nextTicketNumber, saveDesk } from '../lib/d
 import { printBon } from '../components/invoices/printInvoice';
 import { printTickets, saleCopies } from '../lib/printTickets';
 import { formatPrice, getPrice } from '../lib/pricing';
+import { insideOf, isMade, packInCart, pickInside, piecesLeft, scanPiece } from '../lib/compose';
 import { currentSchoolYear } from '../lib/schoolLists';
 import { findService, tierPrice } from '../lib/services';
 import { findSeries, packName, packOf, titlesOf } from '../lib/stories';
@@ -88,12 +89,14 @@ export default function POS() {
   const location = useLocation();
   const {
     cart, selectedClient, remiseGlobalDH, montantRecu, editing, setSelectedClient, setRemiseGlobalDH, setMontantRecu,
-    addToCart, removeItem, changeQty, setQty, setKind, editLine, clearCart, loadDraft,
+    addToCart, removeItem, changeQty, setQty, setKind, setInside, makePack, editLine, clearCart, loadDraft,
   } = usePOSCart();
 
   const { services: allServices } = useServices();
   const { list: series } = useStories();
   const services = useMemo(() => allServices.filter(s => s.active !== false), [allServices]);
+
+  const byId = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
 
   const [desk, setDesk] = useState(getDesk);
   const [code, setCode] = useState('');
@@ -151,6 +154,8 @@ export default function POS() {
   const received = montantRecu === '' ? Math.max(total, 0) : num(montantRecu);
   const change = cents(received - total);
   const count = cart.reduce((s, i) => s + i.qty, 0);
+  const bundle = useMemo(() => packInCart(cart, products, p => getPrice(p).price), [cart, products]);
+  const incomplete = cart.filter(i => piecesLeft(byId.get(i.productId), i).length);
   const money = editing && moneyOf(editing.sale, total);
 
   const saved = cents(cart.reduce((s, i) => s + (i.oldPrice && signOf(i) > 0 ? (i.oldPrice - i.priceSell) * i.qty : 0), 0));
@@ -162,7 +167,11 @@ export default function POS() {
     lastLineRef.current = key;
     setFlash(f => ({ key, id: (f?.id || 0) + 1 }));
     setLastSale(null);
-    setMessage({ text: `${item.name}${item.variantLabel ? ` ${item.variantLabel}` : ''} ajouté` });
+    // A book never sold alone: what is still to scan.
+    const product = item.piece && byId.get(item.productId);
+    const line = product && cart.find(i => lineKey(i) === key);
+    const left = product ? piecesLeft(product, scanPiece(line || { qty: 0 }, item.piece.i, item.piece.n)) : [];
+    setMessage(left.length ? { text: `${item.name} : scannez aussi ${left.join(' et ')}`, more: true } : { text: `${item.name}${item.variantLabel ? ` ${item.variantLabel}` : ''} ajouté` });
   }
 
   useEffect(() => {
@@ -170,9 +179,9 @@ export default function POS() {
     listRef.current?.querySelector(`[data-key="${CSS.escape(flash.key)}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [flash]);
 
-  function addProduct(product, { variant, lot } = {}) {
+  const lineOf = (product, { variant, lot } = {}) => {
     const now = getPrice(product, variant);
-    add({
+    return {
       productId: product.id,
       variantId: variant?.id || null,
       name: product.name,
@@ -183,7 +192,11 @@ export default function POS() {
       units: lot?.quantity || 1,
       unitLabel: lot?.name || '',
       image: variant?.image || product.mainImage || '',
-    });
+      ...(isMade(product) && { made: true, components: pickInside(product, byId) }),
+    };
+  };
+  function addProduct(product, how = {}) {
+    add({ ...lineOf(product, how), ...(how.piece !== undefined && { piece: { i: how.piece, n: product.pieces.length } }) });
   }
 
   function addService(service) {
@@ -224,6 +237,7 @@ export default function POS() {
   }
   const askNext = ([first, ...rest]) => { if (first) setSheet({ ...first, rest }); else closeSheet(); };
   const choose = product => chooseMany([product]);
+  const addHit = hit => { if (hit.variant || hit.lot || hit.piece !== undefined) addProduct(hit.product, hit); else choose(hit.product); };
 
   async function enterCode(e) {
     e.preventDefault();
@@ -236,8 +250,7 @@ export default function POS() {
     if (set) { openSeries(set); return; }
     const hit = findCode(q);
     if (hit) {
-      if (hit.variant || hit.lot) addProduct(hit.product, hit);
-      else choose(hit.product);
+      addHit(hit);
       return;
     }
     // Right after an item, a short number is its quantity: cca5 ⏎ 12 ⏎
@@ -272,7 +285,7 @@ export default function POS() {
     if (keys.length >= 8) {
       const n = [0, 1, 2, 3].find(k => findCode(keys.slice(k)));
       setQty(key, n ? Math.max(1, Number(keys.slice(0, n))) : before);
-      if (n === undefined) { beep(); setMissing(keys); } else { const hit = findCode(keys.slice(n)); if (hit.variant || hit.lot) addProduct(hit.product, hit); else choose(hit.product); }
+      if (n === undefined) { beep(); setMissing(keys); } else { addHit(findCode(keys.slice(n))); }
     }
     focusCode();
   }
@@ -352,6 +365,7 @@ export default function POS() {
     variantId: i.variantId || null,
     ...(i.serviceId && { serviceId: i.serviceId }),
     ...(i.packId && { packId: i.packId, components: i.components }),
+    ...(i.made && { made: true, components: i.components }),
     ...(i.priceTyped && { priceTyped: true }), // changed by hand for this sale
     name: i.name + (i.unitLabel || i.note ? ` (${i.unitLabel || i.note})` : ''),
     variantLabel: i.variantLabel || '',
@@ -478,6 +492,8 @@ export default function POS() {
         usualPrice: i.usualPrice ?? i.priceSell, usualOld: i.usualOld || null, priceTyped: !!i.priceTyped,
         ...(i.serviceId && { serviceId: i.serviceId, tiers: i.tiers, note: i.note || '' }),
         ...(i.packId && { packId: i.packId, components: i.components }),
+        ...(i.made && { made: true, components: i.components }),
+        ...(i.got && { got: i.got }),
       })),
       clientId: selectedClient?.id || null,
       clientName: selectedClient?.name || 'CLIENT COMPTOIR',
@@ -542,7 +558,13 @@ export default function POS() {
           </div>
         )}
 
-        <p role="status" className={`min-h-6 text-[16px] font-extrabold ${message?.error ? 'text-[#B3261E]' : 'text-[#1B6B3A]'}`}>{message?.text}</p>
+        <p role="status" className={`min-h-6 text-[16px] font-extrabold ${message?.error ? 'text-[#B3261E]' : message?.more ? 'text-[#A33B00]' : 'text-[#1B6B3A]'}`}>{message?.text}</p>
+
+        {bundle && (
+          <button onClick={() => { makePack(bundle, lineOf(bundle.product)); setMessage({ text: `${bundle.product.name} : prix du pack` }); focusCode(); }} className="press shrink-0 min-h-14 rounded-xl bg-[#FFF1C2] px-4 py-2 flex items-center gap-4 text-left text-[16px] font-extrabold">
+            <span className="flex-1"><bdi>{bundle.product.name}</bdi> est complet</span><span className="shrink-0 rounded-lg bg-[#FFC107] px-3.5 h-10 inline-flex items-center font-black">Prix du pack, {formatPrice(bundle.saved)} de moins</span>
+          </button>
+        )}
 
         <section aria-label="Articles" ref={listRef} className="flex-1 min-h-0 bg-white rounded-2xl overflow-auto flex flex-col">
           {cart.length > 0 ? (
@@ -562,14 +584,23 @@ export default function POS() {
                   const product = products.find(p => p.id === i.productId);
                   const minus = signOf(i) < 0;
                   // One title leaves with its line and with each pack that holds it.
-                  const takenOf = id => cart.reduce((s, c) => s + (c.productId === id || c.components?.some(x => x.productId === id) ? signOf(c) * c.qty * (c.units || 1) : 0), 0);
-                  const inPack = i.packId && i.components.map(c => products.find(p => p.id === c.productId));
-                  const left = inPack ? Math.min(...inPack.map(p => (p?.totalStock ?? 0) - takenOf(p?.id))) : (product?.totalStock ?? 0) - takenOf(i.productId);
+                  const takenOf = id => cart.reduce((s, c) => s + (c.components ? c.components.reduce((t, x) => t + (x.productId === id ? x.quantity || 1 : 0), 0) : c.productId === id ? 1 : 0) * signOf(c) * c.qty * (c.units || 1), 0);
+                  const inPack = i.components?.map(c => products.find(p => p.id === c.productId));
+                  const left = inPack ? Math.min(...inPack.map((p, k) => Math.floor(((p?.totalStock ?? 0) - takenOf(p?.id)) / (i.components[k].quantity || 1)))) : (product?.totalStock ?? 0) - takenOf(i.productId);
+                  const toScan = piecesLeft(product, i);
+                  // Several articles do for one place in the pack (the size of the spirale).
+                  const sizes = i.made ? insideOf(product, byId).map((m, at) => ({ at, choices: m.choices })).filter(m => m.choices.length > 1 && i.components[m.at]) : [];
                   return (
                     <tr key={key + (flash?.key === key ? flash.id : '')} data-key={key} className={`border-t border-[#E4EAF4] ${flash?.key === key ? 'line-land' : ''} ${minus ? 'bg-[#FFF6DA]' : ''}`}>
                       <td className="px-5 py-3">
                         <div className="font-extrabold leading-tight">{i.name}{i.variantLabel && ` ${i.variantLabel}`}{i.note && <span className="text-[#52617A]"> ({i.note})</span>}</div>
                         {i.oldPrice && <PromoTag price={i.priceSell} oldPrice={i.oldPrice} />}
+                        {toScan.length > 0 && <div className="mt-1 text-[15px] font-black text-[#A33B00]">Scannez aussi : <bdi>{toScan.join(', ')}</bdi></div>}
+                        {sizes.map(m => (
+                          <select key={m.at} value={i.components[m.at].productId} onChange={e => { setInside(n, m.at, e.target.value); focusCode(); }} aria-label={`Dans ${i.name}`} className="mt-1.5 h-11 max-w-full rounded-lg px-2 border border-[#C9D5E8] bg-white text-[15px] font-extrabold text-[#0D47A1]">
+                            {m.choices.map(p => <option key={p.id} value={p.id}>{p.name}{isCounted(p) ? ` (${p.totalStock ?? 0})` : ''}</option>)}
+                          </select>
+                        ))}
                         <div className="flex flex-wrap items-center gap-x-3 text-[14px] font-bold text-[#52617A] mt-1">
                           <span>{[i.barcode, i.unitLabel].filter(Boolean).join(' · ')}</span>
                           {i.serviceId || isManager
@@ -582,7 +613,7 @@ export default function POS() {
                           </select>}
                         </div>
                       </td>
-                      <td className={`px-2 py-3 text-right font-extrabold tabular-nums ${product && isCounted(product) && left <= (product.lowStockThreshold ?? 3) ? 'text-[#A33B00]' : 'text-[#52617A]'}`}>{i.serviceId ? '' : inPack ? (inPack.every(isCounted) ? left : '?') : product && isCounted(product) ? left : '?'}</td>
+                      <td className={`px-2 py-3 text-right font-extrabold tabular-nums ${product && isCounted(product) && left <= (product.lowStockThreshold ?? 3) ? 'text-[#A33B00]' : 'text-[#52617A]'}`}>{i.serviceId ? '' : inPack ? (inPack.every(p => isCounted(p)) ? left : '?') : product && isCounted(product) ? left : '?'}</td>
                       <td className="px-2 py-3">
                         <div className="flex items-center justify-center gap-1">
                           <button aria-label="Retirer un" onClick={() => { changeQty(n, -1); focusCode(); }} className="press w-11 h-11 rounded-[10px] bg-[#EAF0FA] text-[#0D47A1] text-[22px] font-extrabold">−</button>
@@ -691,6 +722,7 @@ export default function POS() {
             <div className="flex justify-between items-baseline text-[17px] font-bold"><span>{total < 0 ? 'À donner' : 'Total'}</span><span className="text-[30px] font-black tabular-nums">{formatPrice(Math.abs(total))}</span></div>
             {total >= 0 && <div className="flex justify-between items-baseline text-[17px] font-bold"><span>À rendre</span><span className="text-[22px] font-black tabular-nums">{formatPrice(change)}</span></div>}
           </div>
+          {incomplete.length > 0 && <p role="alert" className="bg-[#FFF1C2] rounded-xl px-4 py-3 text-[16px] font-extrabold">Pas scanné : <bdi>{incomplete.map(i => `${piecesLeft(byId.get(i.productId), i).join(', ')} (${i.name})`).join(', ')}</bdi></p>}
           <button autoFocus disabled={saving} onKeyDown={e => { if (e.key === 'Enter' && Date.now() - lastCharRef.current < 200) e.preventDefault(); }} onClick={() => saveSale({ print: true })} className="press h-16 rounded-2xl bg-[#FFC107] text-[20px] font-black flex items-center justify-center gap-2.5 disabled:opacity-50"><Printer size={22} /> {saving ? 'Un instant...' : 'Valider et imprimer'}</button>
           <button disabled={saving} onClick={() => saveSale({ print: false })} className="press h-14 rounded-2xl border border-[#C9D5E8] text-[17px] font-extrabold disabled:opacity-50">Valider sans ticket</button>
         </Sheet>

@@ -1,9 +1,10 @@
 // A product answers to its barcode, its short codes (cca5), the code of each
-// box it is sold in, and the barcode of each variant.
+// box it is sold in, the one of each book inside (`pieces`), and the barcode of
+// each variant.
 const norm = c => String(c ?? '').trim().toLowerCase();
 
 export function productCodes(p) {
-  return [p.barcode, ...(p.codes || []), ...(p.bulkOffers || []).map(l => l.code)].map(norm).filter(Boolean);
+  return [p.barcode, ...(p.codes || []), ...(p.bulkOffers || []).map(l => l.code), ...(p.pieces || []).map(x => x.code)].map(norm).filter(Boolean);
 }
 
 export function findByCode(raw, products, variants) {
@@ -13,6 +14,8 @@ export function findByCode(raw, products, variants) {
     if (norm(product.barcode) === q || (product.codes || []).some(c => norm(c) === q)) return { product };
     const lot = product.bulkOffersEnabled !== false && (product.bulkOffers || []).find(l => norm(l.code) === q);
     if (lot) return { product, lot };
+    const piece = (product.pieces || []).findIndex(x => norm(x.code) === q);
+    if (piece >= 0) return { product, piece };
   }
   const variant = variants.find(v => norm(v.barcode) === q);
   const product = variant && products.find(p => p.id === variant.productId);

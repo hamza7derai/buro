@@ -5,6 +5,7 @@ import { useProducts } from './useProducts';
 import { cents, fillAll, givenOf, gotOf, missingOf, newLine, scanInto, setCount, setsGot, takeOut } from '../lib/bags';
 import { allIn, emptyAll, isActive, isHome, linesOf, moneyNow, orderCode, restOf, withItems, nameOf } from '../lib/orders';
 import { getPrice } from '../lib/pricing';
+import { soldInside } from '../lib/compose';
 
 // Everything that changes an online order reads it again first: two people can
 // have the same one open.
@@ -98,8 +99,8 @@ export function useOrderActions() {
     }),
 
     // ─── Gathering ───
-    scan: (id, productId, units, variantId) => change(id, o => {
-      const r = scanInto(o.lines, productId, units, variantId);
+    scan: (id, productId, units, variantId, piece = null) => change(id, o => {
+      const r = scanInto(o.lines, productId, units, variantId, piece);
       if (r.error) throw new Error(r.error);
       return { lines: o.lines.map((l, i) => (i === r.index ? put(r.line) : l)), stock: r.stock, result: { line: r.line, count: r.count } };
     }),
@@ -143,6 +144,7 @@ export function useOrderActions() {
             saleId: saleRef.id, productId: l.productId, variantId: l.variantId || null, name: l.name, variantLabel: l.variantLabel || '', barcode: '',
             kind: 'sale', quantity: l.now, units: 1, unitPrice: l.unitPrice, discountPercent: 0, totalPrice: cents(l.now * l.unitPrice),
             ...(sets > 0 && sets === l.now && { components: l.parts.map(p => ({ productId: p, quantity: 1 })) }),
+            ...soldInside(products, l.productId),
           };
         });
         if (m.fee) items.push({ saleId: saleRef.id, productId: null, variantId: null, name: 'Livraison', variantLabel: '', barcode: '', kind: 'sale', quantity: 1, units: 1, unitPrice: m.fee, discountPercent: 0, totalPrice: m.fee });

@@ -42,7 +42,8 @@ function BagsToFill({ lines }) {
   const { bags } = useBags(season);
   const { products, variantBarcodeIndex } = useProducts();
   const { confirmed } = useOrderNotifications();
-  const ids = new Set(lines.map(l => l.productId));
+  // A pack made by the shop: what came in are its articles.
+  const ids = new Set(lines.flatMap(l => [l.productId, ...(products.find(p => p.id === l.productId)?.madeOf || []).flatMap(m => m.ids)]));
   const here = planBags(bags, products, confirmed, variantBarcodeIndex).needs.filter(n => n.product && ids.has(n.product.id) && n.have > 0);
   const numbers = [...new Map(here.flatMap(n => n.bags.filter(b => b.ok)).map(b => [b.id, b])).values()].filter(b => b.number);
   if (!numbers.length) return null;

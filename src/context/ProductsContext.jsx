@@ -5,6 +5,7 @@ import { resolveCost, supplierPrice } from '../lib/productCosts';
 import { applyStock, setCounted } from '../lib/stockMoves';
 import { findByCode, productCodes } from '../lib/codes';
 import { isCounted } from '../lib/stock';
+import { isMade, madeCost, withMadeStock } from '../lib/compose';
 import { planChanges } from '../lib/productSmart';
 import {
   collection, collectionGroup, query, orderBy, onSnapshot,
@@ -37,7 +38,7 @@ export function ProductsProvider({ children }) {
       const slugs = new Map();
       list.forEach(p => slugs.set(p.slug, (slugs.get(p.slug) || 0) + 1));
       // Arabic names all give the same slug ("-----"): those use the id instead.
-      setProducts(list.map(p => ({ ...p, path: p.slug && slugs.get(p.slug) === 1 ? p.slug : p.id })));
+      setProducts(withMadeStock(list.map(p => ({ ...p, path: p.slug && slugs.get(p.slug) === 1 ? p.slug : p.id }))));
       setLoading(false);
     });
     return unsubscribe;
@@ -72,7 +73,12 @@ export function ProductsProvider({ children }) {
     return () => { unsubscribe(); setCosts({}); setCostsLoaded(false); };
   }, [isAdmin]);
 
-  const getCost = useCallback((product, variant = null) => resolveCost(costs, product, variant), [costs]);
+  // A pack made by the shop costs what is inside.
+  const byId = useMemo(() => new Map(products.map(p => [p.id, p])), [products]);
+  const getCost = useCallback((product, variant = null) => {
+    const made = byId.get(product?.id);
+    return (isMade(made) && madeCost(made, byId, p => resolveCost(costs, p))) || resolveCost(costs, product, variant);
+  }, [costs, byId]);
   const getSupplierPrice = useCallback(product => supplierPrice(costs[product?.id]), [costs]);
 
   // Fetch (and cache) the variants subcollection for one product. Safe to call

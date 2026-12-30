@@ -8,6 +8,7 @@ import { BooksDrawing, DoneDrawing, NotFoundDrawing } from '../components/Drawin
 import CachedImage from '../components/CachedImage';
 import { searchProducts } from '../lib/codes';
 import { isCounted } from '../lib/stock';
+import { isMade } from '../lib/compose';
 import Dot from '../components/Dot';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'];
@@ -122,7 +123,9 @@ function Counting({ product, onSaved, onSkip }) {
 }
 
 export default function Count() {
-  const { products, loading, findCode, addCode } = useProducts();
+  const { products: all, loading, findCode, addCode } = useProducts();
+  // A pack made by the shop has no stock of its own: its articles are counted.
+  const products = useMemo(() => all.filter(p => !isMade(p)), [all]);
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
@@ -146,6 +149,7 @@ export default function Count() {
 
   function handleCode(code) {
     const hit = findCode(code);
+    if (hit && isMade(hit.product)) { setQ(''); toast(`${hit.product.name} ne se compte pas : comptez ce qu'il contient`, 'info'); return; }
     if (hit) { setQ(''); setProductId(hit.product.id); return; }
     // Words are a search; a code nobody knows is offered to a product.
     if (/\d/.test(code) && !/\s/.test(code)) { setUnknownCode(code); setQ(''); } else setQ(code);

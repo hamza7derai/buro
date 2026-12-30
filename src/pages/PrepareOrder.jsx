@@ -11,6 +11,7 @@ import { useOrder, useRun } from '../hooks/useOrder';
 import { useOrderActions } from '../hooks/useOrderActions';
 import { useProducts } from '../hooks/useProducts';
 import { givenOf, gotOf, missingOf, missingParts } from '../lib/bags';
+import { waitingPieces } from '../lib/compose';
 import { beep } from '../lib/beep';
 import { allIn, isHome, nameOf, nowOf, restOf } from '../lib/orders';
 import Loading from '../components/Loading';
@@ -73,8 +74,10 @@ export default function PrepareOrder() {
     if (!navigator.onLine) { beep(); toast(WHY.offline, 'error'); return; }
     queue.current = queue.current.then(async () => {
       try {
-        const r = await actions.scan(id, hit.product.id, hit.lot?.quantity || 1, hit.variant?.id || null);
+        const r = await actions.scan(id, hit.product.id, hit.lot?.quantity || 1, hit.variant?.id || null, hit.piece === undefined ? null : { i: hit.piece, n: hit.product.pieces.length });
         last.current = hit.product;
+        const wait = waitingPieces(hit.product, r.line);
+        if (wait.length) { setMessage(`${hit.product.name} : scannez aussi ${wait.join(' et ')}`); return; }
         setMessage(r.line.quantity > 1 ? `${hit.product.name} : ${gotOf(r.line)} sur ${r.line.quantity}` : hit.product.name);
       } catch (err) {
         beep();
@@ -95,7 +98,7 @@ export default function PrepareOrder() {
   const row = l => {
     const done = missingOf(l) === 0;
     const given = givenOf(l) >= l.quantity;
-    const parts = l.parts?.some(p => l.partsGot?.[p]) && !done ? missingParts(l).map(nameOfPart).join(', ') : '';
+    const parts = l.parts?.some(p => l.partsGot?.[p]) && !done ? missingParts(l).map(nameOfPart).join(', ') : done ? '' : waitingPieces(products.find(p => p.id === l.productId), l).join(', ');
     return (
       <li key={l.key} className={`rounded-2xl p-3 flex items-center gap-3 ${done ? 'bg-[#E3F1E7]' : 'bg-white'}`}>
         <button onClick={() => setOpen(l)} className="flex-1 min-w-0 min-h-[52px] flex items-center gap-3 text-left">

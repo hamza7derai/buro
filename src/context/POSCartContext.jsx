@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { tierPrice } from '../lib/services';
+import { scanPiece } from '../lib/compose';
 
 const STORAGE_KEY = 'younasser_pos_cart';
 const POSCartContext = createContext(null);
@@ -47,18 +48,19 @@ export function POSCartProvider({ children }) {
     }));
   }, [cart, selectedClient, payType, remiseGlobalDH, montantRecu, editing]);
 
-  function addToCart(item) {
+  // `item.piece`: { i, n }, one of the books that are sold together was scanned.
+  function addToCart({ piece, ...item }) {
     setCart(prev => {
       const key = lineKey(item);
       const existing = prev.find(c => lineKey(c) === key);
       if (existing) {
         return prev.map(c =>
           lineKey(c) === key
-            ? priced({ ...c, qty: c.qty + 1 })
+            ? priced(piece ? { ...c, ...scanPiece(c, piece.i, piece.n) } : { ...c, qty: c.qty + 1 })
             : c
         );
       }
-      return [...prev, priced({ usualPrice: item.priceSell, usualOld: item.oldPrice || null, ...item, qty: 1, remise: 0 })];
+      return [...prev, priced({ usualPrice: item.priceSell, usualOld: item.oldPrice || null, ...item, qty: 1, remise: 0, ...(piece && scanPiece({ qty: 0 }, piece.i, piece.n)) })];
     });
   }
 
@@ -69,7 +71,7 @@ export function POSCartProvider({ children }) {
   function changeQty(index, delta) {
     setCart(prev => {
       const updated = [...prev];
-      updated[index] = { ...updated[index], qty: updated[index].qty + delta };
+      updated[index] = { ...updated[index], qty: updated[index].qty + delta, got: null };
       if (updated[index].qty <= 0) updated.splice(index, 1);
       else updated[index] = priced(updated[index]);
       return updated;
@@ -77,7 +79,7 @@ export function POSCartProvider({ children }) {
   }
 
   function setQty(key, qty) {
-    setCart(prev => prev.map(i => lineKey(i) === key ? priced({ ...i, qty }) : i));
+    setCart(prev => prev.map(i => lineKey(i) === key ? priced({ ...i, qty, got: null }) : i));
   }
 
   // For this line only. `price` null = the usual one.
@@ -91,8 +93,22 @@ export function POSCartProvider({ children }) {
         priceSell: price ?? usual, oldPrice: price === null ? old.usualOld || null : price < top ? top : null,
       });
       const twin = prev.findIndex((i, n) => n !== index && lineKey(i) === lineKey(changed));
-      const list = prev.map((i, n) => (n === index ? (twin < 0 ? changed : priced({ ...changed, qty: changed.qty + prev[twin].qty })) : i));
+      const list = prev.map((i, n) => (n === index ? (twin < 0 ? changed : priced({ ...changed, qty: changed.qty + prev[twin].qty, got: null })) : i));
       return twin < 0 ? list : list.filter((_, n) => n !== twin);
+    });
+  }
+
+  // Another size of spirale in the pack: `at` = which article inside.
+  function setInside(index, at, productId) {
+    setCart(prev => prev.map((i, n) => (n === index ? { ...i, components: i.components.map((c, k) => (k === at ? { ...c, productId } : c)) } : i)));
+  }
+
+  // The books scanned one by one become packs; what is left over stays.
+  function makePack({ ids, qty }, pack) {
+    setCart(prev => {
+      const rest = prev.map(i => (ids.includes(i.productId) && (i.units || 1) === 1 && (i.kind || 'sale') === 'sale' && !i.priceTyped && !i.made ? { ...i, qty: i.qty - qty } : i)).filter(i => i.qty > 0);
+      const at = rest.findIndex(i => lineKey(i) === lineKey(pack));
+      return at >= 0 ? rest.map((i, n) => (n === at ? { ...i, qty: i.qty + qty } : i)) : [...rest, { usualPrice: pack.priceSell, usualOld: pack.oldPrice || null, ...pack, qty, remise: 0 }];
     });
   }
 
@@ -101,7 +117,7 @@ export function POSCartProvider({ children }) {
       const changed = { ...prev[index], kind };
       const twin = prev.findIndex((i, n) => n !== index && lineKey(i) === lineKey(changed));
       if (twin < 0) return prev.map((i, n) => n === index ? changed : i);
-      return prev.map((i, n) => n === twin ? { ...i, qty: i.qty + changed.qty } : i).filter((_, n) => n !== index);
+      return prev.map((i, n) => n === twin ? { ...i, qty: i.qty + changed.qty, got: null } : i).filter((_, n) => n !== index);
     });
   }
 
@@ -137,7 +153,7 @@ export function POSCartProvider({ children }) {
   const value = {
     cart, selectedClient, payType, remiseGlobalDH, montantRecu, editing,
     setSelectedClient, setPayType, setRemiseGlobalDH, setMontantRecu,
-    addToCart, removeItem, changeQty, setQty, setKind, editLine, setItemRemise, clearCart, loadDraft,
+    addToCart, removeItem, changeQty, setQty, setKind, setInside, makePack, editLine, setItemRemise, clearCart, loadDraft,
   };
 
   return (

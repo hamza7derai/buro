@@ -36,7 +36,13 @@ export function cashOf({ sales, payments, bags, refunded, out, from }) {
 const GONE = ['sale', 'bag', 'order', 'return', 'bag_out', 'order_cancel'];
 export function bestOf(moves, n = 5) {
   const by = new Map();
-  moves.filter(m => GONE.includes(m.type)).forEach(m => { const x = by.get(m.productId) || { productId: m.productId, name: m.name, qty: 0 }; x.qty -= m.delta; by.set(m.productId, x); });
+  // A pack made by the shop counts as the pack, not as each thing inside.
+  moves.filter(m => GONE.includes(m.type)).forEach(m => {
+    const { id, name, delta } = m.pack || { id: m.productId, name: m.name, delta: m.delta };
+    const x = by.get(id) || { productId: id, name, qty: 0 };
+    x.qty -= delta;
+    by.set(id, x);
+  });
   return [...by.values()].filter(x => x.qty > 0).sort((a, b) => b.qty - a.qty).slice(0, n);
 }
 

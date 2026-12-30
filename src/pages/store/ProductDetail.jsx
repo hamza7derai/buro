@@ -17,6 +17,7 @@ import { useToast } from '../../components/Toast';
 import { genreLabel } from '../../lib/bookMeta';
 import { buildWhatsAppLink } from '../../lib/contact';
 import { formatPrice, getPrice } from '../../lib/pricing';
+import { insideOf, isMade } from '../../lib/compose';
 import { shortGrade } from '../../lib/schoolLists';
 import { hasPrice, isSoldOut, linkTo, pathOf, readName, sortForShop } from '../../lib/shop';
 import { isRomans, readRoman, romansShelf } from '../../lib/romans';
@@ -77,6 +78,7 @@ function Product({ product, variants }) {
   const total = lot ? lot.price * quantity : price * quantity;
   const max = mustChoose ? 99 : Math.max(1, lot ? Math.floor(stock / lot.quantity) : stock);
   const pick = ids => (ids || []).map(id => products.find(p => p.id === id)).filter(p => p && p.isVisible !== false);
+  const inside = useMemo(() => insideOf(product, new Map(products.map(p => [p.id, p]))), [product, products]);
   const with_ = pick(product.frequentlyBoughtWith);
   const related = pick(product.relatedProductIds);
   const near = useMemo(() => {
@@ -157,6 +159,7 @@ function Product({ product, variants }) {
 
             <div className="hidden lg:flex gap-3">{buy}</div>
 
+            {inside.length > 0 && <section><h2 className={`${h2} mb-1`}>Dans ce pack</h2><ul>{inside.map(m => { const p = m.choices[0]; const text = <bdi>{m.quantity > 1 ? `${m.quantity} × ` : ''}{p.name}</bdi>; return <li key={p.id} className="border-t border-bord text-[17px] font-extrabold">{m.choices.length < 2 && p.isVisible !== false ? <Link to={`/produit/${p.path}`} className="min-h-[52px] flex items-center justify-between gap-3">{text}<ChevronRight size={19} className="shrink-0 text-txt-3" /></Link> : <span className="min-h-[52px] flex items-center">{text}</span>}</li>; })}</ul></section>}
             {series && <Link to={`/histoires/${series.id}`} className={`${lineBtn} self-start max-lg:w-full`}>Voir toute la collection</Link>}
             {books && <section><h2 className={`${h2} mb-3`}>La même série</h2><div className="flex flex-wrap gap-2.5">{books.map(({ p, grade }) => { const one = p.id === product.id; const label = <bdi>{shortGrade(grade) || p.name}</bdi>; const cls = `press min-h-[50px] px-4 py-1.5 rounded-[15px] border-2 text-[17px] font-extrabold flex flex-col justify-center ${one ? 'border-blue bg-blue-light' : 'border-[#C9D5E8]'}`; return one ? <span key={p.id} aria-current="page" className={cls}>{label}</span> : <Link key={p.id} to={`/produit/${p.path || p.slug || p.id}`} aria-label={p.name} className={cls}>{label}</Link>; })}</div></section>}
             {roman?.pick && <p className="bg-[#FFF1C2] rounded-2xl px-4 py-3.5 text-[17px] font-bold leading-snug"><b className="block text-[15px] font-black">Notre coup de cœur</b><span dir="auto" className="block">{roman.pick}</span></p>}
@@ -183,8 +186,11 @@ export default function ProductDetail() {
   const { slug } = useParams();
   const { product, variants, loading, notFound } = useProduct(slug);
   const { addRecentlyViewed } = useRecentlyViewed();
+  // The stock of a pack comes from its articles: only the full list knows it.
+  const { products } = useProducts();
+  const full = isMade(product) ? products.find(p => p.id === product.id) || product : product;
   useEffect(() => { if (product?.id) addRecentlyViewed(product.id); }, [product?.id, addRecentlyViewed]);
   if (loading) return <div className="px-4 lg:px-0 pt-4 lg:pt-6 grid lg:grid-cols-[520px_1fr] gap-6 lg:gap-16"><Skeleton className="aspect-square !rounded-[22px]" /><div className="flex flex-col gap-4"><Skeleton className="h-10 w-4/5" /><Skeleton className="h-10 w-1/3" /><Skeleton className="h-14" /></div></div>;
   if (notFound || !product) return <div className="px-4 py-16 flex flex-col items-center gap-5 text-center"><p className="text-[24px] font-black">Cet article n'existe plus</p><Link to="/categories" className={primary}>Voir les catégories</Link></div>;
-  return <Product key={product.id} product={product} variants={variants} />;
+  return <Product key={product.id} product={full} variants={variants} />;
 }

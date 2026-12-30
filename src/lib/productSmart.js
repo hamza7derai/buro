@@ -224,7 +224,7 @@ export function newProduct({ name, code = '', short = '', price, quantity = null
     basePriceSell: price || 0, basePriceWholesale: 0, tvaRate: 0, promo: { enabled: false, promoPrice: 0, startDate: null, endDate: null },
     variantPricingEnabled: false, hasVariants: false, variantTypes: [], variantOptions: {}, variantOptionColors: {},
     totalStock: quantity || 0, lowStockThreshold: 3, bulkOffersEnabled: false, bulkOffers: [],
-    status: 'active', isVisible, isFeatured: false, badge: null, relatedProductIds: [], setParts: [], frequentlyBoughtWith: [],
+    status: 'active', isVisible, isFeatured: false, badge: null, relatedProductIds: [], setParts: [], madeOf: [], pieces: [], frequentlyBoughtWith: [],
   };
 }
 

@@ -37,6 +37,7 @@ export function toCart(items, products, services) {
       usualPrice: i.priceTyped ? i.regularPrice || (product ? getPrice(product).price : price) : price, usualOld: i.priceTyped ? null : i.regularPrice || null, priceTyped: !!i.priceTyped,
       ...(i.serviceId && { serviceId: i.serviceId, note: extra, ...(service && { tiers: service.tiers }) }),
       ...(i.packId && { packId: i.packId, components: i.components }),
+      ...(i.made && { made: true, components: i.components }),
     };
   });
 }
@@ -58,8 +59,9 @@ export function stockDiff(before, after) {
   return groups.flatMap(([kind, keep]) => {
     const by = new Map();
     [...toStockLines(before.filter(keep), 1), ...toStockLines(after.filter(keep), -1)].forEach(l => {
-      const key = `${l.productId}/${l.variantId || ''}`;
-      by.set(key, { ...l, delta: (by.get(key)?.delta || 0) + l.delta });
+      const key = `${l.productId}/${l.variantId || ''}/${l.pack?.id || ''}`;
+      const was = by.get(key);
+      by.set(key, { ...l, delta: (was?.delta || 0) + l.delta, ...(l.pack && { pack: { ...l.pack, delta: (was?.pack.delta || 0) + l.pack.delta } }) });
     });
     const lines = [...by.values()].filter(l => l.delta);
     if (kind === 'brought') return lines.length ? [{ type: 'brought', lines }] : [];

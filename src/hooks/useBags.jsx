@@ -1,4 +1,5 @@
 import { getPrice } from '../lib/pricing';
+import { soldInside } from '../lib/compose';
 import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, getDocs, onSnapshot, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -118,19 +119,19 @@ export function useBagActions() {
 
   return {
     createBag, closeBag,
-    scan: (id, productId, units = 1) => change(id, bag => {
-      const r = scanInto(bag.lines, productId, units);
+    scan: (id, productId, units = 1, piece = null) => change(id, bag => {
+      const r = scanInto(bag.lines, productId, units, null, piece);
       const product = products.find(p => p.id === productId);
       // Without a list, everything scanned belongs in the bag.
       if (r.error && bag.free) {
-        const e = putExtra(bag.lines, product, units);
-        return { data: { lines: e.lines }, stock: e.stock, result: { count: units } };
+        const e = putExtra(bag.lines, product, units, piece);
+        return { data: { lines: e.lines }, stock: e.stock, result: { count: units, ...(piece && { line: e.lines.findLast(l => l.productId === productId) }) } };
       }
       if (r.error) throw new Error(r.error);
       return { data: { lines: bag.lines.map((x, i) => (i === r.index ? r.line : x)) }, stock: r.stock, result: { index: r.index, count: r.count, line: r.line } };
     }),
-    addExtra: (id, product, units = 1) => change(id, bag => {
-      const e = putExtra(bag.lines, product, units);
+    addExtra: (id, product, units = 1, piece = null) => change(id, bag => {
+      const e = putExtra(bag.lines, product, units, piece);
       return { data: { lines: e.lines }, stock: e.stock };
     }),
     setCount: (id, productId, n) => change(id, bag => {
@@ -197,6 +198,7 @@ export function useBagActions() {
             kind: 'sale', quantity: l.now, units: 1, unitPrice: l.unitPrice, discountPercent: 0, totalPrice: cents(l.now * l.unitPrice),
             // Sold as separate books: a refund must put those back, not a sealed pack.
             ...(sets > 0 && sets === l.now && { components: l.parts.map(p => ({ productId: p, quantity: 1 })) }),
+            ...soldInside(products, l.productId),
           };
         });
         const sale = {

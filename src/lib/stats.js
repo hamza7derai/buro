@@ -1,4 +1,5 @@
 import { cents } from './bags';
+import { isMade } from './compose';
 import { addDays, startOf } from './day';
 
 // Analyses. Reading a year of sales article by article would be too slow, so each
@@ -6,6 +7,7 @@ import { addDays, startOf } from './day';
 //   sold, count     total and number of sales
 //   p               { key: [units, value] }, key = product id, id~color, or a service id (srv_)
 //   m               { product id: change of the stock that day }
+//   k               { product id: units sold inside a pack made by the shop }
 //   w               { product id: units given to someone who had to wait }
 // Buy prices are not in it: they are the ones of today, so filling one in later
 // corrects the past. Whoever changes an old sale deletes the summary of its day
@@ -23,6 +25,7 @@ const add = (o, k, ...v) => { o[k] = v.map((n, i) => (o[k]?.[i] || 0) + n); };
 // order was already there on an earlier day.
 export function sumUp(sales, items, moves, waited) {
   const p = {}; const m = {}; const w = {};
+  const k = {}; // units that left inside a pack made by the shop
   const kept = sales.filter(s => s.status !== 'refunded');
   let sold = 0;
   kept.forEach(s => {
@@ -34,7 +37,8 @@ export function sumUp(sales, items, moves, waited) {
     list.forEach(i => {
       const value = (i.totalPrice || 0) * share;
       const units = (i.quantity || 0) * (i.units || 1);
-      if (i.components?.length) i.components.forEach(c => add(p, c.productId, units * (c.quantity || 1), value / i.components.length));
+      if (i.made) (i.components || []).forEach(c => { k[c.productId] = (k[c.productId] || 0) + units * (c.quantity || 1); });
+      if (i.components?.length && !i.made) i.components.forEach(c => add(p, c.productId, units * (c.quantity || 1), value / i.components.length));
       else add(p, i.productId ? `${i.productId}${i.variantId ? `~${i.variantId}` : ''}` : i.serviceId || (i.name === 'Livraison' ? FEE : OTHER), units, value);
     });
   });
@@ -44,7 +48,7 @@ export function sumUp(sales, items, moves, waited) {
     if (['bag', 'order'].includes(x.type) && x.delta < 0 && waited(x)) w[x.productId] = (w[x.productId] || 0) - x.delta;
   });
   Object.values(p).forEach(v => { v[1] = cents(v[1]); });
-  return { sold: cents(sold), count: kept.length, p, m, w };
+  return { sold: cents(sold), count: kept.length, p, m, w, k };
 }
 
 // ─── Periods ───
@@ -129,7 +133,10 @@ export const sixMonthsAgo = (now = new Date()) => { const d = startOf(now); cons
 // Last day each product was sold, or put in a bag.
 export function lastSold(days) {
   const last = new Map();
-  Object.keys(days).sort().forEach(id => Object.entries(days[id].p || {}).forEach(([k, [units]]) => { if (units > 0) last.set(k.split('~')[0], id); }));
+  Object.keys(days).sort().forEach(id => {
+    Object.entries(days[id].p || {}).forEach(([k, [units]]) => { if (units > 0) last.set(k.split('~')[0], id); });
+    Object.entries(days[id].k || {}).forEach(([k, units]) => { if (units > 0) last.set(k, id); });
+  });
   return last;
 }
 
@@ -139,7 +146,7 @@ export function sleeping(products, days, costOf, firstDay, now = new Date()) {
   const last = lastSold(days);
   const limits = { manuel: lastRentree(now).from, other: sixMonthsAgo(now) };
   const known = { manuel: firstDay <= limits.manuel, other: firstDay <= limits.other };
-  const list = products.filter(p => (p.totalStock || 0) > 0 && p.countedAt).flatMap(p => {
+  const list = products.filter(p => !isMade(p) && (p.totalStock || 0) > 0 && p.countedAt).flatMap(p => {
     const kind = p.isManuel ? 'manuel' : 'other';
     const since = limits[kind];
     if (!known[kind] || (p.createdAt?.seconds && p.createdAt.seconds * 1000 > since)) return [];
@@ -158,7 +165,7 @@ export function toPlan(products, days, stillWaiting, firstDay, now = new Date())
   const inside = now.getMonth() >= 6 && now.getMonth() < 9;
   const r = inside ? { from: new Date(now.getFullYear(), 6, 1), to: addDays(startOf(now), 1), year: now.getFullYear() } : lastRentree(now);
   if (firstDay >= r.to) return { ...r, known: false, list: [] };
-  const byId = new Map(products.map(p => [p.id, { product: p, stock: p.totalStock || 0, out: 0, waited: 0, sold: 0, counted: p.countedAt?.seconds ? p.countedAt.seconds * 1000 : Infinity }]));
+  const byId = new Map(products.filter(p => !isMade(p)).map(p => [p.id, { product: p, stock: p.totalStock || 0, out: 0, waited: 0, sold: 0, counted: p.countedAt?.seconds ? p.countedAt.seconds * 1000 : Infinity }]));
   const start = Math.max(r.from, firstDay);
   for (let d = startOf(now); d >= start; d = addDays(d, -1)) {
     const x = days[dayId(d)] || {};
@@ -166,6 +173,7 @@ export function toPlan(products, days, stillWaiting, firstDay, now = new Date())
       if (d.getDay() !== 0) byId.forEach(v => { if (v.stock <= 0 && v.counted <= addDays(d, 1).getTime()) v.out += 1; }); // closed on Sunday
       Object.entries(x.w || {}).forEach(([id, n]) => { const v = byId.get(id); if (v) v.waited += n; });
       Object.entries(x.p || {}).forEach(([k, [n]]) => { const v = byId.get(k.split('~')[0]); if (v) v.sold += n; });
+      Object.entries(x.k || {}).forEach(([id, n]) => { const v = byId.get(id); if (v) v.sold += n; });
     }
     Object.entries(x.m || {}).forEach(([id, n]) => { const v = byId.get(id); if (v) v.stock -= n; });
   }

@@ -332,6 +332,15 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - `/settings/hours` (public read, admin write): `days.mon..sun` = one or two `{ from, to }` (none = closed, `to` before `from` = after midnight), `periods` = `{ name, start, end, ranges }` that replace the week (Ramadan, summer, a closed day). `src/lib/hours.js` (pure) writes every text and what Google reads; `HOURS` there is used until something is saved.
 - Shown by `<Hours />` in the footer and at checkout, "Ouvert jusqu'à 23h" by the clock of the device. Google Maps is separate: changed by hand.
 
+## Packs of products (section "Pack" of the full form)
+- `src/lib/compose.js` (pure). Three kinds, never two on one product:
+  - `products.madeOf: [{ ids, quantity }]` = made with other products (Reliure `ppa4`, Taoki). No stock of its own: `withMadeStock()` works out `totalStock` and `countedAt` in `ProductsContext` (and in `scripts/pages.js`), so never trust those two fields read straight from Firestore. Several `ids` = one of these (size of the spirale), the first is the usual one. `applyStock` opens the pack: its articles move, each movement keeps `pack: { id, name, delta }`. Never counted, never with colors.
+  - `products.pieces: [{ name, code }]` = books never sold apart (Kid's Zone). One product, one stock, in sets. `findCode()` returns `piece`; the caisse keeps `got` on the line, a bag or order `pieceGot`, and the stock moves once every book is scanned.
+  - `products.setParts` = sealed pack with its own code and quantity ("Ouvrir un pack").
+- A sold pack keeps what was inside: `saleItems.made` and `components`. Sales count under the pack; `dayStats.k` = units of its articles.
+- Buy price of a pack = its articles (`getCost`). `planBags` asks to order the articles, not the pack.
+- Books of a pack scanned one by one in the caisse: the pack price is offered when it is lower (`packInCart`).
+
 ## Services (`/admin/services`, admin and manager)
 - Photocopies, prints, plastification: `/services/{srv_...}` = `name`, `code` (`FC`), `tiers: [{ from, price }]` (price of one by quantity), `active`, `order`. No stock, never in Stock, Comptage or Achats. Not on the website yet.
 - What one costs is in `/productCosts/{same id}` (admin only), so profit and Analyses (group "Services") work like for a product.

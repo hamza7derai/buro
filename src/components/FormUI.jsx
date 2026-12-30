@@ -101,10 +101,10 @@ export function Dropzone({ src, onFile, uploading, progress, large, onRemove }) 
   );
 }
 
-export function ProductPicker({ allProducts, excludeId, selectedIds, onAdd, onRemove, placeholder }) {
+export function ProductPicker({ allProducts, excludeId, selectedIds, hideIds = [], onAdd, onRemove, placeholder }) {
   const [search, setSearch] = useState('');
   const matches = search.trim()
-    ? searchProducts(search, allProducts).filter(p => p.id !== excludeId && !selectedIds.includes(p.id)).slice(0, 6)
+    ? searchProducts(search, allProducts).filter(p => p.id !== excludeId && !selectedIds.includes(p.id) && !hideIds.includes(p.id)).slice(0, 6)
     : [];
   const selected = allProducts.filter(p => selectedIds.includes(p.id));
   return (

@@ -96,6 +96,7 @@ async function fromData(load) {
   const [products, categories, packs, schools] = await Promise.all(['products', 'categories', 'packs', 'schools'].map(read));
   if (!products.length) throw new Error('no product');
   const { getPrice, formatPrice } = await load('/src/lib/pricing.js');
+  products.splice(0, products.length, ...(await load('/src/lib/compose.js')).withMadeStock(products));
   const { hasPrice, isSoldOut, shopTree } = await load('/src/lib/shop.js');
   const { packTotals, shortGrade, withPrices } = await load('/src/lib/schoolLists.js');
 

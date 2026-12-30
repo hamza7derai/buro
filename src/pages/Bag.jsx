@@ -15,6 +15,7 @@ import Thumb from '../components/Thumb';
 import PromoTag from '../components/PromoTag';
 import { useToast } from '../components/Toast';
 import { bagCode, bagState, givenOf, gotOf, handoverMoney, missingOf, missingParts, newLine, toGive, totalOf, unpricedOf, whatsappTo } from '../lib/bags';
+import { waitingPieces } from '../lib/compose';
 import { beep } from '../lib/beep';
 import { DESKS, getDesk, saveDesk } from '../lib/desk';
 import { formatPrice, getPrice } from '../lib/pricing';
@@ -32,7 +33,7 @@ const WHY = {
 function Row({ line, products, locked, busy, onFill, onEmpty, onOpen }) {
   const missing = missingOf(line);
   const given = givenOf(line) >= line.quantity;
-  const parts = line.parts?.length && missing && line.parts.some(id => line.partsGot?.[id]) ? missingParts(line).map(id => products.find(p => p.id === id)?.name || 'un livre') : [];
+  const parts = line.parts?.length && missing && line.parts.some(id => line.partsGot?.[id]) ? missingParts(line).map(id => products.find(p => p.id === id)?.name || 'un livre') : missing ? waitingPieces(products.find(p => p.id === line.productId), line) : [];
   const image = products.find(p => p.id === line.productId)?.mainImage;
   return (
     <li className={`rounded-2xl p-3 flex items-center gap-3 ${missing ? 'bg-white' : 'bg-[#E3F1E7]'}`}>
@@ -227,17 +228,20 @@ export default function Bag() {
     }
     if (!hit) { beep(); setAlert({ title: 'Code inconnu', name: raw }); return; }
     const units = hit.lot?.quantity || 1; // the code of a box
+    const piece = hit.piece === undefined ? null : { i: hit.piece, n: hit.product.pieces.length }; // a book never sold alone
     if (!navigator.onLine) { beep(); toast('Il faut internet pour remplir un sac', 'error'); return; }
     queue.current = queue.current.then(async () => {
       try {
-        const r = await actions.scan(id, hit.product.id, units);
+        const r = await actions.scan(id, hit.product.id, units, piece);
         lastRef.current = hit.product;
         const l = r.line;
+        const wait = l ? waitingPieces(hit.product, l) : [];
+        if (wait.length) { setMessage(`${hit.product.name} : scannez aussi ${wait.join(' et ')}`); return; }
         setMessage(l && l.quantity > 1 ? `${hit.product.name} : ${gotOf(l)} sur ${l.quantity}` : `${hit.product.name}${r.count > 1 ? ` × ${r.count}` : ''} dans le sac`);
       } catch (err) {
         beep();
-        if (err.message === 'wrong') setAlert({ title: "Ce n'est pas sur la liste", name: hit.product.name, extra: hit.product, units });
-        else if (err.message === 'already') setAlert({ title: 'Il y est déjà', name: hit.product.name, extra: hit.product, units });
+        if (err.message === 'wrong') setAlert({ title: "Ce n'est pas sur la liste", name: hit.product.name, extra: hit.product, units, piece });
+        else if (err.message === 'already') setAlert({ title: 'Il y est déjà', name: hit.product.name, extra: hit.product, units, piece });
         else { console.error(err); toast(WHY[err.message] || "Le scan n'est pas enregistré, recommencez", 'error'); }
       }
     });
@@ -354,7 +358,7 @@ export default function Bag() {
             <div className="text-[38px] md:text-[52px] font-black leading-tight">{alert.title}</div>
             <div className="text-[23px] font-extrabold leading-snug break-words"><bdi>{alert.name}</bdi></div>
             <button onClick={() => { setAlert(null); focus(); }} className="press h-16 px-12 rounded-2xl bg-white text-[#8C1D18] text-[21px] font-black">Compris</button>
-            {alert.extra && !locked && <button onClick={() => { const p = alert.extra; setAlert(null); focus(); run(() => actions.addExtra(id, p, alert.units), `${p.name} ajouté en plus`); lastRef.current = p; }} className="press min-h-12 px-5 text-[17px] font-extrabold underline">Le client le veut en plus</button>}
+            {alert.extra && !locked && <button onClick={() => { const p = alert.extra; setAlert(null); focus(); run(() => actions.addExtra(id, p, alert.units, alert.piece), `${p.name} ajouté en plus`); lastRef.current = p; }} className="press min-h-12 px-5 text-[17px] font-extrabold underline">Le client le veut en plus</button>}
           </div>
         </div>
       )}

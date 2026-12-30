@@ -12,6 +12,8 @@ import { guessProduct, hasNoShelf, newProduct, pricePlan, shelf as shelfData, si
 import SeriesLinks from './SeriesLinks';
 import { shrinkImage } from '../../lib/shrinkImage';
 import { isCounted, stockLevel } from '../../lib/stock';
+import { hasPieces, insideOf, isMade } from '../../lib/compose';
+import Inside from './Inside';
 import { uploadProductImage } from '../../lib/uploadImage';
 import Sheet from '../caisse/Sheet';
 import { fieldCls, labelCls } from '../caisse/styles';
@@ -160,7 +162,7 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
       const inPacks = packs.filter(k => k.contents?.some(i => i.productId === product.id));
       const bags = (await getDocs(query(collection(db, 'bags'), where('status', '==', 'open')))).docs.map(d => d.data())
         .filter(b => b.lines?.some(l => l.quantity > (l.givenWhole || 0) + (l.givenSets || 0) && (l.productId === product.id || l.parts?.includes(product.id))));
-      const inSets = products.filter(x => x.setParts?.includes(product.id));
+      const inSets = products.filter(x => x.setParts?.includes(product.id) || x.madeOf?.some(m => m.ids.includes(product.id)));
       if (inPacks.length || bags.length || inSets.length) {
         window.alert(`On ne peut pas supprimer ce produit, il est utilisé dans :\n${[...inPacks.map(k => k.name), ...bags.map(b => `Sac ${bagCode(b.number)}`), ...inSets.map(x => x.name)].slice(0, 12).join('\n')}\n\nMettez l'autre produit à sa place d'abord.`);
       } else if (window.confirm(`Supprimer « ${product.name} » pour toujours ?${isCounted(product) && product.totalStock > 0 ? ` Il en reste ${product.totalStock} en stock.` : ''}`)) {
@@ -201,10 +203,11 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
             {alike.map(({ product: a }) => <button type="button" key={a.id} onClick={() => onOpen(a)} className="press min-h-11 flex items-center justify-between gap-3 text-left text-[16px] font-bold"><bdi className="underline">{a.name}</bdi><span className="font-black tabular-nums shrink-0">{a.basePriceSell ? formatPrice(a.basePriceSell) : 'Sans prix'}</span></button>)}
           </div>
         )}
-        <PriceFields value={prices} onChange={setPrices} admin={isAdmin} ready={!product || costsLoaded} mixed={mixed} autoFocus={!!product && !product.basePriceSell}>
+        <PriceFields value={prices} onChange={setPrices} admin={isAdmin && !isMade(product)} ready={!product || costsLoaded} mixed={mixed} autoFocus={!!product && !product.basePriceSell}>
           {!product && <label className={labelCls}>Quantité en stock<input data-step inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 5))} placeholder="Pas comptée" className={fieldCls} /></label>}
         </PriceFields>
-        {product && (
+        {isMade(product) && <Inside product={product} />}
+        {product && !isMade(product) && (
           <div className="flex items-center gap-3 bg-[#F3F6FB] rounded-xl px-4 py-2">
             <span className="flex-1 text-[16px] font-bold text-[#52617A]">Stock <b className="text-[19px] font-black tabular-nums" style={{ color: level.color }}>{isCounted(product) ? product.totalStock ?? 0 : '?'}</b> {level.label}</span>
             <Link to="/admin/comptage" state={{ productId: product.id }} className="press h-11 px-4 rounded-xl bg-white border border-[#C9D5E8] text-[16px] font-extrabold flex items-center">Compter</Link>
@@ -233,6 +236,7 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
         <h3 className="text-[17px] font-black mb-1">Plus de détails</h3>
         {[
           ['gros', 'Vente en gros', lots.length ? lots.map(l => l.name || `${l.quantity} pièces`).join(', ') : 'Boîte, paquet de 10...'],
+          ['pack', 'Pack', isMade(product) ? insideOf(product, new Map(products.map(x => [x.id, x]))).map(m => m.choices[0].name).join(', ') : hasPieces(product) ? `Toujours ensemble : ${product.pieces.map(x => x.name).join(', ')}` : product?.setParts?.length ? `${product.setParts.length} livres` : 'Non'],
           ['couleurs', 'Couleurs et tailles', variants.length ? variants.map(v => v.label).join(', ') : 'Aucune'],
           ['promo', 'Promotion et badge', [product?.promo?.enabled && `Promo ${formatPrice(product.promo.promoPrice)}`, { nouveau: 'Nouveau', vedette: 'Vedette' }[product?.badge], product?.isFeatured && "Page d'accueil"].filter(Boolean).join(', ') || 'Aucun'],
           ['marque', 'Marque et tags', [product?.brand, ...(product?.tags || [])].filter(Boolean).join(', ') || 'Aucun'],
