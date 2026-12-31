@@ -23,8 +23,19 @@ const GENRES = {
   Fantastique: ['#4B2E83', <path key="a" d="M40 16l6 16 17 1-13 11 4 17-14-9-14 9 4-17-13-11 17-1z" fill="#FFC107" />],
   'Science-fiction': ['#1B5E46', <g key="a"><circle cx="40" cy="40" r="14" fill="#fff" /><ellipse cx="40" cy="40" rx="28" ry="8" fill="none" stroke="#FFC107" strokeWidth="5" transform="rotate(-20 40 40)" /></g>],
   Historique: ['#7A5000', <g key="a"><path d="M22 62V34M34 62V34M46 62V34M58 62V34" stroke="#fff" strokeWidth="6" /><path d="M16 32l24-14 24 14zM16 60h48v6H16z" fill="#FFC107" /></g>],
+  'Développement personnel': ['#0B6B74', <g key="a"><path d="M40 62V36" stroke="#fff" strokeWidth="6" strokeLinecap="round" /><path d="M40 40c0-13-8-19-21-19 0 13 8 19 21 19z" fill="#fff" /><path d="M40 47c0-12 8-18 21-18 0 12-8 18-21 18z" fill="#FFC107" /></g>],
+  Philosophie: ['#8C2F5E', <g key="a"><path d="M40 16a18 18 0 0 0-10 33c2 2 3 4 3 6h14c0-2 1-4 3-6a18 18 0 0 0-10-33z" fill="#FFC107" /><path d="M34 60h12M36 67h8" stroke="#fff" strokeWidth="5" strokeLinecap="round" /></g>],
 };
 const OTHER = ['#3D4C66', <path key="a" d="M18 24c8-3 16-1 22 4 6-5 14-7 22-4v34c-8-3-16-1-22 4-6-5-14-7-22-4z" fill="#fff" />];
+
+// On a phone two tiles share a row. A long word needs the whole row, and so does
+// the last tile when it would stand alone.
+const LG_COLS = { 1: 'lg:grid-cols-3', 2: 'lg:grid-cols-3', 4: 'lg:grid-cols-4', 5: 'lg:grid-cols-5' };
+const isLong = g => g.split(/\s/).some(w => w.length > 11);
+function tilesOf(genres) {
+  const short = genres.filter(g => !isLong(g));
+  return [...short.map((g, i) => [g, i === short.length - 1 && i % 2 === 0]), ...genres.filter(isLong).map(g => [g, true])];
+}
 
 export const Books = props => (
   <svg viewBox="0 0 126 112" aria-hidden="true" {...props}>
@@ -108,9 +119,9 @@ export default function Romans() {
 
           {genres.length > 0 && <section>
             <h2 className={`${h2} mb-3`}>Une envie de...</h2>
-            <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 lg:gap-3.5">{genres.map(g => {
+            <div className={`grid grid-cols-2 ${LG_COLS[genres.length] || 'lg:grid-cols-3'} gap-2.5 lg:gap-3.5`}>{tilesOf(genres).map(([g, wide]) => {
               const [color, art] = GENRES[g] || OTHER;
-              return <button key={g} onClick={() => { set('genre', g); window.scrollTo?.(0, 0); }} className="press min-w-0 min-h-[84px] lg:min-h-[104px] rounded-[18px] px-3 flex items-center gap-2 text-white text-left" style={{ background: color }}><svg viewBox="0 0 80 80" aria-hidden="true" className="w-[50px] h-[50px] max-[350px]:w-9 max-[350px]:h-9 shrink-0">{art}</svg><b className="min-w-0 text-[16px] max-[350px]:text-[15px] lg:text-[20px] font-black leading-tight">{g}</b></button>;
+              return <button key={g} onClick={() => { set('genre', g); window.scrollTo?.(0, 0); }} className={`press min-w-0 min-h-[84px] lg:min-h-[104px] rounded-[18px] px-3 max-[350px]:px-2.5 lg:px-4 flex items-center gap-2 lg:gap-3 text-white text-left ${wide ? 'col-span-2 lg:col-span-1' : ''}`} style={{ background: color }}><svg viewBox="12 12 56 56" aria-hidden="true" className="w-[31px] h-[31px] max-[350px]:w-6 max-[350px]:h-6 lg:w-10 lg:h-10 shrink-0">{art}</svg><b className="min-w-0 text-[16px] max-[350px]:text-[14px] lg:text-[18px] font-black leading-tight">{g}</b></button>;
             })}</div>
           </section>}
 
