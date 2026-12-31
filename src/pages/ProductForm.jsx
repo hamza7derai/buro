@@ -668,8 +668,9 @@ export default function ProductForm() {
           .map(([, vid]) => vid);
         await saveVariants(productId, rowsToSave.map(r => ({
           ...r,
-          priceSell: num(r.priceSell),
-          priceCost: num(r.priceCost),
+          // Left empty (added before the price was typed): same as the product.
+          priceSell: num(r.priceSell) || num(form.basePriceSell),
+          priceCost: num(r.priceCost) || num(form.basePriceCost),
           stock: parseInt(r.stock) || 0,
           stockDelta: r.id ? (parseInt(r.stock) || 0) - (r.loadedStock || 0) : 0,
           minStock: parseInt(form.lowStockThreshold) || 3,

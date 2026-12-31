@@ -70,7 +70,7 @@ function Product({ product, variants }) {
   const { price, oldPrice } = getPrice(product, variant);
   const priced = price > 0 || (mustChoose && product.variantMinPrice > 0);
   const stock = product.hasVariants ? (variant ? variantStock(product, variant) : variants.some(v => variantStock(product, v) > 0) ? 1 : variants.length ? 0 : product.totalStock ?? 0) : product.totalStock ?? 0;
-  const canBuy = hasPrice(product) && stock > 0; // without a price, 0 DH would be taken for a gift
+  const canBuy = hasPrice(product) && priced && stock > 0; // without a price, 0 DH would be taken for a gift
   const from = mustChoose && product.variantMinPrice > 0 && (!(price > 0) || product.variantPricesVary);
   const { format, ruling } = readName(product);
   const images = useMemo(() => [...new Set([variant?.image, product.mainImage, ...(product.gallery || [])].filter(Boolean))], [variant, product]);

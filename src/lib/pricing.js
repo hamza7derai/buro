@@ -19,7 +19,8 @@ export function isPromoActive(promo) {
 // same percentage off.
 export function getPrice(product, variant = null) {
   const base = product?.basePriceSell ?? 0;
-  const basePrice = variant?.priceSell ?? base;
+  // A color saved without a price has the price of the product, never 0.
+  const basePrice = variant?.priceSell > 0 ? variant.priceSell : base;
   if (isPromoActive(product?.promo) && product.promo.promoPrice < base && basePrice > 0) {
     const price = basePrice === base ? product.promo.promoPrice : Math.round((basePrice * product.promo.promoPrice / base) * 100) / 100;
     return { price, oldPrice: basePrice };
