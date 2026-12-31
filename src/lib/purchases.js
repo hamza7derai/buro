@@ -36,8 +36,12 @@ export const offersOf = (own, suppliers) => Object.entries(own?.offers || {})
 // A series said by its name goes before its publisher.
 const has = (text, word) => ` ${text} `.includes(` ${word} `);
 const clean = s => flat(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// The brand of a pen or a tape ("EXPRESS") is never a publisher ("Express Publishing").
+const HOUSE = /\b(editions?|editeur|editor|publishing|publishers?|maison)\b/;
 export function ownerOf(product, suppliers) {
   if (!product) return null;
+  const book = product.isManuel || product.isBook || !!product.bookInfo?.publisher;
+  const fits = name => book || !HOUSE.test(clean(name));
   const makers = [product.manuelInfo?.edition, product.brand, product.bookInfo?.publisher].filter(Boolean);
   const maker = clean(makers.join(' '));
   const houses = makers.map(publisherKey);
@@ -48,11 +52,11 @@ export function ownerOf(product, suppliers) {
   suppliers.forEach(s => (s.owns || []).forEach(o => {
     const w = clean(o);
     // The publisher says it for sure; a series is the first word(s) of the name.
-    const score = !w ? 0 : series.includes(keyOf(o)) || series.includes(keyOf(cleanSeries(o))) ? 200 + w.length : has(maker, w) || houses.includes(publisherKey(o)) ? 100 + w.length : name === w || name.startsWith(`${w} `) ? w.length : 0;
+    const score = !w ? 0 : series.includes(keyOf(o)) || series.includes(keyOf(cleanSeries(o))) ? 200 + w.length : has(maker, w) || (fits(o) && houses.includes(publisherKey(o))) ? 100 + w.length : name === w || name.startsWith(`${w} `) ? w.length : 0;
     if (score && (!best || score > best.score)) best = { supplier: s, score };
   }));
   // A house that sells its own books: the supplier has its name.
-  return best?.supplier || suppliers.find(s => makers.some(m => sameHouse(m, s.name))) || null;
+  return best?.supplier || suppliers.find(s => fits(s.name) && makers.some(m => sameHouse(m, s.name))) || null;
 }
 
 // The supplier to order from: the cheapest known one, unless the product's own

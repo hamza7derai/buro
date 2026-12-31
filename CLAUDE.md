@@ -305,6 +305,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Who sells it: `suppliers.owns` holds publishers and series (`setSeller`, `sellerOf`, `sellerPlan`), admin only. A series goes before its publisher in `ownerOf()`, used by orders and arrivals. A house nobody else sells is given to a general supplier (Al Ilmia).
 - ✕ on a book of a series (`leaveSeries`): it goes to the series its own name says, else `'-'`; "Annuler" for 8 seconds. A book in no series has "Remettre dans sa série" on its sheet, for all those of the same title at once.
 - A supplier with the name of the publisher is its seller without choosing it.
+- Only books follow a publisher: the brand "EXPRESS" (tape, pens) is not "Express Publishing" (`ownerOf`).
 - `missing` = classes between the first and the last one we have, never for an Arabic title (often made for some classes only), nor for a class someone said does not exist (`products.noClass`). Same series shown on the product (`SeriesLinks`) and on the site ("La même série").
 - Next: "Commande de la rentrée" = books of the school lists, grouped by supplier, quantity from last season's sales. Nothing is ever returned to suppliers (owner's rule).
 
