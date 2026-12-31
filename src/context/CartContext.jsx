@@ -46,7 +46,8 @@ export function CartProvider({ children }) {
     const price = priceOverride ?? basePrice;
     setCartItems(prev => {
       const idx = prev.findIndex(i => i.productId === product.id && i.variantId === (variant?.id || null)
-        && (i.kid || '') === (extra.kid || '') && (i.components ? JSON.stringify(i.components) : '') === contents);
+        && (i.kid || '') === (extra.kid || '')
+        && (i.lot?.quantity || 0) === (extra.lot?.quantity || 0) && (!extra.lot || i.price === price) && (i.components ? JSON.stringify(i.components) : '') === contents);
       if (idx >= 0) {
         const next = [...prev];
         next[idx] = { ...next[idx], qty: next[idx].qty + quantity };
@@ -58,12 +59,13 @@ export function CartProvider({ children }) {
         slug: product.slug,
         name: product.name,
         variantLabel: variant?.label || '',
-        image: variant?.image || product.mainImage || '',
+        image: extra.lot?.image || variant?.image || product.mainImage || '',
         price,
         oldPrice,
         stock: variant ? variantStock(product, variant) : (product.totalStock ?? 0),
         qty: quantity,
         ...(priceOverride === null && { follow: true }),
+        ...(extra.lot && { lot: { name: extra.lot.name, quantity: extra.lot.quantity } }), // a box: `qty` stays in pieces
         ...(components && { components, typed, ...extra }), // typed: value of the articles without a product
       }];
     });
@@ -85,7 +87,7 @@ export function CartProvider({ children }) {
   }
 
   const cartTotal = cartItems.reduce((sum, i) => sum + i.price * i.qty, 0);
-  const cartCount = cartItems.reduce((sum, i) => sum + i.qty, 0);
+  const cartCount = cartItems.reduce((sum, i) => sum + (i.lot ? i.qty / i.lot.quantity : i.qty), 0);
 
   return (
     <CartContext.Provider value={{

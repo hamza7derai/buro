@@ -42,7 +42,7 @@ function Product({ product, variants }) {
   const [options, setOptions] = useState({});
   const [quantity, setQuantity] = useState(1);
   const [image, setImage] = useState(0);
-  const [lot, setLot] = useState(null);
+  const [picked, setPicked] = useState(null);
   const [added, setAdded] = useState(false);
 
   const types = product.variantTypes || [];
@@ -73,8 +73,10 @@ function Product({ product, variants }) {
   const canBuy = hasPrice(product) && priced && stock > 0; // without a price, 0 DH would be taken for a gift
   const from = mustChoose && product.variantMinPrice > 0 && (!(price > 0) || product.variantPricesVary);
   const { format, ruling } = readName(product);
-  const images = useMemo(() => [...new Set([variant?.image, product.mainImage, ...(product.gallery || [])].filter(Boolean))], [variant, product]);
-  const lots = product.bulkOffersEnabled !== false ? (product.bulkOffers || []).filter(l => l.price > 0 && l.quantity > 1 && (product.hasVariants || l.quantity <= (product.totalStock ?? 0))) : [];
+  // Only the boxes we can really fill, with the color chosen.
+  const lots = product.bulkOffersEnabled !== false ? (product.bulkOffers || []).filter(l => l.price > 0 && l.quantity > 1 && l.quantity <= (variant ? stock : product.totalStock ?? 0)) : [];
+  const lot = lots.includes(picked) ? picked : null;
+  const images = useMemo(() => [...new Set([lot?.image, variant?.image, product.mainImage, ...(product.gallery || [])].filter(Boolean))], [lot, variant, product]);
   const total = lot ? lot.price * quantity : price * quantity;
   const max = mustChoose ? 99 : Math.max(1, lot ? Math.floor(stock / lot.quantity) : stock);
   const pick = ids => (ids || []).map(id => products.find(p => p.id === id)).filter(p => p && p.isVisible !== false);
@@ -97,7 +99,7 @@ function Product({ product, variants }) {
 
   function add() {
     if (mustChoose) { toast(`À choisir : ${types.filter(t => !options[t]).map(t => t.toLowerCase()).join(' et ') || 'un modèle'}`, 'error'); document.getElementById('choix')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-    if (lot) addToCart(product, variant, lot.quantity * quantity, lot.unitPrice || lot.price / lot.quantity);
+    if (lot) addToCart(product, variant, lot.quantity * quantity, lot.price / lot.quantity, null, null, { lot: { name: lot.name || `Lot de ${lot.quantity}`, quantity: lot.quantity, image: lot.image || '' } });
     else addToCart(product, variant, quantity);
     setAdded(true);
     setTimeout(() => setAdded(false), 1600);
@@ -154,7 +156,18 @@ function Product({ product, variants }) {
 
             {canBuy && lots.length > 0 && <div role="group" aria-label="Vente en gros" className="flex flex-col gap-2.5">{lots.map((l, i) => {
               const on = lot === l;
-              return <button key={i} onClick={() => { setLot(on ? null : l); setQuantity(1); }} aria-pressed={on} className={`press w-full min-h-[68px] px-4 py-2 rounded-2xl border-2 flex items-center gap-3 text-left ${on ? 'border-blue bg-blue-light' : 'border-[#C9D5E8]'}`}><span className="flex-1 min-w-0"><span className="block text-[18px] font-black leading-tight"><bdi>{l.name || `Lot de ${l.quantity}`}</bdi></span><span className="block text-[15px] font-semibold text-txt-2">{l.quantity} pièces, {formatPrice(l.unitPrice || l.price / l.quantity)} la pièce</span></span><span className="text-[20px] font-black whitespace-nowrap">{formatPrice(l.price)}</span></button>;
+              const alone = (from ? product.variantMinPrice : price) * l.quantity; // the same pieces bought one by one
+              const less = alone > l.price ? Math.round((1 - l.price / alone) * 100) : 0;
+              return (
+                <button key={i} onClick={() => { setPicked(on ? null : l); setQuantity(1); setImage(0); }} aria-pressed={on} className={`press w-full min-h-[104px] p-2.5 pr-4 rounded-[20px] border-[2.5px] flex items-center gap-3.5 text-left ${on ? 'border-blue bg-blue-light' : 'border-[#C9D5E8]'}`}>
+                  <span className="relative w-[84px] h-[84px] shrink-0 rounded-[14px] bg-white border border-bord overflow-hidden grid place-items-center text-txt-3">{l.image ? <CachedImage src={l.image} alt="" className="w-full h-full object-contain" /> : <Package size={34} strokeWidth={1.6} />}{less > 0 && <span className="absolute top-0 left-0 px-1.5 py-1 rounded-br-lg bg-[#C62828] text-white text-[15px] font-black leading-none">-{less}%</span>}</span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[18px] font-black leading-tight"><bdi>{l.name || `Lot de ${l.quantity}`}</bdi></span>
+                    <span className="block text-[15px] font-semibold text-txt-2">{l.quantity} pièces, {formatPrice(l.price / l.quantity)} la pièce</span>
+                    <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1"><b className="text-[21px] font-black whitespace-nowrap">{formatPrice(l.price)}</b>{less > 0 && <s className="text-[15px] font-bold text-txt-2 whitespace-nowrap">{formatPrice(alone)}</s>}</span>
+                  </span>
+                </button>
+              );
             })}</div>}
 
             <div className="hidden lg:flex gap-3">{buy}</div>

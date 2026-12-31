@@ -246,6 +246,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 ## Delivery and client orders
 - `/settings/delivery` (public read, admin write, "Prix de livraison" in Commandes): `home` (Marrakech), `cities` on or off, `city`, `far`. Lists and packs are delivered in Marrakech only. The client pays the whole price.
 - No client account. A phone keeps the ids of its orders (`src/lib/myOrders.js`) and reads each one by id; the rules allow `get`, never `list`, to the public. Never go back to finding orders by phone number.
+- Boxes (`bulkOffers`) on the product page: photo, price, price of the same pieces one by one and the % saved, only when enough is left (of the color chosen). In the cart a box is its own line (`lot: { name, quantity }`): `qty` stays in pieces, the buttons add or take out a whole box.
 - `cleanPhone()` checks and normalizes a Moroccan number.
 
 ---
