@@ -1,42 +1,23 @@
 import { useEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search } from 'lucide-react';
-import { useCart } from '../../context/CartContext';
+import { ChevronRight, Search } from 'lucide-react';
 import { usePage } from '../../hooks/usePage';
+import { useCategories } from '../../hooks/useCategories';
 import { useProducts } from '../../hooks/useProducts';
-import { AddButton, blueBtn, h1, h2, out, Picture } from '../../components/store/ui';
+import BookRow from '../../components/store/BookRow';
+import { blueBtn, Choice, h1, h2, out } from '../../components/store/ui';
 import { Skeleton } from '../../components/Skeleton';
 import { flat } from '../../lib/codes';
+import { examBooks } from '../../lib/examens';
 import { buildWhatsAppLink } from '../../lib/contact';
 import { MANUEL_CLASSES, MANUEL_MATIERES, MANUEL_NIVEAUX } from '../../lib/manuelLevels';
-import { formatPrice, getPrice } from '../../lib/pricing';
 import { shortGrade } from '../../lib/schoolLists';
-import { hasPrice, isSoldOut, searchShop, sortForShop } from '../../lib/shop';
+import { searchShop, sortForShop } from '../../lib/shop';
 import Dot from '../../components/Dot';
 
 const REST = 'Autres';
 const KEY = 'younasser_classe';
 const remembered = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch { return {}; } };
-
-function Book({ product }) {
-  const { addToCart } = useCart();
-  const { price, oldPrice } = getPrice(product);
-  const sub = [product.manuelInfo?.edition || product.brand, product.manuelInfo?.year].filter(Boolean).join(', ');
-  const to = `/produit/${product.path || product.slug || product.id}`;
-  return (
-    <article className="py-3 border-t border-bord flex items-center gap-3.5">
-      <Link to={to} className="flex-1 min-w-0 flex items-center gap-3.5">
-        <Picture src={product.mainImage} book className="w-[62px] h-[82px] lg:w-[70px] lg:h-[92px]" />
-        <span className="flex-1 min-w-0">
-          <span className="block text-[17px] font-extrabold leading-snug"><bdi>{product.name}</bdi></span>
-          {sub && <span className="block text-[15px] font-semibold text-txt-2"><bdi>{sub}</bdi></span>}
-          {hasPrice(product) ? <span className="block mt-0.5 text-[19px] font-black">{formatPrice(price)}{oldPrice > 0 && <s className="ml-2 text-[15px] font-semibold text-txt-2">{formatPrice(oldPrice)}</s>}</span> : <span className="block mt-0.5 text-[15px] font-extrabold text-txt-2">Prix en boutique</span>}
-        </span>
-      </Link>
-      {isSoldOut(product) ? <span className="text-[15px] font-extrabold text-danger">Épuisé</span> : hasPrice(product) && !product.hasVariants && <AddButton name={product.name} onAdd={() => addToCart(product)} />}
-    </article>
-  );
-}
 
 // Older books hold "CE1" where the list says "CE1 / 2AP": the same class.
 const plain = g => flat(g).replace(/\s+/g, '');
@@ -47,11 +28,15 @@ function classOf(level, grade) {
   return known.find(c => plain(c) === plain(grade)) || known.find(c => c.includes(' / ') && c.split('/').some(x => parts.includes(plain(x)))) || grade.trim();
 }
 
-const Books = ({ list }) => list.map(p => <Book key={p.id} product={p} />);
+const Books = ({ list }) => list.map(p => <BookRow key={p.id} product={p} sub={[p.manuelInfo?.edition || p.brand, p.manuelInfo?.year].filter(Boolean).join(', ')} />);
 
 export default function Manuels() {
   usePage('Manuels scolaires', { search: false });
-  const { products, loading } = useProducts();
+  const { products: everything, loading } = useProducts();
+  const { categories } = useCategories();
+  // Books to revise for an exam have their own page: never among the school's.
+  const exams = useMemo(() => examBooks(everything, categories), [everything, categories]);
+  const products = useMemo(() => { const ids = new Set(exams.map(b => b.p.id)); return everything.filter(p => !ids.has(p.id)); }, [everything, exams]);
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '';
 
@@ -80,6 +65,9 @@ export default function Manuels() {
     const at = s => { const i = MANUEL_MATIERES.indexOf(s); return s === REST ? 99 : i < 0 ? 50 : i; };
     return [...m].sort((a, b) => at(a[0]) - at(b[0]));
   }, [grade]);
+  const subject = groups.some(([s]) => s === params.get('matiere')) ? params.get('matiere') : '';
+  const shown = subject ? groups.filter(([s]) => s === subject) : groups;
+  const revise = exams.some(b => b.grade === grade?.name) ? grade.name : '';
   const go = next => setParams(next, { replace: true, preventScrollReset: true });
 
   const search = (
@@ -96,9 +84,18 @@ export default function Manuels() {
           <h1 className={h1}>Manuels<Dot /></h1>
           <div className="hidden lg:block">{search}</div>
           {!found && level && (
-            <section aria-label="Classe" className="flex flex-col gap-3">
-              {levels.length > 1 && <div role="group" aria-label="Niveau" className="flex flex-wrap gap-2">{levels.map(l => <button key={l.name} aria-pressed={l === level} onClick={() => go({ niveau: l.name })} className={`press h-[46px] px-4 rounded-full border-2 text-[16px] font-extrabold ${l === level ? 'bg-[#14213D] border-[#14213D] text-white' : 'border-[#C9D5E8]'}`}>{l.name}</button>)}</div>}
-              <div role="group" aria-label="Classe" className="grid grid-cols-3 gap-2">{level.grades.map(g => <button key={g.name} aria-pressed={g === grade} onClick={() => go({ niveau: level.name, classe: g.name })} className={`press min-h-[58px] px-1.5 rounded-2xl text-[18px] font-black leading-tight ${g === grade ? 'bg-[#FFC107]' : 'bg-blue-light'}`}>{shortGrade(g.name)}</button>)}</div>
+            <section aria-label="Filtres" className="flex flex-col gap-3">
+              <div className="grid grid-cols-2 gap-2.5">
+                <Choice label="Niveau" value={level.name} onChange={v => go({ niveau: v })} options={levels.map(l => [l.name, l.name])} />
+                <Choice label="Classe" value={grade.name} onChange={v => go({ niveau: level.name, classe: v, ...(subject && { matiere: subject }) })} options={level.grades.map(g => [g.name, g.name])} />
+                <Choice label="Matière" className="col-span-2" value={subject} onChange={v => go({ niveau: level.name, classe: grade.name, ...(v && { matiere: v }) })} options={[['', `Toutes (${grade.books.length} livres)`], ...groups.map(([s, list]) => [s, `${s} (${list.length})`])]} />
+              </div>
+              {exams.length > 0 && (
+                <Link to={`/examens${revise ? `?classe=${encodeURIComponent(shortGrade(revise))}` : ''}`} className="press min-h-[76px] rounded-[18px] bg-[#FFC107] text-[#14213D] px-[18px] py-3 flex items-center gap-3">
+                  <span className="flex-1"><span className="block text-[19px] font-black leading-tight">{revise ? `Examen de ${shortGrade(revise)} ?` : 'Un examen à préparer ?'}</span><span className="block text-[15px] font-bold leading-snug">Livres de révision, avec corrigés</span></span>
+                  <ChevronRight size={24} strokeWidth={3} className="shrink-0" />
+                </Link>
+              )}
             </section>
           )}
           <Missing className="hidden lg:flex" q={q} />
@@ -106,7 +103,7 @@ export default function Manuels() {
         <div className="min-w-0">
           {loading ? <div className="flex flex-col gap-4">{[1, 2, 3, 4].map(i => <Skeleton key={i} className="h-24" />)}</div>
             : found ? <section><h2 className={`${h2} mb-2`}>{found.length ? `${found.length} livre${found.length > 1 ? 's' : ''}` : 'Aucun livre avec ce titre'}</h2><div className="lg:columns-2 lg:gap-10"><Books list={found} /></div></section>
-              : <div className="lg:columns-2 lg:gap-10">{groups.map(([name, list]) => <section key={name} className="pb-7 lg:break-inside-avoid-column"><h2 className={`${h2} mb-2`}>{name}</h2><Books list={list} /></section>)}</div>}
+              : <div className="lg:columns-2 lg:gap-10">{shown.map(([name, list]) => <section key={name} className="pb-7 lg:break-inside-avoid-column"><h2 className={`${h2} mb-2`}>{name}</h2><Books list={list} /></section>)}</div>}
           <Missing className="lg:hidden mt-2 flex" q={q} />
         </div>
       </div>

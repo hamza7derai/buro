@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, Check, Minus, Plus } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, Minus, Plus } from 'lucide-react';
 import CachedImage from '../CachedImage';
 
 export const h1 = 'hidden lg:block text-[40px] font-black leading-tight tracking-tight';
@@ -37,5 +37,18 @@ export function AddButton({ onAdd, name }) {
     <button type="button" onClick={() => { onAdd(); setDone(true); setTimeout(() => setDone(false), 1200); }} aria-label={`Ajouter ${name} au panier`} className={`press w-[50px] h-[50px] shrink-0 rounded-[15px] grid place-items-center ${done ? 'bg-success text-white' : 'bg-[#FFC107] text-[#14213D]'}`}>
       {done ? <Check size={25} strokeWidth={3} /> : <Plus size={25} strokeWidth={2.8} />}
     </button>
+  );
+}
+
+// A list to choose from, the phone's own. `options`: [value, text].
+export function Choice({ label: text, value, options, onChange, className = '' }) {
+  return (
+    <label className={`relative min-w-0 block ${className}`}>
+      <span className="absolute left-4 top-2 text-[14px] font-bold text-txt-2 pointer-events-none">{text}</span>
+      <select aria-label={text} value={value} onChange={e => onChange(e.target.value)} className="h-[66px] w-full min-w-0 appearance-none rounded-[16px] border-2 border-[#C9D5E8] bg-white pl-4 pr-9 pt-5 text-[18px] font-black text-txt-1 truncate outline-none focus:border-blue">
+        {options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+      </select>
+      <ChevronDown size={20} strokeWidth={3} aria-hidden="true" className="absolute right-3 bottom-[15px] text-blue pointer-events-none" />
+    </label>
   );
 }

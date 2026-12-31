@@ -26,6 +26,7 @@ export const linkTo = (cat, sub, type) => {
   if (sub && !type && (sub.slug === 'coran' || flat(sub.name).trim() === 'coran')) return '/coran';
   if (sub && !type && /^romans?\b(?!.*(scolaire|ecole))/.test(flat(sub.name).trim())) return '/romans';
   if (sub && !type && /^(histoires?|contes?)\b.*enfant/.test(flat(sub.name).trim())) return '/histoires';
+  if (sub && !type && /\b(revisions?|examens?|parascolaires?|soutien)\b/.test(flat(sub.name))) return '/examens';
   const q = new URLSearchParams();
   if (sub) q.set('sub', sub.slug || sub.id);
   if (sub && type) q.set('type', type.slug || type.id);

@@ -46,6 +46,7 @@ const StoreCategoryDetail = lazy(() => import('./pages/store/CategoryDetail'));
 const StoreProductDetail = lazy(() => import('./pages/store/ProductDetail'));
 const StoreProductList = lazy(() => import('./pages/store/ProductList'));
 const StoreManuels = lazy(() => import('./pages/store/Manuels'));
+const StoreExamens = lazy(() => import('./pages/store/Examens'));
 const StoreCoran = lazy(() => import('./pages/store/Coran'));
 const StoreRomans = lazy(() => import('./pages/store/Romans'));
 const StoreStories = lazy(() => import('./pages/store/Stories'));
@@ -166,6 +167,7 @@ export default function App() {
             <Route path="recherche" element={<StoreProductList />} />
             <Route path="promotions" element={<StoreProductList promotions />} />
             <Route path="manuels" element={<StoreManuels />} />
+            <Route path="examens" element={<StoreExamens />} />
             <Route path="coran" element={<StoreCoran />} />
             <Route path="histoires" element={<StoreStories />} />
             <Route path="histoires/:id" element={<StoreStorySeries />} />
