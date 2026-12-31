@@ -22,7 +22,7 @@ const moreThan = ({ p, collection, term }) => { const said = p.name.toLowerCase(
 
 // The covers of its books when the pack has no photo of its own.
 function Covers({ pack, inside }) {
-  if (pack.mainImage) return <CachedImage src={pack.mainImage} alt="" className="w-full h-full object-contain" />;
+  if (pack.mainImage) return <CachedImage src={pack.mainImage} alt="" className="block w-full h-full object-contain" />;
   const covers = inside.map(p => p.mainImage).filter(Boolean).slice(0, 4);
   if (!covers.length) return <BookOpen size={44} className="text-blue" />;
   return <span className="flex justify-center px-6">{covers.map((src, i) => <CachedImage key={src} src={src} alt="" className="h-[150px] w-auto max-w-[112px] object-cover rounded-md shadow-[0_3px_10px_rgba(20,33,61,.28)]" style={{ marginLeft: i ? -44 : 0, zIndex: 4 - i, position: 'relative' }} />)}</span>;
@@ -37,7 +37,7 @@ function Pack({ product, byId }) {
   const add = () => { addToCart(product); setDone(true); setTimeout(() => setDone(false), 1200); };
   return (
     <article className="rounded-[22px] bg-blue-light overflow-hidden flex flex-col sm:flex-row">
-      <Link to={`/produit/${product.path || product.id}`} aria-label={product.name} className="h-[196px] sm:h-auto sm:w-[300px] shrink-0 grid place-items-center py-5"><Covers pack={product} inside={inside} /></Link>
+      <Link to={`/produit/${product.path || product.id}`} aria-label={product.name} className={product.mainImage ? 'h-[300px] sm:w-[300px] shrink-0 bg-white p-3 border-2 border-b-0 sm:border-b-2 sm:border-r-0 border-blue-light rounded-t-[22px] sm:rounded-tr-none sm:rounded-bl-[22px]' : 'h-[196px] sm:h-auto sm:w-[300px] shrink-0 grid place-items-center py-5'}><Covers pack={product} inside={inside} /></Link>
       <div className="flex-1 bg-blue-light px-[18px] pb-[18px] sm:p-6 flex flex-col gap-2.5">
         <h3 className="text-[22px] font-black leading-tight"><bdi>{product.name}</bdi></h3>
         {names.length > 0 && <p className="text-[16px] font-bold text-txt-2 leading-snug">{names.length} livres : {names.join(', ')}</p>}
