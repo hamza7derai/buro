@@ -38,7 +38,7 @@ function Pack({ product, byId }) {
   return (
     <article className="rounded-[22px] bg-blue-light overflow-hidden flex flex-col sm:flex-row">
       <Link to={`/produit/${product.path || product.id}`} aria-label={product.name} className={product.mainImage ? 'h-[300px] sm:w-[300px] shrink-0 bg-white p-3 border-2 border-b-0 sm:border-b-2 sm:border-r-0 border-blue-light rounded-t-[22px] sm:rounded-tr-none sm:rounded-bl-[22px]' : 'h-[196px] sm:h-auto sm:w-[300px] shrink-0 grid place-items-center py-5'}><Covers pack={product} inside={inside} /></Link>
-      <div className="flex-1 bg-blue-light px-[18px] pb-[18px] sm:p-6 flex flex-col gap-2.5">
+      <div className={`flex-1 bg-blue-light px-[18px] pb-[18px] sm:p-6 flex flex-col gap-2.5 ${product.mainImage ? 'pt-4' : ''}`}>
         <h3 className="text-[22px] font-black leading-tight"><bdi>{product.name}</bdi></h3>
         {names.length > 0 && <p className="text-[16px] font-bold text-txt-2 leading-snug">{names.length} livres : {names.join(', ')}</p>}
         <p className="text-[28px] font-black leading-none">{hasPrice(product) ? formatPrice(price) : 'Prix en boutique'}{oldPrice > 0 && <s className="ml-2.5 text-[17px] font-semibold text-txt-2">{formatPrice(oldPrice)}</s>}</p>
