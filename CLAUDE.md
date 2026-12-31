@@ -237,7 +237,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 
 #### The other pages
 - `usePage(title, { bar, search })` puts the title in the blue bar of a phone. `bar: true`: the page has its own button at the bottom, the tabs are hidden. Shared pieces in `src/components/store/ui.jsx`.
-- Manuels: three lists (level, class, subject; `Choice` in `ui.jsx`), then books by subject; only what has books. Opens on the last class. A yellow banner leads to `/examens`, for the class shown when it has revision books.
+- Manuels: three lists (level, class, subject; `Choice` in `ui.jsx`), then books by subject; only what has books. Opens on the last class. Photos stay square everywhere (2000×2000, book as tall as possible); in the rows (`BookRow`) one book fills the portrait frame, a pack is shown whole. A yellow banner leads to `/examens`, for the class shown when it has revision books.
 - School list (`PackDetail`): `isLocked()` = books locked, supplies free, unless `packItems.lock` says otherwise (padlock in `/admin/listes/:id`). A free article can be unticked or swapped (`swapOptions()`: same type if the product has a third level, else same first word on the same shelf; and same sizes, or same pages, format and ruling). "Fille / garçon" puts products tagged `fille` or `garçon` first. `bagOffers()`: `upsellProductIds`, else the school bags.
 - In the cart a list is one line with `components` (each with its name, and `asked` = the article of the list it replaces), `typedLines`, `leftOut`, `kid`, `ratio` (discount of the pack). The order keeps them, and Commandes shows them. "Changer" never offers an article already in the list.
 - Books are covered for free at the shop only, after payment. Say it only for lists and pickup.

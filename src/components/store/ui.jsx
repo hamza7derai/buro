@@ -13,9 +13,10 @@ export const note = 'bg-blue-light rounded-2xl px-4 py-3.5 text-[16px] font-bold
 export const bar = 'sticky bottom-0 z-20 bg-white border-t border-bord px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]';
 export const out = { target: '_blank', rel: 'noopener noreferrer' };
 
-export function Picture({ src, book = false, className = '' }) {
+// `fill`: a square photo of one book fills a portrait frame, its white sides are cut.
+export function Picture({ src, book = false, fill = false, className = '' }) {
   return src
-    ? <CachedImage src={src} alt="" className={`shrink-0 object-contain bg-white rounded-xl ${className}`} />
+    ? <CachedImage src={src} alt="" className={`shrink-0 ${fill ? 'object-cover' : 'object-contain'} bg-white rounded-xl ${className}`} />
     : <span className={`shrink-0 rounded-xl bg-blue-light text-blue grid place-items-center ${className}`} aria-hidden="true">{book ? <BookOpen size={24} /> : <span className="w-5 h-5 rounded-md border-2 border-current opacity-60" />}</span>;
 }
 
