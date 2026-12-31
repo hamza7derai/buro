@@ -5,7 +5,8 @@ import { usePage } from '../../hooks/usePage';
 import { useShopTree } from '../../hooks/useShopTree';
 import Cover from '../../components/store/Cover';
 import Dot from '../../components/Dot';
-import RomanCard, { romanLink, romanPrice } from '../../components/store/RomanCard';
+import PhotoTag from '../../components/store/PhotoTag';
+import RomanCard, { OldPrice, romanLink, romanPrice } from '../../components/store/RomanCard';
 import { Skeleton } from '../../components/Skeleton';
 import { primary } from '../../components/store/ui';
 import { searchShop } from '../../lib/shop';
@@ -99,8 +100,8 @@ export default function Romans() {
             <h2 className={`${h2} mb-3`}>Nos coups de cœur</h2>
             <div className={`flex gap-3 ${picks.length > 1 ? 'overflow-x-auto scrollbar-hide snap-x -mx-4 px-4 lg:mx-0 lg:px-0' : ''}`}>{picks.map(x => (
               <Link key={x.p.id} to={romanLink(x.p)} className={`press snap-center shrink-0 bg-blue-light rounded-[20px] p-3.5 flex gap-3.5 ${picks.length > 1 ? 'w-[318px] lg:w-[400px]' : 'w-full lg:w-[480px]'}`}>
-                <Cover book={x} className="w-[132px] shrink-0 self-start !border-0" />
-                <span className="flex-1 min-w-0 flex flex-col"><b className="text-[18px] font-black leading-tight text-left" dir="auto">{x.title}</b><span className="text-[14px] font-semibold text-txt-2 text-left" dir="auto">{x.author}</span><span className="mt-2 text-[16px] font-bold leading-snug line-clamp-4 text-left" dir="auto">{x.pick}</span><b className="mt-auto pt-2 text-[19px] font-black">{romanPrice(x.p)}</b></span>
+                <span className="relative w-[132px] shrink-0 self-start"><Cover book={x} className="w-full !border-0" /><PhotoTag product={x.p} /></span>
+                <span className="flex-1 min-w-0 flex flex-col"><b className="text-[18px] font-black leading-tight text-left" dir="auto">{x.title}</b><span className="text-[14px] font-semibold text-txt-2 text-left" dir="auto">{x.author}</span><span className="mt-2 text-[16px] font-bold leading-snug line-clamp-4 text-left" dir="auto">{x.pick}</span><b className="mt-auto pt-2 text-[19px] font-black">{romanPrice(x.p)}<OldPrice p={x.p} className="ml-2" /></b></span>
               </Link>
             ))}</div>
           </section>}

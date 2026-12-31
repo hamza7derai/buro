@@ -317,7 +317,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - `code` typed: 8 digits or more goes in `barcode`, otherwise in `codes`. Both work the same everywhere; one is enough.
 - Prices are typed as on a supplier's invoice (`PriceFields`): his price − his discount = buy price (`buyPrice()`), then the sell price, or buy price + %.
 - Two kinds only: product and manuel. Packs have their own page. `sku` and `basePriceWholesale` are old fields: not shown any more; an old `sku` becomes a short code when the full form is saved.
-- `badge` (`nouveau`, `vedette`) shows on the photo on the site; an active promotion shows its % instead. `getPrice()` gives the price of today everywhere: site, caisse, bags, packs. Use it, never `basePriceSell` alone. A promotion is shown with `PromoTag` (large, red) and `PROMO` on tickets; `saleItems.regularPrice` keeps the normal price.
+- `badge` (`nouveau`, `vedette`) shows on the photo on the site; an active promotion shows its % instead. `getPrice()` gives the price of today everywhere: site, caisse, bags, packs. Use it, never `basePriceSell` alone. On the site, `PhotoTag` draws it on every photo (cards, novels). A promotion is shown with `PromoTag` (large, red) and `PROMO` on tickets; `saleItems.regularPrice` keeps the normal price.
 
 ## Caisse
 - Each computer has a desk number (1, 2, 3) kept in its browser (`src/lib/desk.js`). It starts the sale number, and is not printed apart. The seller's name is saved on the sale, never printed.

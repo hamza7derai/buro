@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { formatPrice, getPrice } from '../../lib/pricing';
 import { hasPrice, isSoldOut } from '../../lib/shop';
+import { promoPct } from './PhotoTag';
 import { AddButton, Picture } from './ui';
 
 export default function BookRow({ product, sub }) {
@@ -15,7 +16,7 @@ export default function BookRow({ product, sub }) {
         <span className="flex-1 min-w-0">
           <span className="block text-[17px] font-extrabold leading-snug"><bdi>{product.name}</bdi></span>
           {sub && <span className="block text-[15px] font-semibold text-txt-2"><bdi>{sub}</bdi></span>}
-          {hasPrice(product) ? <span className="block mt-0.5 text-[19px] font-black">{formatPrice(price)}{oldPrice > 0 && <s className="ml-2 text-[15px] font-semibold text-txt-2">{formatPrice(oldPrice)}</s>}</span> : <span className="block mt-0.5 text-[15px] font-extrabold text-txt-2">Prix en boutique</span>}
+          {hasPrice(product) ? <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[19px] font-black">{formatPrice(price)}{oldPrice > 0 && <s className="text-[15px] font-semibold text-txt-2">{formatPrice(oldPrice)}</s>}{oldPrice > 0 && <span className="px-2 py-1 rounded-lg bg-[#C62828] text-white text-[14px] font-black leading-none">-{promoPct(product)}%</span>}</span> : <span className="block mt-0.5 text-[15px] font-extrabold text-txt-2">Prix en boutique</span>}
         </span>
       </Link>
       {isSoldOut(product) ? <span className="text-[15px] font-extrabold text-danger">Épuisé</span> : hasPrice(product) && !product.hasVariants && <AddButton name={product.name} onAdd={() => addToCart(product)} />}

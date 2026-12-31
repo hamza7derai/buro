@@ -3,13 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Heart, Plus, Check, Package } from 'lucide-react';
 import CachedImage from '../CachedImage';
 import Cover from './Cover';
+import PhotoTag from './PhotoTag';
 import { useCart } from '../../context/CartContext';
 import { useFavorites } from '../../context/FavoritesContext';
 import { useToast } from '../Toast';
-import { getPrice, formatPrice, isPromoActive } from '../../lib/pricing';
+import { getPrice, formatPrice } from '../../lib/pricing';
 import { hasPrice, isSoldOut, readName } from '../../lib/shop';
-
-const BADGE_TEXT = { nouveau: 'Nouveau', vedette: 'Vedette' };
 
 export default function ProductCard({ product, className = '', style }) {
   const { addToCart } = useCart();
@@ -36,11 +35,6 @@ export default function ProductCard({ product, className = '', style }) {
   const hasSizeVariants = product.variantTypes?.some(t => /taille|size/i.test(t));
   const showStartingFrom = !!product.hasVariants && product.variantMinPrice > 0 && (!(price > 0) || (!!product.variantPricesVary && !!hasSizeVariants));
   const displayPrice = showStartingFrom ? product.variantMinPrice : price;
-
-  const promoActive = isPromoActive(product.promo);
-  const discountPct = promoActive && product.promo?.promoPrice && product.basePriceSell
-    ? Math.round((1 - product.promo.promoPrice / product.basePriceSell) * 100)
-    : 0;
 
   const colorType = product.variantTypes?.find(t => /coul/i.test(t));
   const colorHexes = colorType
@@ -76,9 +70,7 @@ export default function ProductCard({ product, className = '', style }) {
           {product.mainImage
             ? <CachedImage src={product.mainImage} alt="" className={`w-full h-full object-contain ${soldOut ? '!opacity-45' : ''}`} />
             : product.story ? <Cover book={{ p: product, title: product.story.title, author: '' }} className="w-full h-full !rounded-none" /> : <span className="w-full h-full grid place-items-center text-txt-3"><Package size={34} /></span>}
-          {discountPct > 0
-            ? <span className="absolute top-2 left-2 px-2.5 py-1 rounded-lg bg-[#C62828] text-white text-[15px] font-black leading-none">-{discountPct}%</span>
-            : BADGE_TEXT[product.badge] && <span className="absolute top-2 left-2 px-2.5 py-1 rounded-lg bg-[#0D47A1] text-white text-[13px] font-extrabold leading-none">{BADGE_TEXT[product.badge]}</span>}
+          <PhotoTag product={product} />
         </span>
         <span className="mt-2.5 text-[15px] lg:text-[16px] font-bold leading-[1.3] line-clamp-2" dir="auto">{title}</span>
       </Link>

@@ -88,7 +88,7 @@ export default function Manuels() {
               <div className="grid grid-cols-2 gap-2.5">
                 <Choice label="Niveau" value={level.name} onChange={v => go({ niveau: v })} options={levels.map(l => [l.name, l.name])} />
                 <Choice label="Classe" value={grade.name} onChange={v => go({ niveau: level.name, classe: v, ...(subject && { matiere: subject }) })} options={level.grades.map(g => [g.name, g.name])} />
-                <Choice label="Matière" className="col-span-2" value={subject} onChange={v => go({ niveau: level.name, classe: grade.name, ...(v && { matiere: v }) })} options={[['', `Toutes (${grade.books.length} livres)`], ...groups.map(([s, list]) => [s, `${s} (${list.length})`])]} />
+                <Choice label="Matière" className="col-span-2" value={subject} onChange={v => go({ niveau: level.name, classe: grade.name, ...(v && { matiere: v }) })} options={[['', `Toutes (${grade.books.length} livre${grade.books.length > 1 ? 's' : ''})`], ...groups.map(([s, list]) => [s, `${s} (${list.length})`])]} />
               </div>
               {exams.length > 0 && (
                 <Link to={`/examens${revise ? `?classe=${encodeURIComponent(shortGrade(revise))}` : ''}`} className="press min-h-[76px] rounded-[18px] bg-[#FFC107] text-[#14213D] px-[18px] py-3 flex items-center gap-3">
