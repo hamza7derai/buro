@@ -279,7 +279,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 
 ## Révision et examens (`/examens`)
 - Chrono Bac, 20/20...: bought by the student, not asked by the school. The shelf "Révision et examens" (inside Livres & Culture, `isExams`) opens this page. A manuel named "Chrono Bac" or "20/20" is shown here too, and never in Manuels.
-- `src/lib/examens.js` (pure): `readExam()` takes class, subject, collection and semester from the name ("20/20 Maths 3AC Semestre 1", "الدورة الأولى"). One product per semester. The subject is what comes before the class ("Maths 2BAC SVT" is maths).
+- `src/lib/examens.js` (pure): `readExam()` takes class, subject, collection and semester from the name ("20/20 Maths 3AC Semestre 1", "الدورة الأولى"). One product per semester. The subject is what comes before the class ("Maths 2BAC SVT" is maths). "Tout-en-un" and "3-en-1" are "Plusieurs matières", found also under each subject they name (`isFor`).
 - A pack is a `madeOf` product of the same shelf: shown first, with the covers of its books when it has no photo.
 
 ## Romans (`/romans`)

@@ -12,7 +12,7 @@ import BookRow from '../../components/store/BookRow';
 import { blueBtn, Choice, h2, out, primary } from '../../components/store/ui';
 import { insideOf } from '../../lib/compose';
 import { buildWhatsAppLink } from '../../lib/contact';
-import { bySubject, EXAM_OF, examBooks, examClasses, readExam, sortExams } from '../../lib/examens';
+import { bySubject, EXAM_OF, examBooks, examClasses, isFor, readExam, sortExams } from '../../lib/examens';
 import { formatPrice, getPrice } from '../../lib/pricing';
 import { shortGrade } from '../../lib/schoolLists';
 import { hasPrice, isSoldOut } from '../../lib/shop';
@@ -69,7 +69,7 @@ export default function Examens() {
   // A book for the whole year stays when a semester is chosen.
   const shown = sortExams(here.filter(b => (!kind || b.collection === kind) && (!term || !b.term || b.term === Number(term))));
   const packs = subject ? [] : shown.filter(b => b.pack);
-  const books = bySubject(shown.filter(b => !b.pack && (!subject || (b.subject || 'Autres') === subject)));
+  const books = bySubject(shown.filter(b => !b.pack && (!subject || isFor(b, subject))));
 
   return (
     <div className="px-4 lg:px-0 pt-4 lg:pt-8 pb-4 flex flex-col gap-6 lg:gap-8">
@@ -82,7 +82,7 @@ export default function Examens() {
           <section className="flex flex-col gap-3 lg:max-w-[760px]">
             <div role="group" aria-label="Classe" className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">{classes.map(c => (
               <button key={c} aria-pressed={c === grade} onClick={() => setParams({ classe: shortGrade(c) }, { replace: true, preventScrollReset: true })} className={`press min-h-[68px] rounded-2xl px-2 leading-tight ${c === grade ? 'bg-[#FFC107]' : 'bg-blue-light'}`}>
-                <span className="block text-[20px] font-black">{shortGrade(c)}</span>{EXAM_OF[c] && <span className={`block text-[15px] font-bold ${c === grade ? 'text-[#14213D]' : 'text-txt-2'}`}>{EXAM_OF[c]}</span>}
+                <span className="block text-[20px] font-black">{c.split(' / ').pop()}</span>{EXAM_OF[c] && <span className={`block text-[15px] font-bold ${c === grade ? 'text-[#14213D]' : 'text-txt-2'}`}>{EXAM_OF[c]}</span>}
               </button>
             ))}</div>
             <div className="flex flex-wrap gap-2.5 *:flex-1 *:basis-[140px]">

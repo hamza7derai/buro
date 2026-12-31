@@ -13,6 +13,8 @@ const TERM = /\bs(?:emestre)?\s*([12])\b|\b([12])\s*(?:er|e|eme|nd)?\s*semestre\
 const TERM_AR = /(?:الدوره|دوره|الاسدس|اسدس)\s*(?:ال)?(اولي|اول|ثانيه|ثاني|تانيه|تاني|1|2)/;
 const GRADE = /\b(?:[1-6]\s*(?:ap|aep|ac|asc|apic|bac)|tcs?|tcl|cp|ce[1-6]|cm[1-3])\b/;
 
+const SEVERAL = 'Plusieurs matières';
+
 // Everything is read in the name: "20/20 Maths 3AC Semestre 1".
 export function readExam(p) {
   const text = flat(p.name || '').replace(/\p{M}/gu, '');
@@ -25,10 +27,12 @@ export function readExam(p) {
   const at = rest.search(GRADE);
   const grade = gradeIn(rest) || p.manuelInfo?.grade || '';
   const pack = isMade(p) || /\bpack\b/.test(text);
+  // One book for several subjects: "Tout-en-un", "3-en-1 Maths, SVT, PC".
+  const many = text.match(/\b(tout|[2-9])\W?en\W?(un|1)\b/);
   return {
-    p, term, pack,
+    p, term, pack, inside: many ? [...new Set((at > 0 ? rest.slice(0, at) : rest).split(/[^\p{L}\p{N}-]+/u).map(x => (x === 'pc' ? 'Physique' : subjectIn(x))).filter(Boolean))] : null,
     grade: Object.values(MANUEL_CLASSES).flat().find(c => c === grade) || grade,
-    subject: pack ? '' : (at > 0 && subjectIn(rest.slice(0, at))) || subjectIn(rest) || p.manuelInfo?.subject || '',
+    subject: pack ? '' : many ? SEVERAL : (at > 0 && subjectIn(rest.slice(0, at))) || subjectIn(rest) || p.manuelInfo?.subject || '',
     collection: COLLECTIONS.find(([, re]) => re.test(text))?.[0] || (p.brand || '').trim(),
   };
 }
@@ -40,8 +44,11 @@ export function examBooks(products, categories) {
   return products.filter(p => p.isVisible !== false && ((p.isManuel && named(p)) || p.categoryPath?.some(x => shelves.has(x)))).map(readExam);
 }
 
+// Is this book for that subject? One that names no subject is for all of them.
+export const isFor = (b, subject) => (b.subject || 'Autres') === subject || (!!b.inside && (!b.inside.length || b.inside.includes(subject)));
+
 const CLASSES = Object.values(MANUEL_CLASSES).flat();
-const rank = (list, x) => { const i = list.indexOf(x); return i < 0 ? 99 : i; };
+const rank = (list, x) => { if (x === SEVERAL) return -1; const i = list.indexOf(x); return i < 0 ? 99 : i; };
 export const examClasses = books => [...new Set(books.map(b => b.grade))].filter(Boolean).sort((a, b) => rank(CLASSES, a) - rank(CLASSES, b));
 // The exam at the end of that class.
 export const EXAM_OF = { 'CE6 / 6AP': 'Fin du primaire', '3AC': 'Régional', '1BAC': 'Régional', '2BAC': 'National' };
