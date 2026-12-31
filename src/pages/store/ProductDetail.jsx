@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { Check, ChevronRight, Heart, Package } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useFavorites } from '../../context/FavoritesContext';
@@ -19,7 +19,7 @@ import { buildWhatsAppLink } from '../../lib/contact';
 import { formatPrice, getPrice } from '../../lib/pricing';
 import { insideOf, isMade } from '../../lib/compose';
 import { shortGrade } from '../../lib/schoolLists';
-import { hasPrice, isSoldOut, linkTo, pathOf, readName, sortForShop } from '../../lib/shop';
+import { boxesOf, boxName, hasPrice, isSoldOut, linkTo, pathOf, readName, sortForShop } from '../../lib/shop';
 import { isRomans, readRoman, romansShelf } from '../../lib/romans';
 import { useShopTree } from '../../hooks/useShopTree';
 import { useStories } from '../../hooks/useStories';
@@ -42,7 +42,8 @@ function Product({ product, variants }) {
   const [options, setOptions] = useState({});
   const [quantity, setQuantity] = useState(1);
   const [image, setImage] = useState(0);
-  const [picked, setPicked] = useState(null);
+  const { state } = useLocation();
+  const [picked, setPicked] = useState(() => (state?.box ? boxesOf(product)[0] || null : null)); // came from the line of the box on a card
   const [added, setAdded] = useState(false);
 
   const types = product.variantTypes || [];
@@ -74,7 +75,7 @@ function Product({ product, variants }) {
   const from = mustChoose && product.variantMinPrice > 0 && (!(price > 0) || product.variantPricesVary);
   const { format, ruling } = readName(product);
   // Only the boxes we can really fill, with the color chosen.
-  const lots = product.bulkOffersEnabled !== false ? (product.bulkOffers || []).filter(l => l.price > 0 && l.quantity > 1 && l.quantity <= (variant ? stock : product.totalStock ?? 0)) : [];
+  const lots = boxesOf(product, variant ? stock : undefined);
   const lot = lots.includes(picked) ? picked : null;
   const images = useMemo(() => [...new Set([lot?.image, variant?.image, product.mainImage, ...(product.gallery || [])].filter(Boolean))], [lot, variant, product]);
   const total = lot ? lot.price * quantity : price * quantity;
@@ -99,7 +100,7 @@ function Product({ product, variants }) {
 
   function add() {
     if (mustChoose) { toast(`À choisir : ${types.filter(t => !options[t]).map(t => t.toLowerCase()).join(' et ') || 'un modèle'}`, 'error'); document.getElementById('choix')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-    if (lot) addToCart(product, variant, lot.quantity * quantity, lot.price / lot.quantity, null, null, { lot: { name: lot.name || `Lot de ${lot.quantity}`, quantity: lot.quantity, image: lot.image || '' } });
+    if (lot) addToCart(product, variant, lot.quantity * quantity, lot.price / lot.quantity, null, null, { lot: { name: boxName(lot), quantity: lot.quantity, image: lot.image || '' } });
     else addToCart(product, variant, quantity);
     setAdded(true);
     setTimeout(() => setAdded(false), 1600);
@@ -162,7 +163,7 @@ function Product({ product, variants }) {
                 <button key={i} onClick={() => { setPicked(on ? null : l); setQuantity(1); setImage(0); }} aria-pressed={on} className={`press w-full min-h-[104px] p-2.5 pr-4 rounded-[20px] border-[2.5px] flex items-center gap-3.5 text-left ${on ? 'border-blue bg-blue-light' : 'border-[#C9D5E8]'}`}>
                   <span className="relative w-[84px] h-[84px] shrink-0 rounded-[14px] bg-white border border-bord overflow-hidden grid place-items-center text-txt-3">{l.image ? <CachedImage src={l.image} alt="" className="w-full h-full object-contain" /> : <Package size={34} strokeWidth={1.6} />}{less > 0 && <span className="absolute top-0 left-0 px-1.5 py-1 rounded-br-lg bg-[#C62828] text-white text-[15px] font-black leading-none">-{less}%</span>}</span>
                   <span className="flex-1 min-w-0">
-                    <span className="block text-[18px] font-black leading-tight"><bdi>{l.name || `Lot de ${l.quantity}`}</bdi></span>
+                    <span className="block text-[18px] font-black leading-tight"><bdi>{boxName(l)}</bdi></span>
                     <span className="block text-[15px] font-semibold text-txt-2">{l.quantity} pièces, {formatPrice(l.price / l.quantity)} la pièce</span>
                     <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1"><b className="text-[21px] font-black whitespace-nowrap">{formatPrice(l.price)}</b>{less > 0 && <s className="text-[15px] font-bold text-txt-2 whitespace-nowrap">{formatPrice(alone)}</s>}</span>
                   </span>

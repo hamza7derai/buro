@@ -247,6 +247,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - `/settings/delivery` (public read, admin write, "Prix de livraison" in Commandes): `home` (Marrakech), `cities` on or off, `city`, `far`. Lists and packs are delivered in Marrakech only. The client pays the whole price.
 - No client account. A phone keeps the ids of its orders (`src/lib/myOrders.js`) and reads each one by id; the rules allow `get`, never `list`, to the public. Never go back to finding orders by phone number.
 - Boxes (`bulkOffers`) on the product page: photo, price, price of the same pieces one by one and the % saved, only when enough is left (of the color chosen). In the cart a box is its own line (`lot: { name, quantity }`): `qty` stays in pieces, the buttons add or take out a whole box.
+- A card (`ProductCard`) shows the first box above the price ("Boîte de 50 : 75 DH"); it opens the product with the box chosen. `boxesOf()` in `shop.js` says which boxes can be sold. Planned (owner's idea): a starter pack page for bureaus, linked to a catalogue; a page with only the boxes waits for it.
 - `cleanPhone()` checks and normalizes a Moroccan number.
 
 ---

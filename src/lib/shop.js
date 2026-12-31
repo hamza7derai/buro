@@ -88,3 +88,7 @@ export function searchShop(query, products, nameOf) {
     return { p, score };
   }).filter(Boolean).sort((a, b) => isSoldOut(a.p) - isSoldOut(b.p) || b.score - a.score || byName(a.p, b.p)).map(x => x.p);
 }
+
+// The boxes of a product that can be filled with what is left (`stock`: of one color).
+export const boxesOf = (p, stock = p.totalStock ?? 0) => (p.bulkOffersEnabled === false ? [] : (p.bulkOffers || []).filter(l => l.price > 0 && l.quantity > 1 && l.quantity <= stock));
+export const boxName = l => l.name || `Lot de ${l.quantity}`;

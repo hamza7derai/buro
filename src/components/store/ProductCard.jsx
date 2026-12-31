@@ -8,7 +8,7 @@ import { useCart } from '../../context/CartContext';
 import { useFavorites } from '../../context/FavoritesContext';
 import { useToast } from '../Toast';
 import { getPrice, formatPrice } from '../../lib/pricing';
-import { hasPrice, isSoldOut, readName } from '../../lib/shop';
+import { boxesOf, boxName, hasPrice, isSoldOut, readName } from '../../lib/shop';
 
 export default function ProductCard({ product, className = '', style }) {
   const { addToCart } = useCart();
@@ -28,6 +28,7 @@ export default function ProductCard({ product, className = '', style }) {
   }, []);
   const { price, oldPrice } = getPrice(product);
   const soldOut = isSoldOut(product);
+  const box = boxesOf(product)[0];
   const priced = hasPrice(product);
   const { title, format, ruling } = readName(product);
   const href = `/produit/${product.path || product.slug || product.id}`;
@@ -87,7 +88,8 @@ export default function ProductCard({ product, className = '', style }) {
           {colorHexes.length > 5 && <span className="text-[13px] font-bold text-txt-2">+{colorHexes.length - 5}</span>}
         </div>
       )}
-      <div className="mt-auto pt-1.5 flex items-end justify-between gap-1 min-h-[52px]">
+      {box && !soldOut && <div className="mt-auto pt-2"><Link to={href} state={{ box: true }} className="press min-h-11 px-2 lg:px-3 py-1.5 rounded-xl bg-blue-light text-blue text-[14px] lg:text-[15px] font-extrabold leading-tight flex items-center"><span><bdi>{boxName(box)}</bdi> : <b className="font-black whitespace-nowrap">{formatPrice(box.price).replace(',00', '')}</b></span></Link></div>}
+      <div className={`${box && !soldOut ? '' : 'mt-auto'} pt-1.5 flex items-end justify-between gap-1 min-h-[52px]`}>
         <div className="min-w-0 self-center">
           {showStartingFrom && <span className="block text-[13px] font-semibold text-txt-2 leading-tight">À partir de</span>}
           {oldPrice > 0 && !showStartingFrom && <s className="block text-[13px] font-semibold text-txt-2 leading-tight">{formatPrice(oldPrice)}</s>}
