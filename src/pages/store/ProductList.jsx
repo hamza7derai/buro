@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useProducts } from '../../hooks/useProducts';
 import { useCategories } from '../../hooks/useCategories';
 import ProductGrid, { GridSkeleton } from '../../components/store/ProductGrid';
+import Dot from '../../components/Dot';
 import { buildWhatsAppLink } from '../../lib/contact';
 import { getPrice } from '../../lib/pricing';
 import { searchShop, sortForShop } from '../../lib/shop';
@@ -23,7 +24,7 @@ export default function ProductList({ promotions = false }) {
   return (
     <div className="px-4 lg:px-0 pt-5 lg:pt-8 flex flex-col gap-5">
       <div>
-        <h1 className="text-[28px] lg:text-[40px] font-black leading-tight break-words">{promotions ? 'En promotion' : `« ${q} »`}</h1>
+        <h1 className="text-[28px] lg:text-[40px] font-black leading-tight break-words">{promotions ? <>En promotion<Dot /></> : `« ${q} »`}</h1>
         {!loading && <p className="mt-1 text-[16px] font-bold text-txt-2">{list.length ? `${list.length} article${list.length > 1 ? 's' : ''}` : promotions ? 'Aucune promotion en ce moment.' : 'Aucun article trouvé.'}</p>}
       </div>
       {loading ? <GridSkeleton /> : <ProductGrid products={list.slice(0, shown)} />}

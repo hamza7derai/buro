@@ -29,5 +29,7 @@ export function getPrice(product, variant = null) {
 
 // Always shows 2 decimal places with a comma separator, e.g. formatPrice(986.8) -> "986,80 DH"
 export function formatPrice(amount) {
-  return `${(Math.round((Number(amount) || 0) * 100) / 100).toFixed(2).replace('.', ',')} DH`;
+  // "1 138,65 DH": the thousands are kept together by a space that never breaks.
+  const [whole, cents] = (Math.round((Number(amount) || 0) * 100) / 100).toFixed(2).split('.');
+  return `${whole.replace(/\B(?=(\d{3})+$)/g, '\u00a0')},${cents} DH`;
 }

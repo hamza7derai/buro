@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import Dot from '../../components/Dot';
 import { Check, Lock } from 'lucide-react';
 import { doc, getDoc, onSnapshot, collection, query, orderBy, where, limit } from 'firebase/firestore';
 import { db } from '../../firebase';
@@ -171,7 +172,7 @@ export default function PackDetail() {
   return (
     <>
       <div className="px-4 lg:px-0 pt-4 lg:pt-8 pb-5 lg:pb-0">
-        <div className="lg:flex lg:items-end lg:justify-between lg:gap-6"><h1 className={h1}><bdi>{heading}</bdi></h1></div>
+        <div className="lg:flex lg:items-end lg:justify-between lg:gap-6"><h1 className={h1}><bdi>{heading}</bdi><Dot /></h1></div>
         {items.some(i => !i.locked) && <p className="lg:mt-1.5 text-[17px] lg:text-[18px] font-bold">Décochez les fournitures que vous avez déjà.</p>}
         {pack.listImage && <a href={pack.listImage} {...out} className="min-h-11 inline-flex items-center text-[16px] font-extrabold text-blue underline underline-offset-4">Voir la feuille de l'école</a>}
         <div className="mt-4 lg:mt-6 grid lg:grid-cols-[1fr_320px] gap-7 lg:gap-11 items-start">
@@ -194,7 +195,7 @@ export default function PackDetail() {
                 <div className="flex flex-wrap gap-2.5">
                   {bag.hasVariants ? <Link to={`/produit/${bag.path || bag.slug || bag.id}`} className={`${primary} !min-h-[50px] !text-[17px] flex-1 basis-[120px]`}>Choisir</Link>
                     : <button aria-pressed={bagIn} onClick={() => setBagIn(b => !b)} className={`${primary} !min-h-[50px] !text-[17px] flex-1 basis-[120px] ${bagIn ? '!bg-success !text-white' : ''}`}>{bagIn ? <><Check size={21} strokeWidth={3} /> Ajouté</> : 'Ajouter'}</button>}
-                  {offers.length > 1 && <Link to={bagHome} className={`${lineBtn} flex-1 basis-[120px] !px-2`}>Voir les autres</Link>}
+                  {offers.length > 1 && <Link to={bagHome} className={`${lineBtn} flex-1 basis-[132px] !px-2 whitespace-nowrap`}>Voir les autres</Link>}
                 </div>
               </section>
             )}
