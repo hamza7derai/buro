@@ -7,19 +7,34 @@ export function productCodes(p) {
   return [p.barcode, ...(p.codes || []), ...(p.bulkOffers || []).map(l => l.code), ...(p.pieces || []).map(x => x.code)].map(norm).filter(Boolean);
 }
 
-export function findByCode(raw, products, variants) {
-  const q = norm(raw);
-  if (!q) return null;
+// Every article a code can mean, one answer per product.
+function hitsOf(fits, products, variants) {
+  const hits = [];
   for (const product of products) {
-    if (norm(product.barcode) === q || (product.codes || []).some(c => norm(c) === q)) return { product };
-    const lot = product.bulkOffersEnabled !== false && (product.bulkOffers || []).find(l => norm(l.code) === q);
-    if (lot) return { product, lot };
-    const piece = (product.pieces || []).findIndex(x => norm(x.code) === q);
-    if (piece >= 0) return { product, piece };
+    if (fits(product.barcode) || (product.codes || []).some(fits)) { hits.push({ product }); continue; }
+    const lot = product.bulkOffersEnabled !== false && (product.bulkOffers || []).find(l => fits(l.code));
+    if (lot) { hits.push({ product, lot }); continue; }
+    const piece = (product.pieces || []).findIndex(x => fits(x.code));
+    if (piece >= 0) hits.push({ product, piece });
   }
-  const variant = variants.find(v => norm(v.barcode) === q);
-  const product = variant && products.find(p => p.id === variant.productId);
-  return product ? { product, variant } : null;
+  for (const variant of variants) {
+    if (!fits(variant.barcode) || hits.some(h => h.product.id === variant.productId)) continue;
+    const product = products.find(p => p.id === variant.productId);
+    if (product) hits.push({ product, variant });
+  }
+  return hits;
+}
+
+export function allByCode(raw, products, variants) {
+  const q = norm(raw);
+  return q ? hitsOf(c => norm(c) === q, products, variants) : [];
+}
+export const findByCode = (raw, products, variants) => allByCode(raw, products, variants)[0] || null;
+
+// The last digits of a barcode, typed by hand: 4 at least.
+export function allByEnd(raw, products, variants) {
+  const q = norm(raw);
+  return /^\d{4,}$/.test(q) ? hitsOf(c => /^\d{8,}$/.test(norm(c)) && norm(c).endsWith(q), products, variants) : [];
 }
 
 // Compares names whatever the accents, and whatever way the same Arabic letter

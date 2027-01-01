@@ -334,6 +334,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - "Modifier" in Ventes (admin) opens a sale of the caisse again: `src/lib/editSale.js` (pure: who can be changed, the money, the stock difference), `useSaleEdit` saves in one transaction. Same number, same time, `sales.edits` keeps who, when, before and after. Paid sale: only the same day, the difference is given or asked now. Bon on an account: any day, only `dueAmount` moves. An earlier paid sale takes a "Retour", so the drawer of today stays right. Not with a facture, nor for bags and online orders.
 - While changing, `editing` lives with the cart (`POSCartContext`): never save such a cart as a new sale.
 - "Chercher" (`FindProduct`): name, price ("250" or "200-300"), several at once with the boxes; one tap on the name still adds one.
+- A code, or its last 4 digits or more (`allByEnd`), adds the article at once. The list opens only when several articles answer to it (`addHits`).
 - A scan made while the cursor is in a quantity adds the article (`leaveQty`).
 - No internet: Firestore keeps writes on the computer (`commitSale`), and `public/sw.js` opens the app. Never `await` a plain write in the caisse: it only answers once online.
 

@@ -23,7 +23,7 @@ import { fieldCls, labelCls } from '../components/caisse/styles';
 import { numberKey } from '../lib/bags';
 import { moneyOf, onAccount as isAccount, paidLater } from '../lib/editSale';
 import { beep } from '../lib/beep';
-import { searchProducts } from '../lib/codes';
+import { allByCode, allByEnd, searchProducts } from '../lib/codes';
 import { DESKS, commitSale, getDesk, nextTicketNumber, saveDesk } from '../lib/desk';
 import { printBon } from '../components/invoices/printInvoice';
 import { printTickets, saleCopies } from '../lib/printTickets';
@@ -240,6 +240,18 @@ export default function POS() {
   const choose = product => chooseMany([product]);
   const addHit = hit => { if (hit.variant || hit.lot || hit.piece !== undefined) addProduct(hit.product, hit); else choose(hit.product); };
 
+  // One article: it is added at once. Several with the same code: which one?
+  function addHits(hits, q) {
+    if (hits.length === 1) { addHit(hits[0]); return; }
+    setFindText(q);
+    setSheet({ find: hits });
+  }
+  function pickHit(product) {
+    const hit = sheet.find.find(h => h.product.id === product.id) || { product };
+    closeSheet();
+    addHit(hit);
+  }
+
   async function enterCode(e) {
     e.preventDefault();
     const q = code.trim();
@@ -249,11 +261,8 @@ export default function POS() {
     if (service) { addService(service); return; }
     const set = findSeries(series, q);
     if (set) { openSeries(set); return; }
-    const hit = findCode(q);
-    if (hit) {
-      addHit(hit);
-      return;
-    }
+    const hits = allByCode(q, products, variantBarcodeIndex);
+    if (hits.length) { addHits(hits, q); return; }
     // Right after an item, a short number is its quantity: cca5 ⏎ 12 ⏎
     const line = cart.find(i => lineKey(i) === lastLineRef.current);
     // Copies go up to 4 numbers.
@@ -268,8 +277,11 @@ export default function POS() {
       const taken = await getDoc(doc(db, 'counters', numberKey(currentSchoolYear(), Number(q)))).catch(() => null);
       if (taken?.data()?.bagId) { navigate(`/admin/preparations/${taken.data().bagId}`); return; }
     }
-    // A name, or the end of a damaged barcode
-    if (/[^\d]/.test(q) ? !/\d/.test(q) || searchProducts(q, products).length > 0 : q.length >= 4 && products.some(p => p.barcode?.endsWith(q))) {
+    // The end of a barcode
+    const ends = allByEnd(q, products, variantBarcodeIndex);
+    if (ends.length) { addHits(ends, q); return; }
+    // A name
+    if (/[^\d]/.test(q) && (!/\d/.test(q) || searchProducts(q, products).length > 0)) {
       setFindText(q);
       setSheet('find');
       return;
@@ -286,7 +298,7 @@ export default function POS() {
     if (keys.length >= 8) {
       const n = [0, 1, 2, 3].find(k => findCode(keys.slice(k)));
       setQty(key, n ? Math.max(1, Number(keys.slice(0, n))) : before);
-      if (n === undefined) { beep(); setMissing(keys); } else { addHit(findCode(keys.slice(n))); }
+      if (n === undefined) { beep(); setMissing(keys); } else { addHits(allByCode(keys.slice(n), products, variantBarcodeIndex), keys.slice(n)); }
     }
     focusCode();
   }
@@ -696,6 +708,7 @@ export default function POS() {
 
       {/* ═══ Sheets ═══ */}
       {sheet === 'find' && <FindProduct initial={findText} services={services} series={series} onPick={choose} onMany={chooseMany} onService={addService} onSeries={openSeries} onClose={closeSheet} />}
+      {sheet?.find && <FindProduct initial={findText} among={sheet.find.map(h => h.product)} services={services} series={series} onPick={pickHit} onMany={chooseMany} onService={addService} onSeries={openSeries} onClose={closeSheet} />}
       {cart[sheet?.line] && <PriceSheet line={cart[sheet.line]} onSave={v => { const old = cart[sheet.line]; editLine(sheet.line, v); if (lineKey(old) === lastLineRef.current) lastLineRef.current = lineKey({ ...old, note: old.serviceId ? v.note : '' }); closeSheet(); }} onClose={closeSheet} />}
       {sheet?.product && <ChooseVariant key={sheet.product.id} product={sheet.product} variants={sheet.variants} onPick={v => { addProduct(sheet.product, { variant: v }); askNext(sheet.rest); }} onClose={() => askNext(sheet.rest)} />}
       {sheet?.series && <StoryPicker series={sheet.series} products={products} onTitle={addProduct} onPack={() => addPack(sheet.series)} onClose={closeSheet} />}

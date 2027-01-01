@@ -20,8 +20,9 @@ function priceRange(text) {
 }
 
 // By name, brand or code, by price, or both. One tap adds one article; the
-// boxes on the left take several at once.
-export default function FindProduct({ initial, services, series, onPick, onMany, onService, onSeries, onClose }) {
+// boxes on the left take several at once. `among` = the articles sharing the code
+// just typed, until something else is searched.
+export default function FindProduct({ initial, among, services, series, onPick, onMany, onService, onSeries, onClose }) {
   const { products, variantBarcodeIndex } = useProducts();
   const [q, setQ] = useState(initial);
   const [price, setPrice] = useState('');
@@ -29,7 +30,7 @@ export default function FindProduct({ initial, services, series, onPick, onMany,
   const range = priceRange(price);
   const found = useMemo(() => {
     const fits = n => n >= range.from && n <= range.to;
-    const list = searchProducts(q, products);
+    const list = among && q === initial ? among : searchProducts(q, products);
     return (range ? list.filter(p => fits(getPrice(p).price) || (p.hasVariants && variantBarcodeIndex.some(v => v.productId === p.id && fits(getPrice(p, v).price)))) : list).slice(0, range ? 150 : 40);
   }, [q, products, variantBarcodeIndex, range?.from, range?.to]); // eslint-disable-line react-hooks/exhaustive-deps
   const jobs = q.trim() && !range ? services.filter(s => flat(`${s.name} ${s.code || ''}`).includes(flat(q.trim()))) : [];
@@ -43,7 +44,7 @@ export default function FindProduct({ initial, services, series, onPick, onMany,
     else if (found.length) onPick(found[0]);
   };
   return (
-    <Sheet title="Chercher un article" onClose={onClose} wide>
+    <Sheet title={among ? 'Plusieurs articles ont ce code' : 'Chercher un article'} onClose={onClose} wide>
       <div className="flex gap-2.5">
         <input autoFocus value={q} onChange={e => setQ(e.target.value)} onKeyDown={enter} placeholder="Nom, marque ou code" aria-label="Chercher un article" className={`${fieldCls} flex-1 min-w-0`} />
         <input value={price} onChange={e => setPrice(e.target.value.replace(/[^\d.,\s-]/g, ''))} onKeyDown={enter} placeholder="Prix" aria-label="Prix, ou deux prix : 200-300" title="Un prix, ou deux : 200-300" className={`${fieldCls} !w-[104px] sm:!w-[150px] shrink-0`} />
