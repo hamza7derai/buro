@@ -222,7 +222,8 @@ export default function POS() {
     let variants = variantBarcodeIndex.filter(v => v.productId === product.id);
     if (!variants.length) variants = await fetchVariants(product.id).catch(() => []);
     const price = v => getPrice(product, v).price;
-    return !variants.length || variants.every(v => price(v) === price(variants[0])) ? null : variants;
+    const apart = isCounted(product) && product.stockByVariant === true;
+    return variants.length < 2 || (!apart && variants.every(v => price(v) === price(variants[0]))) ? null : variants;
   }
   // One or several: the ones to ask about come one after the other.
   async function chooseMany(list) {

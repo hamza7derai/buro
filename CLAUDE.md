@@ -257,7 +257,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Every change goes through `src/lib/stockMoves.js` (`moveStock`, `countProduct` from `useProducts`). It adds or subtracts on the server with `increment()`. **Never write `totalStock` or a variant's `stock` from a value read earlier.**
 - Every change adds a line to `/stockMovements` (type: sale, return, order, order_cancel, receive, receive_cancel, supplier_return, count, correction, loss). It is never edited or deleted.
 - `countedAt` missing = never counted: shown "?" / "à compter". Such products can still be sold. A negative total means the count was wrong: "à vérifier".
-- `stockByVariant: false` = colors sharing one code, counted as one total. Use `variantStock()` to know if a color is available.
+- `stockByVariant: false` = colors sharing one code, counted as one total. Use `variantStock()` to know if a color is available. `stockByVariant: true` = each color counted apart: the caisse then asks which color. Typing the quantities of the colors in the full form counts the product.
 - A POS sale is one batch: sale, items, stock and client are saved together.
 - An online order takes stock when an article goes in its box, like a bag, and gives it back when taken out or cancelled (`stockTaken` = accepted before that rule). Packs carry their `components`.
 - Codes: `barcode`, `codes[]` (short codes like `cca5`), `bulkOffers[].code` (boxes, `quantity` units each), variant barcodes. Look them up with `findCode()`.

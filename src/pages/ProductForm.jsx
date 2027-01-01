@@ -153,6 +153,7 @@ export default function ProductForm() {
   const [saving, setSaving] = useState(false);
 
   const [variantRows, setVariantRows] = useState({});
+  const [stockIsRight, setStockIsRight] = useState(false); // quantities by color, never counted
   const originalVariantIds = useRef({}); // key -> firestore doc id, for diffing on save
 
   const [mainUploading, setMainUploading] = useState(false);
@@ -516,6 +517,15 @@ export default function ProductForm() {
       return;
     }
     if (before.stockByVariant === false) return;
+    // Never counted, or had no colors until now: the old total means nothing, the
+    // quantities typed for each color are the real ones.
+    const rows = combos.map(c => variantRows[c.key] || {});
+    const typed = rows.some(r => (r.id ? (parseInt(r.stock) || 0) !== (r.loadedStock || 0) : String(r.stock ?? '').trim() !== ''));
+    if ((!before.countedAt || !before.hasVariants) && (typed || stockIsRight)) {
+      const total = rows.reduce((n, r) => n + (parseInt(r.stock) || 0), 0);
+      await countProduct({ id: productId, name: form.name.trim(), hasVariants: true }, { total, byColor: true }, { type: 'correction', note });
+      return;
+    }
     const kept = new Set(combos.map(c => variantRows[c.key]?.id).filter(Boolean));
     let delta = 0;
     combos.forEach(c => {
@@ -822,6 +832,12 @@ export default function ProductForm() {
                 </Field>
               ))}
               {combos.length > 1 && base > 0 && combos.some(c => num(variantRows[c.key]?.priceSell) !== base) && <button type="button" onClick={() => everywhere('priceSell', form.basePriceSell)} className="press self-start min-h-11 px-4 rounded-xl bg-[#EAF0FA] text-[#0D47A1] text-[16px] font-extrabold">Mettre {formatPrice(base)} partout</button>}
+              {isEditing && !sharedStock && !loadedRef.current?.countedAt && combos.some(c => parseInt(variantRows[c.key]?.stock) > 0) && (
+                <div className="bg-[#FFF6DA] rounded-2xl px-4 py-3 flex flex-col gap-1">
+                  <p className="text-[16px] font-extrabold">Ce produit n'est pas encore compté : la caisse affiche « ? ».</p>
+                  <Toggle checked={stockIsRight} onChange={setStockIsRight} label="Les quantités ci-dessous sont justes" />
+                </div>
+              )}
               {combos.map(c => {
                 const row = variantRows[c.key] || {};
                 const color = c.options[colorType];

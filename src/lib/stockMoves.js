@@ -101,8 +101,9 @@ export function applyStock(writer, { products, variants }, lines, meta) {
 }
 
 // Sets the real quantity found on the shelf. For a product with colors, pass
-// either one total, or `byVariant` = { variantId: quantity }.
-export async function setCounted(product, { total, byVariant = null }, meta) {
+// either one total, or `byVariant` = { variantId: quantity }. `byColor`: the colors
+// were already saved (product form), `total` is their sum.
+export async function setCounted(product, { total, byVariant = null, byColor = false }, meta) {
   if (isMade(product)) throw new Error('made');
   const qty = byVariant ? Object.values(byVariant).reduce((s, n) => s + n, 0) : total;
   return runTransaction(db, async tx => {
@@ -113,7 +114,7 @@ export async function setCounted(product, { total, byVariant = null }, meta) {
     tx.update(ref, {
       totalStock: qty,
       countedAt: serverTimestamp(),
-      ...(product.hasVariants && { stockByVariant: !!byVariant }),
+      ...(product.hasVariants && { stockByVariant: !!byVariant || byColor }),
       updatedAt: serverTimestamp(),
     });
     if (byVariant) {
