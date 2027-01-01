@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { BookOpen, MessageCircle } from 'lucide-react';
+import { BookOpen, MessageCircle, Plus } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { usePage } from '../../hooks/usePage';
 import { useShopTree } from '../../hooks/useShopTree';
@@ -34,6 +34,7 @@ function CoranCard({ p, c }) {
   const { addToCart } = useCart();
   const { price } = getPrice(p);
   const gone = isSoldOut(p);
+  const colors = p.hasVariants ? (p.variantOptions?.[p.variantTypes?.find(t => /coul/i.test(t))] || []).map(o => p.variantOptionColors?.[o]).filter(Boolean) : [];
   const to = `/produit/${p.path || p.slug || p.id}`;
   return (
     <article className="min-w-0 flex flex-col">
@@ -43,11 +44,14 @@ function CoranCard({ p, c }) {
         </span>
         <span className="mt-2.5 text-[17px] lg:text-[18px] font-black leading-tight">{c.title}</span>
         <span className="mt-1 text-[15px] font-bold text-txt-2 leading-snug">{c.facts.join(', ')}</span>
+        {colors.length > 1 && <span role="img" aria-label={`${colors.length} couleurs`} className="mt-2 flex items-center gap-1.5">{colors.slice(0, 6).map((hex, i) => <span key={i} className="w-4 h-4 rounded-full border border-black/15" style={{ background: hex }} />)}</span>}
         <bdi className="mt-1 text-left text-[14px] font-semibold text-txt-2 leading-snug line-clamp-2">{p.name}</bdi>
       </Link>
       <div className="mt-auto pt-2 flex items-center justify-between gap-1 min-h-[58px]">
         <span className={`font-black whitespace-nowrap ${hasPrice(p) ? 'text-[20px] max-[350px]:text-[16px] lg:text-[22px]' : 'text-[15px] text-txt-2'}`}>{hasPrice(p) ? formatPrice(price) : 'Prix en boutique'}</span>
-        {gone ? <span className="text-[15px] font-extrabold text-danger">Épuisé</span> : hasPrice(p) && !p.hasVariants && <AddButton name={[c.title, c.size].join(' ')} onAdd={() => addToCart(p)} />}
+        {gone ? <span className="text-[15px] font-extrabold text-danger">Épuisé</span> : hasPrice(p) && (p.hasVariants
+          ? <Link to={to} aria-label={`Choisir la couleur, ${[c.title, c.size].join(' ')}`} className="press w-[50px] h-[50px] shrink-0 rounded-[15px] grid place-items-center bg-[#FFC107] text-[#14213D]"><Plus size={25} strokeWidth={2.8} /></Link>
+          : <AddButton name={[c.title, c.size].join(' ')} onAdd={() => addToCart(p)} />)}
       </div>
     </article>
   );
@@ -82,7 +86,7 @@ export default function Coran() {
         <img src={img('coran.jpg')} alt="Coran Warsh, couverture verte et dorée" width="1080" height="1160" className="order-2 w-full aspect-[3/4] lg:aspect-[1080/1000] object-cover rounded-[22px] lg:rounded-[28px]" />
         <div>
           <h1 className="text-[25px] sm:text-[36px] lg:text-[54px] font-black leading-[1.06] tracking-tight">Le Coran, dans la taille qu'il vous faut<Dot /></h1>
-          <p className="mt-2.5 lg:mt-5 text-[16px] lg:text-[20px] font-semibold leading-snug text-txt-2 max-w-[34ch]">En lecture Warsh ou Hafs, du format de poche au très grand format.</p>
+          <p className="mt-2.5 lg:mt-5 text-[16px] lg:text-[20px] font-semibold leading-snug text-txt-2 max-w-[34ch]">En lecture Warsh ou Hafs{kinds.includes('Français') && ', et en français'}. Du format de poche au très grand format.</p>
         </div>
       </section>
 
