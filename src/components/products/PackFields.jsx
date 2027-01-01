@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import ScanButton from '../ScanButton';
-import { ProductPicker, inputCls } from '../FormUI';
+import { ProductPicker, Toggle, inputCls } from '../FormUI';
 import { labelCls } from '../caisse/styles';
-import { isMade, madeCost, madeStock } from '../../lib/compose';
-import { formatPrice, getPrice } from '../../lib/pricing';
+import { insideSum, isMade, madeCost, madeStock } from '../../lib/compose';
+import { formatPrice } from '../../lib/pricing';
+import { toNumber } from '../../lib/productSmart';
 
 export const kindOfPack = p => (p.madeOf?.length ? 'made' : p.pieces?.length ? 'pieces' : p.setParts?.length ? 'set' : '');
 const KINDS = [
@@ -25,7 +26,8 @@ export default function PackFields({ form, set, products, productId, getCost }) 
   const removeId = (i, id) => { const ids = madeOf[i].ids.filter(x => x !== id); if (ids.length) change(i, { ids }); else set('madeOf', madeOf.filter((_, k) => k !== i)); };
   const pack = { madeOf };
   const cost = getCost ? madeCost(pack, byId, getCost) : 0;
-  const apart = madeOf.reduce((s, m) => s + getPrice(byId.get(m.ids[0])).price * m.quantity, 0);
+  const apart = insideSum(pack, byId);
+  const unpriced = madeOf.map(m => byId.get(m.ids[0])).find(p => p && !p.basePriceSell);
   const rows = pieces.length ? pieces : [{ name: '', code: '' }, { name: '', code: '' }];
   const piece = (i, data) => set('pieces', rows.map((x, k) => (k === i ? { ...x, ...data } : x)));
 
@@ -33,7 +35,7 @@ export default function PackFields({ form, set, products, productId, getCost }) 
     <>
       <div role="radiogroup" aria-label="Est-ce un pack ?" className="flex flex-col gap-2">
         {KINDS.map(([v, title, text]) => (
-          <button key={v} type="button" role="radio" aria-checked={form.packKind === v} onClick={() => { set('packKind', v); if (v === 'pieces' && !pieces.length) set('pieces', [{ name: "Student's book", code: '' }, { name: 'Activity book', code: '' }]); }} className={`press min-h-14 rounded-xl border-2 px-4 py-2 text-left ${form.packKind === v ? 'border-[#0D47A1] bg-[#EAF0FA]' : 'border-[#C9D5E8] bg-white'}`}>
+          <button key={v} type="button" role="radio" aria-checked={form.packKind === v} onClick={() => { if (v === 'made' && form.packKind !== 'made' && !madeOf.length && !(toNumber(form.basePriceSell) > 0)) set('priceFollows', true); set('packKind', v); if (v === 'pieces' && !pieces.length) set('pieces', [{ name: "Student's book", code: '' }, { name: 'Activity book', code: '' }]); }} className={`press min-h-14 rounded-xl border-2 px-4 py-2 text-left ${form.packKind === v ? 'border-[#0D47A1] bg-[#EAF0FA]' : 'border-[#C9D5E8] bg-white'}`}>
             <span className="block text-[16px] font-extrabold">{title}</span><span className="block text-[14px] font-bold text-[#52617A]">{text}</span>
           </button>
         ))}
@@ -62,6 +64,8 @@ export default function PackFields({ form, set, products, productId, getCost }) 
               De quoi en faire {madeStock(pack, byId)}.{apart > 0 && ` Vendus seuls : ${formatPrice(apart)}.`}{getCost && (cost > 0 ? ` Achat : ${formatPrice(cost)}.` : " Il manque un prix d'achat.")}
             </p>
           )}
+          <Toggle checked={form.priceFollows} onChange={v => set('priceFollows', v)} label="Le prix du pack suit le prix de ses articles" />
+          {form.priceFollows && unpriced && <p className="text-[15px] font-extrabold text-[#A33B00]"><bdi>{unpriced.name}</bdi> n'a pas de prix : le pack garde le sien.</p>}
         </div>
       )}
 

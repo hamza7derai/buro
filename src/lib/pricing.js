@@ -18,6 +18,14 @@ export function isPromoActive(promo) {
 // old price during a promotion (or null). A color sold at another price gets the
 // same percentage off.
 export function getPrice(product, variant = null) {
+  // A pack that follows its articles (lib/compose.js): the lowest of their prices
+  // of today and its own promotion.
+  if (product?.insidePrices) {
+    const base = product.basePriceSell;
+    const own = isPromoActive(product.promo) && product.promo.promoPrice < base ? product.promo.promoPrice : base;
+    const price = Math.min(own, Math.round(product.insidePrices.reduce((s, x) => s + getPrice(x).price * x.quantity, 0) * 100) / 100);
+    return { price, oldPrice: price < base ? base : null };
+  }
   const base = product?.basePriceSell ?? 0;
   // A color saved without a price has the price of the product, never 0.
   const basePrice = variant?.priceSell > 0 ? variant.priceSell : base;

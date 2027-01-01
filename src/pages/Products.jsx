@@ -175,7 +175,7 @@ export default function Products() {
     const s = shelfOfProduct(p);
     return s.manuel ? [s.grade?.split(' / ')[0], s.subject, s.edition].filter(Boolean).join(' · ') : shelfText({ ...s, subcategoryId: categories.some(c => c.id === s.subcategoryId) ? s.subcategoryId : '', typeId: categories.some(c => c.id === s.typeId) ? s.typeId : '' });
   };
-  const mixed = p => p.hasVariants && new Set((variantsOf.get(p.id) || []).map(v => v.priceSell || 0)).size > 1;
+  const mixed = p => !!p.insidePrices || p.hasVariants && new Set((variantsOf.get(p.id) || []).map(v => v.priceSell || 0)).size > 1;
   const pick = (key, value) => reset(() => setFilters(f => ({ ...f, [key]: value, ...(key === 'sub' && { type: '' }) })));
   const subName = (id, none = 'Sans sous-catégorie') => (id === NONE ? none : categories.find(c => c.id === id)?.name || id);
   const subs = [...facets.sub].filter(([id]) => cat && cat !== 'manuels' && (id !== NONE || facets.sub.size > 1)).sort((a, b) => (a[0] === NONE) - (b[0] === NONE) || b[1] - a[1]);

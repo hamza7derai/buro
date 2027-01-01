@@ -26,6 +26,27 @@ export function madeStock(product, byId) {
   return Math.max(0, Math.min(...inside.map(m => Math.floor(m.choices.reduce((s, p) => s + Math.max(0, stockOf(p)), 0) / m.quantity))));
 }
 
+// The normal prices of what is inside, added up. 0 while one of them has none.
+export function insideSum(product, byId) {
+  const each = (product?.madeOf || []).map(m => (byId.get(m.ids?.[0])?.basePriceSell || 0) * (m.quantity || 1));
+  return each.length && each.every(n => n > 0) ? cents(each.reduce((s, n) => s + n, 0)) : 0;
+}
+// A promotion typed when the articles cost `before` keeps its percentage.
+export const movePromo = (promoPrice, before, after) => (before > 0 && after !== before ? cents(Math.round(promoPrice * after / before * 2) / 2) : promoPrice);
+
+// `priceFollows`: the pack costs what its articles cost. `basePriceSell` in the
+// database is only their sum on the day it was saved: here it becomes the one of
+// today, and `insidePrices` lets getPrice() see their promotions.
+function followPrice(p, byId) {
+  const sum = p.priceFollows ? insideSum(p, byId) : 0;
+  if (!sum) return {};
+  return {
+    basePriceSell: sum,
+    ...(p.promo?.enabled && { promo: { ...p.promo, promoPrice: movePromo(p.promo.promoPrice, p.basePriceSell, sum) } }),
+    insidePrices: p.madeOf.map(m => { const x = byId.get(m.ids[0]); return { basePriceSell: x.basePriceSell, promo: x.promo || null, quantity: m.quantity || 1 }; }),
+  };
+}
+
 // The list of products, each pack with the stock of what it holds. It counts as
 // counted once each of its articles is.
 export function withMadeStock(products) {
@@ -35,7 +56,7 @@ export function withMadeStock(products) {
     if (!isMade(p)) return p;
     const inside = insideOf(p, byId);
     const counted = inside.length > 0 && inside.every(m => m.choices.some(c => c.countedAt));
-    return { ...p, totalStock: madeStock(p, byId), countedAt: counted ? inside[0].choices.find(c => c.countedAt).countedAt : null };
+    return { ...p, ...followPrice(p, byId), totalStock: madeStock(p, byId), countedAt: counted ? inside[0].choices.find(c => c.countedAt).countedAt : null };
   });
 }
 

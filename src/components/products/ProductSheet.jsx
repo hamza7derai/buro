@@ -12,6 +12,7 @@ import { guessProduct, hasNoShelf, newProduct, pricePlan, shelf as shelfData, si
 import SeriesLinks from './SeriesLinks';
 import { shrinkImage } from '../../lib/shrinkImage';
 import { isCounted, stockLevel } from '../../lib/stock';
+import FollowedPrice from './FollowedPrice';
 import { hasPieces, insideOf, isMade } from '../../lib/compose';
 import Inside from './Inside';
 import { uploadProductImage } from '../../lib/uploadImage';
@@ -70,7 +71,7 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
   const others = [code, short].map(x => x.trim() && findCode(x.trim())?.product).filter(x => x && x.id !== product?.id);
   const taken = others[0] || null;
   const twin = alike.find(a => a.same)?.product;
-  const p = toNumber(prices.price);
+  const p = product?.insidePrices ? product.basePriceSell : toNumber(prices.price);
   const c = toNumber(prices.cost);
   const problem = !name.trim() ? 'Écrivez le nom' : taken ? 'Ce code est déjà pris' : p !== null && p > 99999 ? 'Ce prix est trop grand' : product?.basePriceSell > 0 && !mixed && !p ? 'Mettez un prix' : '';
 
@@ -203,9 +204,9 @@ export default function ProductSheet({ product, start = {}, stay = true, onClose
             {alike.map(({ product: a }) => <button type="button" key={a.id} onClick={() => onOpen(a)} className="press min-h-11 flex items-center justify-between gap-3 text-left text-[16px] font-bold"><bdi className="underline">{a.name}</bdi><span className="font-black tabular-nums shrink-0">{a.basePriceSell ? formatPrice(a.basePriceSell) : 'Sans prix'}</span></button>)}
           </div>
         )}
-        <PriceFields value={prices} onChange={setPrices} admin={isAdmin && !isMade(product)} ready={!product || costsLoaded} mixed={mixed} autoFocus={!!product && !product.basePriceSell}>
+        {product?.insidePrices ? <FollowedPrice product={product} /> : <PriceFields value={prices} onChange={setPrices} admin={isAdmin && !isMade(product)} ready={!product || costsLoaded} mixed={mixed} autoFocus={!!product && !product.basePriceSell}>
           {!product && <label className={labelCls}>Quantité en stock<input data-step inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 5))} placeholder="Pas comptée" className={fieldCls} /></label>}
-        </PriceFields>
+        </PriceFields>}
         {isMade(product) && <Inside product={product} />}
         {product && !isMade(product) && (
           <div className="flex items-center gap-3 bg-[#F3F6FB] rounded-xl px-4 py-2">

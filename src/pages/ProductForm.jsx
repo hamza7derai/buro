@@ -13,6 +13,7 @@ import ScanButton from '../components/ScanButton';
 import PriceFields from '../components/products/PriceFields';
 import ShelfFields from '../components/products/ShelfFields';
 import { labelCls } from '../components/caisse/styles';
+import { insideSum, movePromo } from '../lib/compose';
 import PackFields, { kindOfPack } from '../components/products/PackFields';
 import SeriesLinks from '../components/products/SeriesLinks';
 import BrandDropdown from '../components/BrandDropdown';
@@ -52,7 +53,7 @@ function emptyForm() {
     manuelInfo: { level: '', grade: '', subject: '', edition: '', year: '' },
     bookInfo: { author: '', publisher: '', genres: [], language: '', pages: '', isbn: '', series: '', part: '', pick: '' },
     badge: null, isFeatured: false, isVisible: true,
-    relatedProductIds: [], frequentlyBoughtWith: [], setParts: [], madeOf: [], pieces: [], packKind: '',
+    relatedProductIds: [], frequentlyBoughtWith: [], setParts: [], madeOf: [], priceFollows: false, pieces: [], packKind: '',
   };
 }
 
@@ -143,6 +144,7 @@ export default function ProductForm() {
       f.relatedProductIds = d.relatedProductIds || [];
       f.setParts = d.setParts || [];
       f.madeOf = d.madeOf || [];
+      f.priceFollows = !!d.priceFollows;
       f.pieces = (d.pieces || []).map(x => ({ ...x, code: '' })); // a code belongs to one product
       f.packKind = kindOfPack(d);
       f.frequentlyBoughtWith = d.frequentlyBoughtWith || [];
@@ -180,6 +182,18 @@ export default function ProductForm() {
   const draftOffRef = useRef(false);
 
   useEffect(() => { formRef.current = form; }, [form]);
+  // A pack that follows its articles: their total of now, and the same % of promotion.
+  const sum = useMemo(() => (form.packKind === 'made' && form.priceFollows ? insideSum(form, new Map(products.map(p => [p.id, p]))) : 0), [form, products]);
+  const followed = sum > 0;
+  useEffect(() => {
+    if (!sum || loading) return;
+    setForm(f => {
+      const before = num(f.basePriceSell);
+      if (Math.abs(before - sum) < 0.005) return f;
+      const promo = f.promo.enabled && num(f.promo.promoPrice) > 0 ? { ...f.promo, promoPrice: comma(movePromo(num(f.promo.promoPrice), before, sum)) } : f.promo;
+      return { ...f, basePriceSell: comma(sum), promo };
+    });
+  }, [sum, loading]);
   useEffect(() => { variantRowsRef.current = variantRows; }, [variantRows]);
   useEffect(() => { pendingDraftRef.current = pendingDraft; }, [pendingDraft]);
 
@@ -273,7 +287,7 @@ export default function ProductForm() {
           return { author: bi.author || '', publisher: bi.publisher || '', genres, language: bi.language || '', pages: bi.pages ?? '', isbn: bi.isbn || '', series: bi.series || '', part: bi.part || '', pick: bi.pick || '' };
         })(),
         badge: data.badge || null, isFeatured: data.isFeatured || false, isVisible: data.isVisible !== false,
-        setParts: data.setParts || [], madeOf: data.madeOf || [], pieces: data.pieces || [], packKind: kindOfPack(data), relatedProductIds: data.relatedProductIds || [], frequentlyBoughtWith: data.frequentlyBoughtWith || [],
+        setParts: data.setParts || [], madeOf: data.madeOf || [], priceFollows: !!data.priceFollows, pieces: data.pieces || [], packKind: kindOfPack(data), relatedProductIds: data.relatedProductIds || [], frequentlyBoughtWith: data.frequentlyBoughtWith || [],
       }));
 
       const varSnap = await getDocs(collection(db, 'products', id, 'variants'));
@@ -650,6 +664,7 @@ export default function ProductForm() {
         relatedProductIds: form.relatedProductIds,
         setParts: form.packKind === 'set' ? form.setParts : [],
         madeOf: made,
+        priceFollows: made.length > 0 && !!form.priceFollows,
         pieces,
         frequentlyBoughtWith: form.frequentlyBoughtWith,
       };
@@ -758,7 +773,8 @@ export default function ProductForm() {
         </Section>
 
         <Section title="Prix">
-          <PriceFields value={priceOf} admin={isAdmin && form.packKind !== 'made'} ready={costsLoaded} onChange={v => setForm(f => ({ ...f, basePriceSell: v.price, listPrice: v.list, discount: v.discount, basePriceCost: v.cost }))}>
+          {followed && <p className="bg-[#F3F6FB] rounded-2xl p-4 text-[16px] font-extrabold">{formatPrice(base)}<span className="block text-[14px] font-bold text-[#52617A]">Le total des articles du pack. Pour le vendre moins cher, mettez une promotion.</span></p>}
+          <PriceFields value={priceOf} noPrice={followed} admin={isAdmin && form.packKind !== 'made'} ready={costsLoaded} onChange={v => setForm(f => ({ ...f, basePriceSell: v.price, listPrice: v.list, discount: v.discount, basePriceCost: v.cost }))}>
             <label className={labelCls}>TVA (factures)<select value={form.tvaRate} onChange={e => set('tvaRate', Number(e.target.value))} className={inputCls}>{TVA_RATES.map(r => <option key={r} value={r}>{r} %</option>)}</select></label>
           </PriceFields>
         </Section>

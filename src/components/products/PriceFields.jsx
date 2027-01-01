@@ -9,7 +9,7 @@ const chip = 'press min-h-11 px-3 rounded-xl bg-[#EAF0FA] text-[#0D47A1] text-[1
 
 // Prices the way they come on a supplier's invoice: his price, his discount, and
 // the buy price they give. `value`: { price, list, discount, cost }, as typed.
-export default function PriceFields({ value, onChange, admin, ready = true, mixed = false, autoFocus = false, children }) {
+export default function PriceFields({ value, onChange, admin, ready = true, mixed = false, noPrice = false, autoFocus = false, children }) {
   const [percent, setPercent] = useState('');
   const { price, list, discount, cost } = value;
   const p = toNumber(price), l = toNumber(list), c = toNumber(cost);
@@ -24,7 +24,7 @@ export default function PriceFields({ value, onChange, admin, ready = true, mixe
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-3">
-        {mixed ? <p className="text-[16px] font-bold self-end pb-3">Prix différent selon la couleur : ouvrez « Couleurs et tailles ».</p>
+        {noPrice ? null : mixed ? <p className="text-[16px] font-bold self-end pb-3">Prix différent selon la couleur : ouvrez « Couleurs et tailles ».</p>
           : <label className={labelCls}>Prix de vente (DH)<input data-step inputMode="decimal" value={price} onChange={e => set({ price: digits(e.target.value) })} autoFocus={autoFocus} autoComplete="off" className={fieldCls} /></label>}
         {children}
       </div>

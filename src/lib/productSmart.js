@@ -209,6 +209,8 @@ export function changePrice(price, { mode, value, round }) {
 
 // A product with colors is sold at the price of each color, so they change too.
 export function pricePlan(product, variants, fn) {
+  // The price of a pack that follows its articles is never typed.
+  if (product.insidePrices) return { product, before: product.basePriceSell, after: product.basePriceSell, colors: [] };
   const colors = product.hasVariants ? variants.map(v => ({ id: v.id, label: v.label, before: v.priceSell || 0, after: fn(v.priceSell || 0) })) : [];
   return { product, before: product.basePriceSell || 0, after: fn(product.basePriceSell || 0), colors };
 }
@@ -224,7 +226,7 @@ export function newProduct({ name, code = '', short = '', price, quantity = null
     basePriceSell: price || 0, basePriceWholesale: 0, tvaRate: 0, promo: { enabled: false, promoPrice: 0, startDate: null, endDate: null },
     variantPricingEnabled: false, hasVariants: false, variantTypes: [], variantOptions: {}, variantOptionColors: {},
     totalStock: quantity || 0, lowStockThreshold: 3, bulkOffersEnabled: false, bulkOffers: [],
-    status: 'active', isVisible, isFeatured: false, badge: null, relatedProductIds: [], setParts: [], madeOf: [], pieces: [], frequentlyBoughtWith: [],
+    status: 'active', isVisible, isFeatured: false, badge: null, relatedProductIds: [], setParts: [], madeOf: [], priceFollows: false, pieces: [], frequentlyBoughtWith: [],
   };
 }
 
