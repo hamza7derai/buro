@@ -18,6 +18,7 @@ import { formatPrice } from '../../lib/pricing';
 import { hasPrice } from '../../lib/shop';
 import { variantStock } from '../../lib/stock';
 import Dot from '../../components/Dot';
+import InstallApp from '../../components/InstallApp';
 
 const day = ts => (ts?.seconds ? new Date(ts.seconds * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : "Aujourd'hui");
 const plural = n => `${n} article${n > 1 ? 's' : ''}`;
@@ -106,6 +107,7 @@ export default function Profil() {
       {tab === 'commandes' && <Orders />}
       {tab === 'favoris' && (favs.length ? <ProductGrid products={favs} /> : <p className="py-8 text-[17px] font-bold text-txt-2">Touchez le cœur d'un article pour le garder ici.</p>)}
       {tab === 'adresse' && <Address />}
+      <InstallApp className="press max-w-[480px] min-h-14 rounded-[18px] border border-bord px-4 py-3 flex items-center gap-3.5 text-left text-[17px] font-extrabold"><span>Mettre younasser sur ce téléphone<span className="block text-[15px] font-semibold text-txt-2">L'icône à côté de vos autres applications. Gratuit.</span></span></InstallApp>
     </div>
   );
 }

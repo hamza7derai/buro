@@ -151,6 +151,14 @@ async function fromData(load) {
   }
 }
 
+// The app "younasser Caisse" opens /admin: a real page, never the detour by 404.html,
+// which would leave the app. Not in the sitemap.
+const back = base.replace('/younasser.webmanifest', '/caisse.webmanifest').replace('<!--head-->', '<!--head--><meta name="robots" content="noindex" />');
+for (const p of ['', '/login', '/pos', '/comptage', '/stock', '/commandes', '/produits']) {
+  await mkdir(`${out}/admin${p}`, { recursive: true });
+  for (const f of [`${out}/admin${p}.html`, `${out}/admin${p}/index.html`]) await writeFile(f, back);
+}
+
 await fixed();
 if (api) {
   const vite = await createServer({ configFile: false, logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });

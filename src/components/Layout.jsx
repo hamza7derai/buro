@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Sheet from './caisse/Sheet';
+import InstallApp from './InstallApp';
 import { useState, useEffect } from 'react';
 import { LayoutDashboard, Package, ClipboardList, Truck, Users, BarChart3, Bell, X, DatabaseBackup, Search, ClipboardCheck, ScanBarcode, Ellipsis, FileText, School, Backpack, Receipt, Printer, Clock, BookHeart } from 'lucide-react';
 import { db } from '../firebase';
@@ -143,6 +144,7 @@ function LayoutInner() {
           ))}
         </nav>
         <div className="mt-auto pt-5 flex flex-col gap-3 items-center lg:items-stretch lg:px-3">
+          <InstallApp className="press min-h-11 shrink-0 rounded-[10px] bg-[#FFC107] text-[#14213D] text-[15px] font-extrabold flex items-center justify-center gap-2 px-2.5"><span className="hidden lg:inline">Installer l'app</span></InstallApp>
           <OnlineDot />
           <div className="flex items-center gap-2.5" title={name}>
             <span className="w-9 h-9 shrink-0 rounded-full bg-[#FFC107] text-[#14213D] font-black text-[13px] flex items-center justify-center">{getInitials(name)}</span>
@@ -170,6 +172,7 @@ function LayoutInner() {
                 <span className="relative shrink-0"><item.icon size={22} aria-hidden="true" /><Badge count={badge(item)} fresh={fresh && item.label === 'Commandes'} /></span>{item.label}
               </NavLink>
             ))}
+            <InstallApp className="press h-[60px] rounded-2xl px-4 flex items-center gap-3 text-left text-[16px] font-extrabold bg-[#FFF1C2] text-[#14213D]">Installer l'app</InstallApp>
             <button onClick={() => setLeaving(true)} className="press h-[60px] rounded-2xl px-4 text-left text-[16px] font-extrabold text-[#B3261E] bg-[#F3F6FB]">Déconnexion</button>
           </nav>
         </div>

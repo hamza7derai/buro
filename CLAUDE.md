@@ -447,6 +447,7 @@ All `/admin/*` routes (except `/admin/login`) are wrapped in `PrivateRoute` and 
 - Vite plugin: `@tailwindcss/vite`
 - GitHub Pages: `base: '/'` in vite.config.js (custom domain `younasser.ma`, no repo-name subpath needed)
 - Real pages for robots: after the build, `scripts/pages.js` reads the public data and writes one HTML file per product, category, school and list (title, photo, price for Google and link previews) and `sitemap.xml`. It runs at each push and every hour from 7 to 22 (`deploy.yml`); if the data can't be read the hourly run stops and the site stays as it is. GitHub switches the hourly run off after 60 days without a commit. Anything newer is opened by `public/404.html`: fine for people, "not found" for robots
+- Two apps to install from the site: `younasser.webmanifest` (the shop) and `caisse.webmanifest` ("younasser Caisse", white icon, scope `/admin`). `chooseApp()` in `index.html` puts the right one for the address; `src/lib/install.js` and `<InstallApp>` = the button (Profil, menu of the back office), steps for an iPhone, nothing once installed. `scripts/pages.js` writes real pages for the main `/admin` addresses, so the app never goes through `404.html`
 - Logo: `public/favicon.svg` (white y, yellow dot, blue `#0335B0`), used on every platform; PNG and ICO copies next to it. `partage.jpg` = picture shown when a page without a photo is shared
 - Firebase config in `.env` with `VITE_` prefix
 - All Firebase imports from `src/firebase.js`

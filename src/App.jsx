@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { POSCartProvider } from './context/POSCartContext';
+import { chooseApp } from './lib/install';
 import LoadingSpinner from './components/LoadingSpinner';
 
 // Admin/POS layout + pages
@@ -111,6 +112,8 @@ function RedirectHandler() {
 }
 
 export default function App() {
+  const { pathname, search } = useLocation();
+  useEffect(() => { if (!search.startsWith('?redirect=')) chooseApp(pathname); }, [pathname, search]);
   return (
     <>
       <RedirectHandler />

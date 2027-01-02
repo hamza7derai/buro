@@ -6,6 +6,20 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
     <link rel="icon" type="image/png" href="/icone-192.png" sizes="192x192" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/younasser.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="younasser" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <script>
+      // Two apps to install: the shop, and "younasser Caisse" for /admin.
+      window.chooseApp = function (path) {
+        var admin = /^\/admin(\/|$)/.test(path);
+        var set = function (q, k, v) { var el = document.querySelector(q); if (el.getAttribute(k) !== v) el.setAttribute(k, v); };
+        set('link[rel=manifest]', 'href', admin ? '/caisse.webmanifest' : '/younasser.webmanifest');
+        set('link[rel=apple-touch-icon]', 'href', admin ? '/caisse-apple.png' : '/apple-touch-icon.png');
+        set('meta[name=apple-mobile-web-app-title]', 'content', admin ? 'Caisse' : 'younasser');
+      };
+      chooseApp((new URLSearchParams(location.search).get('redirect') || location.pathname).split('?')[0]);
+    </script>
     <meta name="theme-color" content="#0D47A1" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- scripts/pages.js puts the title and photo of each page here -->
